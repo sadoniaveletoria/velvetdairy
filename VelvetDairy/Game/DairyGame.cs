@@ -505,13 +505,22 @@ public sealed partial class DairyGame
 
     public void ClaimFeeding(string bar)
     {
-        // The bell always adds: its bonus goes on top of whatever that bar has, for 15 minutes
+        // The bell always adds: its bonus goes on top of whatever that bar has, for 15 minutes. It also fills that bar
+        // (fed, watered, rested or happy again), keeping the bonus the bar already had
         Touch();
+        switch (bar)
+        {
+            case "Fed": Cow.Hunger = 100; break;
+            case "Watered": Cow.Thirst = 100; break;
+            case "Comfy": Cow.Comfort = 100; break;
+            default: Cow.Mood = 100; break;
+        }
+
         Cow.BellBar = bar;
         Cow.BellPct = BellBonus(bar);
         var bellMins = LabFound("bellrope") ? Catalog.BellRopeMinutes : Catalog.BellMinutes;   // Velvet bell rope (a lab find)
         Cow.BellUntilUtc = DateTime.UtcNow.AddMinutes(bellMins);
-        CareDone($"Feeding time: +{Cow.BellPct * 100:0}% on top of your {bar} bonus for {bellMins} minutes.");
+        CareDone($"Feeding time: your {bar} bar is full, with +{Cow.BellPct * 100:0}% on top for {bellMins} minutes.");
     }
 
     /// <summary>How much milk you can carry: your farmer tank (bought in the Shop, like a cow's bottles).</summary>

@@ -27,6 +27,7 @@ public sealed class ChangelogWindow : Window
         {
             "When a public dairy turns on its Velvet pump, everyone on the network gets a notice (with how long it runs), so you can go milk there while it's on. Members of a private dairy hear about their own. Turn it off in Settings: \"Tell me when a dairy turns on its Velvet pump\".",
             "The Dairies list shows \"Velvet pump running\" and the time left on any dairy whose pump is on.",
+            "The feeding bell now fills the bar you pick (Fed, Watered, Comfy or Happy) as well as adding its bonus on top. Any bonus that bar already had stays.",
         }),
         new("0.9.99.1", "Hand milking: emotes your character doesn't have", new[]
         {
