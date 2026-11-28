@@ -1886,44 +1886,12 @@ public sealed partial class DairyGame
     /// The emote your Milk button does: the one your animation mod's picked option animates, else your own pick
     /// (Herd Care > Animation), else /beesknees.
     /// </summary>
-    public string MilkEmoteFor(MemberStatus? st) => PickMilkEmote(st, out _);
-
-    /// <summary>
-    /// Null when the Milk button does the emote you picked; otherwise why it does another one
-    /// (your pick isn't unlocked on this character, so the game wouldn't do it).
-    /// </summary>
-    public string? MilkEmoteNote(MemberStatus? st)
+    public string MilkEmoteFor(MemberStatus? st)
     {
-        var used = PickMilkEmote(st, out var wanted);
-        return used.Equals(wanted, StringComparison.OrdinalIgnoreCase) ? null : $"{wanted} isn't unlocked on this character, so Milk does {used} instead";
-    }
-
-    private static bool CanDo(string command)
-    {
-        var id = Emotes.Find(command.Split(' ')[0]);
-        return id != 0 && Emotes.Unlocked(id);
-    }
-
-    private string PickMilkEmote(MemberStatus? st, out string wanted)
-    {
-        if (MilkModPick is { } p && Emotes.Find(p.Command) != 0) wanted = p.Command;
-        else
-        {
-            var mine = F.MilkButtonEmote.Trim();
-            if (mine.Length > 0 && !mine.StartsWith('/')) mine = "/" + mine;
-            wanted = mine.Length == 0 || Emotes.Find(mine) == 0 ? MilkEmote : mine;
-        }
-
-        if (CanDo(wanted)) return wanted;
-        // The game silently ignores an emote your character hasn't unlocked: use one it will do.
-        // A cow who only counts their own list: the first of those you have; otherwise /beesknees, else sit on the ground
-        if (st is { AnyEmote: false, Emotes.Count: > 0 })
-        {
-            var theirs = st.Emotes.FirstOrDefault(e => !e.Trim().Equals("/kneel", StringComparison.OrdinalIgnoreCase) && CanDo(e));
-            if (theirs != null) return theirs;
-        }
-
-        return CanDo(MilkEmote) ? MilkEmote : "/groundsit";
+        if (MilkModPick is { } p && Emotes.Find(p.Command) != 0) return p.Command;
+        var mine = F.MilkButtonEmote.Trim();
+        if (mine.Length > 0 && !mine.StartsWith('/')) mine = "/" + mine;
+        return mine.Length == 0 || Emotes.Find(mine) == 0 ? MilkEmote : mine;
     }
 
     /// <summary>
@@ -1999,8 +1967,8 @@ public sealed partial class DairyGame
         return true;
     }
 
-    private bool awaitingAllow, milkStartWarned;
-    private string askEmote = "", milkEmoteTried = "";
+    private bool awaitingAllow;
+    private string askEmote = "";
     private float askMilk;
 
     /// <summary>Waiting for this cow to press Allow on their pop-up.</summary>
@@ -2087,34 +2055,27 @@ public sealed partial class DairyGame
             if (now < pendingEmoteAt) return;
             var e = pendingEmote;
             pendingEmote = null;
-            milkEmoteTried = e;
-            milkStartWarned = false;
-            if (!Emotes.Perform(e)) Diag.Warn("milk", $"The game didn't take {e}");
+            if (!Emotes.Perform(e))
+            {
+                Diag.Warn("milk", $"The game didn't take {e}");
+                StopWatchingMilking();
+                return;
+            }
         }
 
         var loop = Emotes.MilkPose(me);
         if (milkingEmote == 0)
         {
-            // Remember whichever loop you're actually in once it starts (one you start yourself counts too)
+            // Remember whichever loop you're actually in once it starts
             if (loop != 0)
             {
                 milkingEmote = loop;
                 Diag.Info("milk", $"Your emote started ({Emotes.Name(loop)}{(Emotes.Seated(me) ? ", seated" : "")})");
-                if (milkStartWarned) Say($"Milking {milkingCow} with {Emotes.Command(loop)}.", 1);
             }
-            else if (now - milkingSince > 25)
+            else if (now - milkingSince > 5)
             {
-                var who = milkingCow;
                 Diag.Warn("milk", $"Your emote never started (mode {Emotes.Mode(me)}, emote {Emotes.Name(Emotes.Current(me))})");
                 StopWatchingMilking();   // it never started
-                Say($"No milking emote started, so you stopped milking {who}. Pick one your character has in Herd Care > Animation...", 2);
-            }
-            else if (now - milkingSince > 5 && !milkStartWarned)
-            {
-                // Don't give up yet: you can start a looping emote yourself and it still counts
-                milkStartWarned = true;
-                Diag.Warn("milk", $"{milkEmoteTried} didn't start (mode {Emotes.Mode(me)}, emote {Emotes.Name(Emotes.Current(me))})");
-                Say($"The game didn't start {milkEmoteTried}. Do a looping emote on {milkingCow} in the next 20 seconds to keep milking, or pick another in Herd Care > Animation...", 2);
             }
             return;
         }
@@ -2829,31 +2790,8 @@ public sealed partial class DairyGame
 
         // Milk flows while the farmer keeps a milking emote going, close by and targeting you
         var fhand = s.Hand;
-        var sight = Sight(fhand);
-        handFlowing = MilkingMe(fhand, sight);
+        handFlowing = MilkingMe(fhand, Sight(fhand));
         if (handFlowing) s.LastActivity = now;
-        var pause = handFlowing ? null : PauseReason(fhand, sight);
-        if (pause != handPause)
-        {
-            handPause = pause;
-            if (pause != null) Diag.Info("hand", $"{fhand.Name}: {pause}" + (sight.Present && sight.Emote == 0 ? $" (mode {Emotes.Mode(HandObject(fhand))})" : ""));
-            else Diag.Info("hand", $"{fhand.Name}: milk flowing ({Emotes.Name(sight.Emote)})");
-        }
-    }
-
-    private string? handPause;
-
-    /// <summary>While a farmer hand milks you: null while milk flows, otherwise what's stopping it (shown on your HUD).</summary>
-    public string? HandPause => Active is { Kind: SessionKind.Hand, Hand.IsTest: false } ? handPause : null;
-
-    private string PauseReason(Farmhand f, FarmhandSight s)
-    {
-        if (!s.Present) return "isn't nearby";
-        if (s.Distance > HandRange) return $"is {s.Distance:0.#} y away (within {HandRange:0.#} y)";
-        if (HandNeedsTarget && !s.TargetingYou) return "isn't targeting you";
-        if (s.Emote == 0) return "isn't in a looping emote or sit pose";
-        if (!F.AnyLoopEmote && !HandEmoteIds().Contains(s.Emote)) return $"is doing {Emotes.Command(s.Emote)}, which isn't one of your milking emotes";
-        return "hasn't pressed Milk on you yet";
     }
 
     // =================================================================

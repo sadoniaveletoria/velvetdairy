@@ -23,6 +23,10 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.3", "Hand milking back as it was", new[]
+        {
+            "Undid 0.9.99.1's hand milking changes: they swapped the Milk button's emote for players who use emotes through other plugins. The Milk button does your own pick again, exactly as before.",
+        }),
         new("0.9.99.2", "Velvet pump news", new[]
         {
             "When a public dairy turns on its Velvet pump, everyone on the network gets a notice (with how long it runs), so you can go milk there while it's on. Members of a private dairy hear about their own. Turn it off in Settings: \"Tell me when a dairy turns on its Velvet pump\".",

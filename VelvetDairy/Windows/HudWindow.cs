@@ -324,13 +324,6 @@ public sealed class HudWindow : Window
             status = seedOnly ? $"Milking · {Units.Oz(s.ExtractedSeed * s.SeedYield, "0.##")} seed{bonus}"
                 : $"Milking · {Units.Oz(s.Extracted * s.Yield, "0.#")}" + (s.ExtractedSeed > 0 ? $" + {Units.Oz(s.ExtractedSeed * s.SeedYield, "0.##")} seed" : "") + bonus;
             col = Theme.BlueDeep;
-            // A hand milking that isn't flowing right now: say why (their emote, target, distance...)
-            if (G.HandPause is { } pause)
-            {
-                status = $"Paused · {s.Hand!.Name} {pause}";
-                col = Theme.Warn;
-            }
-
             Ui.Bar(dl, new Vector2(x, o.Y + size.Y - 26), new Vector2(x + bw, o.Y + size.Y - 22), s.Progress, Theme.BlueDeep);
         }
         else if (G.Spoiled || G.SeedSpoiled)

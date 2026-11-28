@@ -63,8 +63,6 @@ public static class Diag
           + (p.Dev && !f.DevCanSleep ? " · developer mode: never dozes (Settings > Developer to allow)" : ""));
         L($"Cow settings: stalls start milking {f.AutoStall} · farmers milk without asking {f.AutoHand} · any emote counts {f.AnyLoopEmote}");
         L($"Milk button: does {g.MilkEmoteFor(null)} · own pick '{f.MilkButtonEmote}' · Penumbra {(PenumbraLink.Available ? "yes" : "no")}");
-        if (g.MilkEmoteNote(null) is { } emoteNote) L($"  {emoteNote}");
-        if (g.HandPause is { } pause) L($"Hand milking paused: {g.Active?.Hand?.Name} {pause}");
         if (f.MilkModDir.Length > 0)
         {
             L($"Animation mod: {PenumbraLink.NameOf(f.MilkModDir)} · redraw {f.MilkModRedraw} · emote from mod: {(g.MilkModPick is { } pick ? $"{pick.Name} {pick.Command}" : "none found")}");
