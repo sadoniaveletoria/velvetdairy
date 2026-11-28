@@ -17,9 +17,13 @@ A dairy life game for FFXIV, played with friends. Be a **cow** who makes milk, a
 
 **First time**
 - Confirm you're 18+ and a short walkthrough starts. Pick **Join a dairy** or **Start my own**.
-- The full guide is the **?** in the main window, or `/milkers guide`. `/milkers tutorial` runs the walkthrough again.
+- The full guide is the **?** in the main window, or `/milkers guide`. `/milkers tutorial` runs the walkthrough again. A complete written guide to every role is in [GUIDE.md](GUIDE.md).
 
 ---
+
+## Finding your way around
+
+The main window has six places down the left side: **Today** (your quota, bottles, care, milking and goals, plus your Cow and Bull pages), **Herd** (farm work and your Farmer page), **Dairy**, **Market** (Shop, Pantry and Creamery), **Dairies** and **Progress**. **Settings** and the **Guide** are at the bottom.
 
 ## Roles
 
@@ -39,24 +43,28 @@ Cow and bull are yours: you add or drop them, and they hold in every dairy you'r
 ## The HUD
 
 - The small HUD shows your bottle (and seed vials for bulls), your grade and what's happening now. Double-click or right-click it to open the main window.
-- Its buttons: **Herd Care** (farmers), and while you target another player close by, **Scan**, plus **Breed** if you're both cow and bull and so are they (members of your dairy). The Kitchen is on **Roles → Farmer**.
+- Its buttons: **Herd Care** (farmers), and while you target another player close by, **Scan**, plus **Breed** if you're both cow and bull and so are they (members of your dairy). The Kitchen button is on the **Herd** page.
 - **It only shows while you're in a dairy** (yours, or one you're visiting). Elsewhere it hides to keep your screen clear, even when you're full or being milked by hand. Want it everywhere? Untick **Only while I'm in a dairy** in Settings. `/milkers hud` (or the Settings box) hides it completely.
+- The **−** in the HUD's top-right corner folds it down to a small pill showing your quota as a ring and how much milk you have (a farmer's jugs if you don't make any). The **+** opens it again.
 
 ---
 
 ## Your dairy
 
 - **The public area** is a box you mark out anywhere: a field, a corner of a city, or a room in a house. Visitors can find it and deliver to it in person.
-- **The feeding bell:** farmers and the owner can ring it from **Herd Care**, inside the dairy and while active (not idle), once an hour. Until it can ring again the button is greyed out and shows "Bell ready in …"; hover it to see who rang it last. Everyone in the dairy hears it chime; each cow and bull gets a pop-up to pick one bar (Fed, Watered, Comfy or Happy) to fill right up, plus a 20 minute boost. The ringer gets 10 farmer xp.
-- **Weekly contract:** 1,500 oz at dairy level 1, growing 250 oz a level up to 6,000 oz.
+- **The feeding bell:** farmers and the owner can ring it from **Herd** (Ring the bell) or **Herd Care**, inside the dairy and while active (not idle), once an hour. Until it can ring again the button is greyed out and shows "Bell ready in …"; hover it to see who rang it last. Everyone in the dairy hears it chime; each cow and bull gets a pop-up to pick one bar (Fed, Watered, Comfy or Happy) and gets an extra bonus on top of it for 15 minutes. The ringer gets 10 farmer xp.
+- **Weekly contract:** 120 oz for each cow or bull who played in the last week, plus 30 oz a dairy level (200 to 3,500).
 - **Weekend milk contest** (all of Saturday and Sunday, UTC): milk pumped into your dairy's tank also fills the weekly contract, so it counts twice (now, and again when it's shipped). The Contract card shows the weekend's top pumpers and last weekend's champion.
 - **Details:** on the **Dairies** tab, each public dairy (and your own) has a **Details** button: where it is, its owner, what it's looking for and its description, how much milk (and seed) is in its tank, how many stalls it has, and **who's there right now** with their roles and levels (cow, bull, farmer), member or visiting, and whether each cow can be bred. Handy for finding a dairy with a bull. Players whose scan setting is "My dairy only" or "Nobody" are counted but not named.
 - **Finding a dairy:** the **Dairies** tab shows each one's address (for a box outdoors in a residential district, the district, ward and the plot whose yard it's in). **Visit** uses the [Lifestream](https://github.com/NightmareXIV/Lifestream) plugin to take you there: to the house, or to that ward and plot with the spot flagged on your map. Other outdoor dairies are flagged on your map. Without Lifestream, Visit copies the address.
 - **The private place** (optional) is a second spot just for members, like your home or apartment. Use the whole house, or draw borders around part of it. Everything works there, but visitors never see it.
-- **Stalls** are seats (a chair, bench or bed) that milk whoever sits on them. Put them in either place. The first is free; each one after costs more from the dairy fund (250, 1,000, 2,250, 4,000…). Upgrade them to Wooden, Padded, Velvet and Gilded for faster milking.
+- **Stalls** are seats (a chair, bench or bed) that milk whoever sits on them. Put them in either place. The first is free; each one after costs more from the dairy fund (500, 2,000, 4,500, 8,000…). Raising a stall a tier costs 300 (Padded), 1,000 (Velvet) and 2,500 (Gilded). Upgrade them to Wooden, Padded, Velvet and Gilded for faster milking.
 - **Stall markers** (Settings, on by default): a small green dot above each stall, only on your screen, so you can see which seats milk you.
-- **The dairy fund** is shared money, filled by members' donations and the weekly contract. It pays for stalls and stall upgrades.
-- **The dairy shelf** (Pantry tab) sells treats your farmers baked, like Butter cookies (Happy and a milk boost). Any member can buy them inside the dairy; the baker gets 80% and the fund 20%. The owner sets the price.
+- **The dairy fund** is shared money, filled by members' donations, its farmers' drop-offs at other dairies (2 coins an oz) and the weekly contract. The owner spends it on stalls, stall upgrades, the **feed bin** and the **Velvet pump** (Dairy → Feed & pump).
+- **The feed bin:** farmers feed cows and bulls from it for free (Herd Care → Feed), each one every 15 minutes; it fills their Fed bar. Wheat grain (+8%) is there from the start; the owner unlocks Sweet grain (dairy level 3, 1,500), Honey oats (6, 4,000), Velvet blend (10, 9,000) and Golden mash (15, 20,000) from the fund.
+- **The Velvet pump** (dairy level 5): 1,000 from the fund runs it for 2 hours; everyone milked in the dairy makes milk and seed 15% faster.
+- **Home pasture:** being milked in your own dairy gives +10% milk and seed.
+- **The dairy shelf** (Market > Pantry) sells treats your farmers baked, like Butter cookies (Happy and a milk boost). Any member can buy them inside the dairy; the baker gets 80% and the fund 20%. The owner sets the price.
 - **The milk tank** holds the dairy's milk. Every milking adds to it, and farmers fill their jugs from it.
 - **Dairy levels** come from members playing together and unlock better stall tiers and higher pay. The **Dairies** tab ranks every dairy, with the highest level at the top.
 
@@ -65,27 +73,25 @@ Cow and bull are yours: you add or drop them, and they hold in every dairy you'r
 ## Playing as a cow
 
 **Making milk**
-- Milk builds up while you play. You start with one 8 oz bottle. Buy bigger bottles (up to a 64 oz Velvet churn) and extra bottles (up to **4 bottles** in all) in the Shop.
+- Milk builds up while you play. You start with one 8 oz bottle. Bigger bottles (up to a 16 oz Velvet churn at level 40) and extra bottles (up to **3 bottles**, at levels 10 and 30) come free as level rewards. Well cared for, they fill in about 45 minutes to 2½ hours.
 - When every bottle is full, no more milk comes, so get milked.
 - No milk is made while you're logged out.
 
 **Getting milked** (only inside your dairy)
-- **At a stall:** sit on its seat and it starts by itself. You don't need to get up between milkings: stay seated and it starts again once half a bottle has refilled, and sitting there builds Comfy like any seat in your dairy. (After 30 minutes without doing anything you start dozing and it won't start a new milking until you move, emote or click something.)
+- **At a stall:** sit on its seat and it starts by itself. You don't need to get up between milkings: stay seated and it starts again once half a bottle has refilled, and sitting there builds Comfy like any seat in your dairy. (After 30 minutes without touching the keyboard, mouse or controller you start dozing and it won't start a new milking until you move, emote or click something.)
 - **By hand:** a farmer of your dairy stands close, targets you and presses **Milk**. Hand milking is faster, pays more and makes up a lost grade.
-- You're **paid the moment you're milked**, by grade: C 6, B 8, A 10, S 12, S+ 14 coins an ounce, plus a bonus for your dairy's level.
-- **Daily earnings taper off:** everything the game pays you in a day (milking, farmer shares, orders, goals, awards) counts together. The first 1,500 coins are paid in full, then half up to 4,000, then a tenth. **Seed has its own separate count with the same limits**, so a big seed milking never cuts your milk pay (and the other way round). XP is never reduced, coins from other players don't count, and it resets each day at midnight UTC.
-- **Ask first (optional):** turn off "Farmers can start milking me without asking" on Roles → Cow and you get an Allow / Not now pop-up each time a farmer presses Milk on you.
+- **You're paid for your daily quota**, not per ounce. A farmer or the owner types each member's quota in (members list → ...): 1 to 50 oz of milk a day for a cow (12 until set), paying 5 coins an oz at Grade C. Bulls have their own bull quota in seed, a lot smaller: 0.1 to 8.5 oz a day (2 until set), paying about 29 coins an oz of seed; someone who's both has both, each set separately and paid separately. Farmers have no quota: they earn by delivering milk and hand milking. Quotas belong to each dairy you're in. Reach it, then claim it in **Goals**. Your grade (C x1 up to S+ x1.6), your wearables and the dairy's level raise it. Daily goals pay 20 coins each and 40 more for all four.
+- **No daily limit on pay:** everything you earn is paid in full, however long you play. The only brake is getting **tired**: after 12 hours of making milk in a day, milk (and seed) comes in at half speed, so pay halves too, until the daily reset at midnight Central time. Quotas, daily goals and breeding output reset then too.
+- **Ask first (optional):** turn off "Farmers can start milking me without asking" on Today → Cow and you get an Allow / Not now pop-up each time a farmer presses Milk on you.
 
 **Your grade**
-- Your grade is about you, not your milk. Higher grades pay more per ounce and milk you faster: B +10%, A +20%, S +35%, S+ +50% speed. (Grade no longer adds to the amount collected: the stall's tier does.) Milk itself is just milk: any of it fills any order.
+- Your grade is about you, not your milk. Higher grades raise your quota pay and milk you faster: B +10%, A +20%, S +35%, S+ +50% speed. (Grade no longer adds to the amount collected: the stall's tier does.) Milk itself is just milk: any of it fills any order or delivery.
 - Everyone starts at **Grade C**. Being milked, deliveries and quality treats build your **milk quality**, which unlocks B (150), A (800), S (2,600) and S+ (6,000).
 - **Keep getting milked:** after 3 days without a milking your grade slips one step. One milking brings it back. Going away? A **Dry-off tonic** holds your grade for 7 days.
 
-**Bonuses** (the Barn tab)
-- **Fed** (food), **Watered** (drink), **Comfy** (rest) and **Happy** (treats) each make milk come faster. They're for cows and bulls only: a farmer who isn't also a cow or bull doesn't have them (no Getting comfy when sitting, no food or drink in their Shop or Care, no need bars on the HUD).
-- Each use adds 30 minutes to that bar, up to an hour, and each has a 15-minute cooldown. Better food and treats give bigger bonuses. **In your dairy the bars drain half as fast, so the same top-up shows as 60 minutes there** (and the game's messages say +60 min in the dairy, +30 elsewhere).
-- **Over an hour is full enough:** while a bar has more than an hour left (at the rate it drains right now), you can't top it up: eating, drinking, a farmer's grooming, the feeding bell and sitting for Comfy all wait until it's under an hour. Food and treats that fill those bars are greyed out too, even ones that also do something else (a boost, quality), so nothing is used up for less than it says. The exception: a treat with a **bigger bonus** than the one going can still be eaten. Its bonus takes over (for example Cream clover's +8% becomes Star clover's +10%), but it adds no time; its row warns "bonus only, no time" first. A bar that's already full to the top counts as full as well. (In a dairy bars drain half as fast, so a full bar shows up to 2 hours.)
-- **In a dairy your bars last longer:** while you're in a dairy (yours, or a public one you're visiting), Fed, Watered, Comfy and Happy drain **half as fast**. Out of a dairy they drain at the normal rate.
+**Bonuses** (the Today page)
+- **Fed** (a farmer or the owner feeds you from the dairy's feed bin; alone off the network you eat feed yourself), **Watered** (drink), **Comfy** (rest) and **Happy** (a farmer grooming you or feeding you a baked treat, or the feeding bell; treats you buy give their own milk bonus for 10–20 minutes instead) each make milk come faster. They're for cows and bulls only: a farmer who isn't also a cow or bull doesn't have them (no Getting comfy when sitting, no food or drink in their Shop or Care, no need bars on the HUD).
+- **Each bonus lasts 20 minutes** from when you get it, the same everywhere. You can't get the same one on top while it's going (it's greyed out); a bigger one takes over with a fresh 20 minutes. The **feeding bell** always adds on top: the bar you pick gets its bonus for 15 minutes more. Each has a 15-minute cooldown. Better feed and treats give bigger bonuses.
 - **Comfy:** sit on furniture in your dairy (a stall seat counts); there's no button. You get no Comfy until you've stayed seated **10 minutes**, then it adds 30 minutes to the bar. Keep sitting and every further 10 minutes adds another 30, up to a full hour. Get up sooner and that sit gives nothing. The Comfy bar doesn't drain while you sit, and the bar and HUD show how long is left. Sitting itself doesn't speed up milk; Comfy does.
 - **All four at once** makes you **Contented**, a bit faster still.
 - Bars only drain while you're awake and playing. Running out never hurts you; you're just back to normal speed.
@@ -96,10 +102,10 @@ Cow and bull are yours: you add or drop them, and they hold in every dairy you'r
 
 ## Playing as a farmer
 
-- **Hand milking:** press **Herd Care** on the HUD (or Roles → Farmer), stand near a cow, press **Target**, then **Milk**. Herd Care lists only the cows and bulls who are in your dairy right now (members, and guests visiting a public dairy), and only while you're there too; someone online in a different dairy or out in the world isn't listed. Your character does the milking emote (/beesknees by default, or one you choose) until the cow is empty, then stops by itself. You earn 25% of what the cow is paid, on top of their pay (10% more for a cow wearing the Champion's ribbon).
+- **Hand milking:** press **Herd Care** on the HUD (or Herd → Farmer), stand near a cow, press **Target**, then **Milk**. Herd Care lists only the cows and bulls who are in your dairy right now (members, and guests visiting a public dairy), and only while you're there too; someone online in a different dairy or out in the world isn't listed. Your character does the milking emote (/beesknees by default, or one you choose) until the cow is empty, then stops by itself. You earn 25% of what the cow is paid, on top of their pay (10% more for a cow wearing the Champion's ribbon).
 - **Your own animation:** if you use Penumbra, pick an animation mod and its options with **Animation…** in the Herd Care window. It switches on only while you milk.
-- **Chores:** **Groom** a cow or bull (they get 30 minutes of Happy), **Feed** a cow or bull a treat from the dairy shelf (press Feed and pick which; free, but not to yourself), and **Clean** an empty stall (cows milked there get a bonus for an hour). All earn farmer XP.
-- **The Kitchen** (the Kitchen button on **Roles → Farmer**): bake with milk from your jugs. Recipes unlock with your farmer level:
+- **Chores:** **Groom** a cow or bull (Happy +6% and Comfy +4% for 20 minutes), **Feed** a cow or bull from the feed bin (their Fed bar), **Water** them (Watered +10%) or a treat from the dairy shelf (their Happy bar; press Feed and pick which; free), and **Clean** an empty stall (cows milked there get a bonus for an hour). All earn farmer XP.
+- **The Kitchen** (the Kitchen button on the **Herd** page): bake with milk from your jugs. Recipes unlock with your farmer level:
   - **Butter** (level 1): 16 oz of milk → 1 butter.
   - **Butter cookies** (level 3): 1 butter + 8 oz of milk → 3 cookies, for the dairy shelf.
   - **Flour** (level 6): 2 wheat grain (from the Shop) → 1 flour.
@@ -108,27 +114,29 @@ Cow and bull are yours: you add or drop them, and they hold in every dairy you'r
   Pick how many with − and +; each one in a batch takes a little longer than the last. A progress bar shows how it's going; it pauses if you leave the dairy, and **Stop** keeps what's finished. **Ingredients are shared:** butter and flour go into the dairy pantry, and every farmer can bake with them. Treats go on the **dairy shelf**, where members buy them (you get 80%) or farmers feed them to cows and bulls.
 - **Jugs:** fill them from the dairy tank at the top of the **Kitchen** window. Bigger farmer tanks unlock as your farmer level grows.
 - **Deliveries:**
-  - **Customer orders**, with a new one every 20 minutes.
-  - **Other dairies' buy orders**, public or private. Fill them from inside your own dairy, or in person at a public dairy (same pay).
-  - **The weekly contract** (1,500 oz at dairy level 1, plus 250 a level, up to 6,000), delivered in person at any **Grand Creamery**. **Dairy → Contract** shows where they are. Fill it for the full reward; if it isn't full by Monday, your dairy still gets the share it delivered.
+  - **Drop-offs:** walk into any other dairy and leave milk from your jugs in their tank (Market → Creamery → Deliveries), no order needed. The Grand Creamery pays you 1.5 coins an oz, your own dairy fund gets 2 coins an oz, and you get farmer XP.
+  - **Other dairies' buy orders**, public or private. Fill them from inside your own dairy, or in person at their dairy (same pay).
+  - **Daily limit:** you can deliver 30 oz a day to other dairies at farmer level 1, plus 5 oz a level (525 at level 100). Drop-offs and buy orders share it. You can make **10 deliveries a day**, and drop off at each dairy **once a day**.
+  - **The weekly contract** (120 oz for each cow or bull who played in the last week, plus 30 oz a dairy level (200 to 3,500)), delivered in person at any **Grand Creamery**. **Dairy → Contract** shows where they are. Fill it for the full reward; if it isn't full by Monday, your dairy still gets the share it delivered.
 
 ---
 
 ## Bulls and breeding
 
 Breeding needs the Corruption plugin for both of you; balance may still change as we see how it plays.
-- **Bulls** make seed and get milked, the way cows make milk, with the same four bonuses. Seed fills small vials and pays five times milk's price per ounce, with its own daily earnings limit separate from milk. Add the Bull role to yourself on the Roles tab.
+- **Bulls** make seed and get milked, the way cows make milk, with the same four bonuses. Seed fills small vials; a bull's daily quota is in seed. Add the Bull role to yourself on your role pages (Today > Cow, Today > Bull, Herd > Farmer).
 - **Breeding needs** the [Corruption](https://github.com/RaylaPetal/corruption) plugin (0.3.5 or newer) and Cummy, for both of you. The bull's Corruption needs **Let other plugins control Corruption** turned on (Settings → Other plugins). The cow's Cummy blocks always apply.
-- **When a bull of your dairy finishes in a Corruption scene with a cow of your dairy, she's bred:** +5% milk for 30 minutes (less if the bull's seed output is low that day; 45 minutes with the Champion's ribbon). Once per scene, and a cow can be bred again 20 minutes after the last time. The bull gets up to 40 bull xp; after 20 breedings in a day his seed output (and xp) drops, resetting at midnight UTC.
+- **When a bull of your dairy finishes in a Corruption scene with a cow of your dairy, she's bred:** +5% milk for 30 minutes (less if the bull's seed output is low that day; 45 minutes with the Champion's ribbon). Once per scene, and a cow can be bred again 20 minutes after the last time. The bull gets up to 40 bull xp; after 20 breedings in a day his seed output (and xp) drops, resetting at midnight Central time.
 - **Who breeds whom** in Eorzea Milkers follows your roles in the dairy: a bull can breed a cow. Whether it can become a **pregnancy** is Corruption's: its Pregnancy settings (can carry, can breed) must allow it. If they don't, the scene note says so; the bred bonus and bull xp still count.
 - **Both cow and bull?** With a partner who's also both (the **Breed** button only shows then), whoever is doing the breeding targets the other and presses **Breed** on the HUD (or right-click them → Eorzea Milkers → Breed). Only that way counts, and finishing doesn't breed anyone until one of you has pressed it. Press it again to cancel. It's used up once you've bred them, so press it again next time. If you both press it, neither counts until one of you cancels.
 - **Bred bonus over:** when a cow's bred bonus runs out, everyone with the HUD in the dairy she's standing in gets a small pop-up with a soft bell ("Rayla's bred bonus has run out"), and so does she. (She can be bred again 20 minutes after the last time, so by then she's ready.)
 - **Breeding stalls:** the owner can switch any stall to a breeding stall (**Dairy > Stalls > Make it breed**; **Make it milk** switches it back). It no longer milks anyone. **Farmers and the owner load it** (**Load 1** on its row, while in the dairy): each load moves **3 oz from the dairy's seed tank** into the stall as one breeding, up to **5 loaded**, and gives +8 farmer xp. The owner can **Unload** it to put the seed back (switching it back to milking does too). A cow who sits in it for **5 minutes** uses one loaded breeding and is bred, with the same bred bonus as a scene (+5% milk for 30 minutes, 45 with Prized cow), but **no pregnancy**: pregnancy only comes from a Corruption scene. An empty stall tells her to ask a farmer. The HUD shows a bar filling while she sits; getting up early cancels it. The usual 20 minutes between breedings applies. The dairy's bulls fill the seed tank when they're milked. Members and guests of public dairies can use it. Stall markers are **green** for milking stalls and **orange** for breeding stalls.
-- **The seed market** (**Creamery > Seed market**): dairies with spare seed sell it to dairies that need it. The owner puts seed from the seed tank up for sale (amount and coins per ounce; up to 3 listings). It leaves the tank while listed, and the coins go to the dairy fund as it sells (the owner gets a notice). **Take down** returns what's left. Owners buy other dairies' seed from the dairy fund, straight into their seed tank. Other members can see the market, but only the owner buys and sells.
+- **The seed market** (**Market > Creamery > Seed market**): dairies with spare seed sell it to dairies that need it. The owner puts seed from the seed tank up for sale (amount and coins per ounce; up to 3 listings). It leaves the tank while listed, and the coins go to the dairy fund as it sells (the owner gets a notice). **Take down** returns what's left. Owners buy other dairies' seed from the dairy fund, straight into their seed tank. Other members can see the market, but only the owner buys and sells.
+- **More uses for seed:** **Velvet musk** (Herd Care > Musk, 5 oz: farmer care on that cow or bull gives half as much again for an hour), the monthly **Breeding season** (Market > Creamery: every dairy pours seed into one network-wide meter; its tiers give everyone +3/6/10% milk and seed, and the top three dairies get season titles) and the **Experimental lab** (Kitchen, from farmer level 6: seed and a catalyst go into secret research; it turns out to be one of 21 new shelf treats or one of 7 rare finds like Lab mash, Silk brushes or Pump oil, drawn by your farmer level).
 - **Bull Shop items** (unlocked by bull level, only for bulls; a cow who's also a bull gets both sets): Nose ring (5, +3% seed pay), Stud book (10, 25 breedings a day at full output), Brass horn caps (20, +5% seed pay), Prize stud (25, +25% bull xp from breeding), Breeding pen (35, each breeding gives your dairy xp), Herd sire (50, seed fills 15% faster), Champion bull sash (75, +10% seed pay and breeding output never below 60%), Legendary stud (100, 30 breedings a day at full output).
-- **Bull foods** (Shop, by bull level): Iron oats (8: fills Fed and Watered at once), Bull's salt lick (12: Happy and +25% bull xp for 30 min), Seed tea (15: your next seed milking gives 25% more), Stud draught (20: your next breeding gives the cow 50% more bred bonus, 15 min longer).
-- **Cow-and-bull foods** (for those who are both; unlocked by the lower of the two levels): Twin blend (10: Fed and Happy at once, and a 30 min boost to milk and seed), Velvet & brass bonbon (15: Happy and +20% cow and bull xp for 30 min), Balance tea (20: 2 hours off your milking time today so you tire later; once a day).
-- **Pregnancy** comes from Corruption (a bull always finishes inside, so it rolls for conception). Once it's confirmed, a pregnant cow gives +5%, +10% and +15% milk by trimester until the birth. Roles → Cow shows the trimester, due date, Sire and past births.
+- **Bull foods** (Shop, by bull level): Iron oats (8: a soaked-oat drink that fills Watered), Bull's salt lick (12: Happy and +25% bull xp for 30 min), Seed tea (15: your next seed milking gives 25% more), Stud draught (20: your next breeding gives the cow 50% more bred bonus, 15 min longer).
+- **Cow-and-bull foods** (for those who are both; unlocked by the lower of the two levels): Twin blend (10: Happy and a 30 min boost to milk and seed), Velvet & brass bonbon (15: Happy and +20% cow and bull xp for 30 min), and for everyone, the Second wind tonic (level 10: you tire 2 hours later today; once a day).
+- **Pregnancy** comes from Corruption (a bull always finishes inside, so it rolls for conception). Once it's confirmed, a pregnant cow gives +5%, +10% and +15% milk by trimester until the birth. Today → Cow shows the trimester, due date, Sire and past births.
 - During a scene the HUD shows who you're with and your arousal (from Corruption); the main window says who breeds whom and why. When a breeding counts is up to Corruption: whenever the breeder climaxes.
 
 ---
@@ -140,14 +148,14 @@ Breeding needs the Corruption plugin for both of you; balance may still change a
 - **One dairy at a time is the one you're playing in:** milking, stalls, the contract, the tank and dairy XP all count for it. Walking into another of your dairies switches to it, or press **Play here** under **Your dairies** on the Dairy tab.
 - **Your levels are yours:** cow, bull and farmer levels and your progress go with you to every dairy. Cow and bull hold everywhere; farmer only where a dairy made you one.
 - In someone else's dairy and want your own? Press **Start my own dairy** on the Dairy tab. **Leave dairy** only leaves the one you're playing in.
-- **Roles across dairies:** cow and bull are **yours**: you add or drop them yourself (Roles tab), and they hold in every dairy you're in. An owner can't take them away (they can remove you from their dairy instead). **Farmer** is a job each dairy gives you, so you're only a farmer where you've been made one.
+- **Roles across dairies:** cow and bull are **yours**: you add or drop them yourself (Today > Cow or Bull), and they hold in every dairy you're in. An owner can't take them away (they can remove you from their dairy instead). **Farmer** is a job each dairy gives you, so you're only a farmer where you've been made one.
 
 ---
 
 ## Visiting public dairies (guests)
 
 - In someone else's **public** dairy you're a **guest**. You need to be a cow or bull (in any dairy of yours).
-- You can be **milked on its stalls** and cared for there (eat, drink, Comfy, treats) like at home, with your own grade, pay and XP. Your milk (or seed) goes into **that dairy's tank**.
+- You can be **milked on its stalls** and cared for there (drink, Comfy, treats) like at home, with your own grade, quota and XP. Your milk (or seed) goes into **that dairy's tank**.
 - Its farmers can hand milk, groom and feed you. **Hand milking always asks you to Allow first.**
 - **Breeding with a bull from another dairy:** when one is in a Corruption scene with you, you get a pop-up. If you **Allow**, their finish counts as a breeding; if not, it doesn't.
 - If a dairy says no, you can apply to it again after 3 days.
@@ -173,12 +181,12 @@ Target someone with Eorzea Milkers and press **Scan** on the HUD (or right-click
 ## Levels, coins and goals
 
 - **Levels go to 100.** Each takes longer than the last: the first ten come quickly, the last ones take days. Reaching 100 is about six months for a dedicated player or a year of casual play.
-- **Cow levels** make milk faster (up to level 50) and unlock feed and upgrades. **Farmer levels** unlock bigger tanks and better orders.
-- **Daily goals** (Progress tab): four for cows and four for farmers, with a bonus for finishing a set.
+- **Cow levels** make milk faster (up to level 50) and unlock feed and upgrades. **Farmer levels** unlock bigger tanks, new recipes and a bigger daily delivery limit.
+- **Daily goals** (Progress): four for cows and four for farmers, with a bonus for finishing a set.
 - **Awards:** collect them for coins.
-- **Stats:** your lifetime totals (milk given, best grade, milkings, orders, coins). They include **breed counters**: as a cow, how many times a bull has bred you; as a bull, how many cows you've bred (scene breedings, counted from version 0.9.93 on; breeding stalls don't count).
-- **The Shop** sells feed, treats, bottles, comfort upgrades and things to wear, and only shows what's for your roles. Cow items (and wearables, which raise **milk** pay) are for cows; bull items and foods (wearables raise **seed** pay) unlock by bull level and are for bulls (see Bulls and breeding). Bottles, bedding, troughs and other comfort items are for both.
-- **Comfort items:** Plush bedding (Comfy +7% instead of +4%, Comfy bar drains half as fast), Lavender bedding (Comfy +3% more, Happy bar drains half as fast), Silk cushion (Comfy bar drains 15% slower on top), Bell collar (Happy drains a little slower), Clean trough (Watered lasts half again as long), Endless spring (Watered drains 20% slower).
+- **Stats:** your lifetime totals (milk given, best grade, milkings, deliveries, coins). They include **breed counters**: as a cow, how many times a bull has bred you; as a bull, how many cows you've bred (scene breedings, counted from version 0.9.93 on; breeding stalls don't count).
+- **The Shop** sells treats, tonics (Second wind, Pump drops, Udder balm, Dry-off), quality treats and, for farmers, Churn oil, wheat grain for flour and bigger farmer tanks. Everything else that used to be an upgrade (bottles, bedding, troughs, bells, wearables, bull perks) is now a **free level reward**: Market → Shop → Level rewards lists them and the level each comes at. Wearables raise your quota pay.
+- **Comfort items:** Plush bedding (Comfy +10% instead of +6%), Lavender bedding (Happy +2% more), Silk cushion (Comfy +2% more), Bell collar (Happy +1% more), Clean trough (Watered +2% more), Endless spring (Watered +3% more).
 - **Champion's ribbon** (cow level 28): farmers who hand milk you earn 10% more; being bred lasts 45 minutes; pregnancy gives 5% more milk.
 - The main window shows your Eorzea Milkers version at the bottom of the left side (handy when asking for help).
 
@@ -191,7 +199,7 @@ Milk is for people who are actually playing.
 - **15 minutes** with no activity (moving, emotes, targeting, chatting, or clicking in Eorzea Milkers) and you start **dozing**: half-speed milk.
 - **30 minutes** and you're **asleep**: no milk, no XP.
 - **Sitting on furniture in your dairy** holds this off longer: dozing at 30 minutes, asleep at 45.
-- After **12 hours** of making milk in a day you get **tired** and make milk at half speed until the next day.
+- After **12 hours** of making milk in a day you get **tired** and make milk at half speed (so half the pay) until the next day.
 
 ---
 

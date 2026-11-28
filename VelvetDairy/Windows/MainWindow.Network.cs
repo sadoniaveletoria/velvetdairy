@@ -14,6 +14,7 @@ public sealed partial class MainWindow
     private string listDescription = "";
     private bool listLoaded;
     private int orderOz = 16;
+    private int dropOz;
     private int orderCoins = -1;
     private string dirFilter = "";
     private bool dirPublicOnly;
@@ -54,9 +55,24 @@ public sealed partial class MainWindow
     private void DrawNetwork(Vector2 min, Vector2 max)
     {
         G.Net.WantDirectory = true;
+        min.Y = DrawTiles(min, max.X, NetworkTiles());
         var split = min.X + (max.X - min.X) * 0.62f;
         Panel("##directory", min, new Vector2(split - 7, max.Y), "Dairies on the network", DrawDirectory);
         Panel("##netstatus", new Vector2(split + 7, min.Y), max, "Network", DrawNetStatus, true);
+    }
+
+    private Tile[] NetworkTiles()
+    {
+        var net = G.Net;
+        var online = net.Last?.Online ?? net.Directory?.Online ?? 0;
+        var mine = net.Leaderboard?.Dairies.FirstOrDefault(r => r.Mine);
+        return new Tile[]
+        {
+            new("Online now", $"{online:N0}", "players with Eorzea Milkers running", -1, Theme.SageDeep),
+            new("Dairies", $"{net.Directory?.Dairies.Count ?? 0}", "open to visit on the list", -1, Theme.BlueDeep),
+            new("Your dairy", F.NetMember?.Dairy ?? "None yet", F.NetMember == null ? "register one on the Dairy tab" : G.VisitingDairy is { } v ? $"visiting {v.Name} now" : G.AtHome ? "you're home" : "you're away", -1, Theme.RoseDeep),
+            new("This week", mine != null ? $"#{mine.Rank}" : "-", mine != null ? $"{mine.WeekXp:N0} dairy xp so far" : "no dairy xp yet this week", -1, Theme.HoneyDeep),
+        };
     }
 
     private void DrawNetStatus(float width)
@@ -71,30 +87,30 @@ public sealed partial class MainWindow
         if (net.Api == null)
         {
             Ui.Wrapped("The network isn't available right now, so Eorzea Milkers is running on its own. Everything local still works.", Theme.InkSoft, width);
-            ImGui.TextColored(Theme.InkSoft, net.Status);
+            TextLine(Theme.InkSoft, net.Status);
             return;
         }
 
         var online = net.Last?.Online ?? net.Directory?.Online ?? 0;
-        using (fonts.For(fonts.Heading, $"{online}")!.Push()) ImGui.TextColored(Theme.SageDeep, $"{online:N0} online");
+        using (fonts.For(fonts.Heading, $"{online}")!.Push()) TextLine(Theme.SageDeep, $"{online:N0} online");
         Ui.Wrapped("Players with Eorzea Milkers running in the last few minutes.", Theme.InkSoft, width);
-        ImGui.TextColored(net.Connected ? Theme.SageDeep : Theme.Warn, net.Status);
+        TextLine(net.Connected ? Theme.SageDeep : Theme.Warn, net.Status);
 
         SubHeading("You", width);
         var m = F.NetMember;
         if (m == null) Ui.Wrapped("You aren't in a dairy. Register your own estate on the Dairy tab, or accept an invite.", Theme.Ink, width);
         else
         {
-            ImGui.TextColored(Theme.Ink, m.Dairy);
-            ImGui.TextColored(Theme.Ink, m.IsOwner ? $"Owner · {G.Role}" : G.Role);
+            TextLine(Theme.Ink, m.Dairy);
+            TextLine(Theme.Ink, m.IsOwner ? $"Owner · {G.Role}" : G.Role);
         }
 
         var visiting = G.VisitingDairy;
         if (visiting != null)
         {
             SubHeading("You're visiting", width);
-            ImGui.TextColored(Theme.Ink, visiting.Name);
-            ImGui.TextColored(Theme.InkSoft, "Deliver milk here from the Creamery tab.");
+            TextLine(Theme.Ink, visiting.Name);
+            TextLine(Theme.InkSoft, "Deliver milk here from Market > Creamery.");
         }
 
         // This week's most active dairies
@@ -106,21 +122,21 @@ public sealed partial class MainWindow
             foreach (var r in board.Dairies.Take(10))
             {
                 var col = r.Mine ? Theme.RoseDeep : r.Rank <= 3 ? Theme.HoneyDeep : Theme.Ink;
-                ImGui.TextColored(col, $"{r.Rank}.");
+                TextLine(col, $"{r.Rank}.");
                 ImGui.SameLine(28);
-                ImGui.TextColored(col, $"{r.Name}{(r.Mine ? " (yours)" : "")}");
+                TextLine(col, $"{r.Name}{(r.Mine ? " (yours)" : "")}");
                 ImGui.SameLine();
-                ImGui.TextColored(Theme.InkSoft, $"Lv {r.Level} · {r.WeekXp:N0} xp");
+                TextLine(Theme.InkSoft, $"Lv {r.Level} · {r.WeekXp:N0} xp");
             }
 
             var reset = NextMonday() - DateTime.UtcNow;
-            ImGui.TextColored(Theme.InkSoft, $"Resets in {(int)reset.TotalDays}d {reset.Hours}h (Monday 00:00 UTC).");
+            TextLine(Theme.InkSoft, $"Resets in {(int)reset.TotalDays}d {reset.Hours}h (Monday 00:00 UTC).");
         }
 
         SubHeading("How it works", width);
         Ui.Wrapped("Owners register their own estate as a dairy and invite farmers, cows and bulls. Farmers can invite cows and bulls. " +
                    "Public dairies show their address here so anyone can visit; private ones only show their name. " +
-                   "Farmers fill other dairies' buy orders from inside their own dairy (or in person at a public one), and the creamery's visitor orders in person at public dairies. " +
+                   "Farmers fill other dairies' buy orders from inside their own dairy (or in person at a public one), and can drop milk off at any other dairy they visit. " +
                    "Dairies level up from what their members do inside them; higher levels get more stalls and better stall tiers and list first.", Theme.InkSoft, width);
         if (!Lifestream.Installed)
         {
@@ -164,7 +180,7 @@ public sealed partial class MainWindow
         var apps = net.Directory?.Applications ?? new List<MyApplication>();
         if (list == null)
         {
-            ImGui.TextColored(Theme.InkSoft, "Loading...");
+            TextLine(Theme.InkSoft, "Loading...");
             return;
         }
 
@@ -176,7 +192,7 @@ public sealed partial class MainWindow
         // How many there are (and how many the search or Public only leaves)
         var pub = list.Count(d => d.IsPublic);
         var count = $"{list.Count} dair{(list.Count == 1 ? "y" : "ies")} · {pub} public · {list.Count(d => d.LookingFor.Count > 0)} taking applications";
-        ImGui.TextColored(Theme.BlueDeep, shown.Count == list.Count ? count : $"Showing {shown.Count} of {count}");
+        TextLine(Theme.BlueDeep, shown.Count == list.Count ? count : $"Showing {shown.Count} of {count}");
         Gap(4);
         if (shown.Count == 0) Ui.Wrapped(list.Count == 0 ? "No dairies yet. Be the first: register your estate on the Dairy tab." : "Nothing matches.", Theme.InkSoft, width);
 
@@ -188,6 +204,7 @@ public sealed partial class MainWindow
                 new($"{d.Members} member{(d.Members == 1 ? "" : "s")}{(d.CowsHere > 0 ? $" · {d.CowsHere} there now" : "")}{(d.OpenOrders > 0 ? $" · {d.OpenOrders} buy order{(d.OpenOrders == 1 ? "" : "s")}" : "")}",
                     d.CowsHere > 0 ? Theme.SageDeep : Theme.InkSoft),
             };
+            if (d.SeasonTitle.Length > 0) lines.Add(new Line($"{d.SeasonTitle} of the last Breeding season", Theme.HoneyDeep));
             if (d.Owner.Length > 0) lines.Add(new Line($"Owner: {d.Owner}", Theme.InkSoft));
             if (d.LookingFor.Count > 0) lines.Add(new Line($"Looking for: {string.Join(", ", d.LookingFor.Select(r => char.ToUpperInvariant(r[0]) + r[1..] + "s"))}", Theme.SageDeep));
             if (d.Description.Length > 0 && !d.IsPublic && !d.Mine) lines.Add(new Line(d.Description, Theme.Ink));   // public ones: in Details
@@ -329,14 +346,13 @@ public sealed partial class MainWindow
             return;
         }
 
-        var labels = m.IsOwner ? new[] { "Overview", "Contract", "Stalls", "Listing" } : new[] { "Overview", "Contract", "Stalls" };
+        var labels = m.IsOwner ? new[] { "Overview", "Contract", "Stalls", "Feed & pump", "Listing" } : new[] { "Overview", "Contract", "Stalls", "Feed & pump" };
         var top = SubTabs("dairynet", labels, min, max.X - min.X);
         var mid = (min.X + max.X) / 2;
         switch (Sub("dairynet"))
         {
             case 0:
-                Panel("##netplace", top, new Vector2(mid - 7, max.Y), "Your dairy", DrawNetPlace);
-                Panel("##netlevel", new Vector2(mid + 7, top.Y), max, "Level, fund and tank", DrawDairyLevel, true);
+                DrawDairyOverview(top, max);
                 break;
             case 1:
                 Panel("##contract", top, new Vector2(mid - 7, max.Y), "This week's creamery contract", DrawContract);
@@ -347,8 +363,12 @@ public sealed partial class MainWindow
                 Panel("##stallside", new Vector2(mid + 7, top.Y), max, G.IsOwner ? "Stall upgrades" : "Hand milking", w =>
                 {
                     if (G.IsOwner) DrawStallUpgrades(w);
-                    else Ui.Wrapped("Cows: your milking emotes are on Roles > Cow. Farmers: the dairy's cows and the emotes that milk them are in Herd Care (HUD).", Theme.InkSoft, w);
+                    else Ui.Wrapped("Cows: your milking emotes are on Today > Cow. Farmers: the dairy's cows and the emotes that milk them are in Herd Care (HUD).", Theme.InkSoft, w);
                 }, true);
+                break;
+            case 3:
+                Panel("##feedbin", top, new Vector2(mid - 7, max.Y), "Feed bin", DrawFeedBin);
+                Panel("##pump", new Vector2(mid + 7, top.Y), max, "Velvet pump", DrawPump, true);
                 break;
             default:
                 var (lmin, lmax) = Column(top, max, 760);
@@ -390,18 +410,18 @@ public sealed partial class MainWindow
             return;
         }
 
-        ImGui.TextColored(Theme.Ink, m.Dairy);
+        TextLine(Theme.Ink, m.Dairy);
         if (mine != null)
-            if (mine.Area is { } ma) ImGui.TextColored(Theme.InkSoft, $"{ma.Zone}{(ma.House.Length > 0 ? " (in a house)" : "")} · {mine.WorldName} · {(mine.IsPublic ? "public" : "private")}");
+            if (mine.Area is { } ma) TextLine(Theme.InkSoft, $"{ma.Zone}{(ma.House.Length > 0 ? " (in a house)" : "")} · {mine.WorldName} · {(mine.IsPublic ? "public" : "private")}");
             else
-            ImGui.TextColored(Theme.InkSoft, $"{mine.District}, Ward {mine.Ward}, {(mine.Room > 0 && Estate.FromId(ulong.TryParse(mine.HouseId, out var h) ? h : 0).Apartment ? $"apartment {mine.Room}" : $"Plot {mine.Plot}")} · {mine.WorldName}" +
+            TextLine(Theme.InkSoft, $"{mine.District}, Ward {mine.Ward}, {(mine.Room > 0 && Estate.FromId(ulong.TryParse(mine.HouseId, out var h) ? h : 0).Apartment ? $"apartment {mine.Room}" : $"Plot {mine.Plot}")} · {mine.WorldName}" +
                                              $" · {(mine.IsPublic ? "public" : "private")}");
-        ImGui.TextColored(Theme.Ink, m.IsOwner ? $"You own it · you play as {G.Role}" : $"You're a {G.Role} here");
-        ImGui.TextColored(G.Where.InDairy ? Theme.SageDeep : Theme.RoseDeep, G.Where.Why);
+        TextLine(Theme.Ink, m.IsOwner ? $"You own it · you play as {G.Role}" : $"You're a {G.Role} here");
+        TextLine(G.Where.InDairy ? Theme.SageDeep : Theme.RoseDeep, G.Where.Why);
         Gap(6);
 
         DrawMyRoles(width);
-        if (m.IsOwner) ImGui.TextColored(Theme.InkSoft, "Change the name or listing on the Listing tab.");
+        if (m.IsOwner) TextLine(Theme.InkSoft, "Change the name or listing on the Listing tab.");
         else
         {
             Gap(4);
@@ -466,23 +486,23 @@ public sealed partial class MainWindow
         var c = G.Net.Progress?.Contract;
         if (c == null)
         {
-            ImGui.TextColored(Theme.InkSoft, "Loading...");
+            TextLine(Theme.InkSoft, "Loading...");
             return;
         }
 
         Ui.Wrapped("The Grand Creamery wants milk from your dairy every week. Farmers and the owner fill jugs from the dairy tank and bring them to any Grand Creamery. Fill it for the full reward; if it isn't full by Monday, your dairy still gets the share it delivered.", Theme.InkSoft, width);
         Gap(8);
         using (fonts.For(fonts.Heading, $"{c.OzDone:0}")!.Push())
-            ImGui.TextColored(c.Completed ? Theme.SageDeep : Theme.Ink, c.Completed ? "Done for this week!" : $"{Units.Num(c.OzDone, "0")} / {Units.Num(c.OzNeed)} {Units.Unit}");
+            TextLine(c.Completed ? Theme.SageDeep : Theme.Ink, c.Completed ? "Done for this week!" : $"{Units.Num(c.OzDone, "0")} / {Units.Num(c.OzNeed)} {Units.Unit}");
         var cur = ImGui.GetCursorScreenPos();
         var barW = Math.Min(width, 420);
         Ui.Bar(ImGui.GetWindowDrawList(), cur + new Vector2(0, 4), cur + new Vector2(barW, 14), c.Progress, c.Completed ? Theme.SageDeep : Theme.BlueDeep);
         ImGui.Dummy(new Vector2(barW, 20));
-        ImGui.TextColored(Theme.InkSoft, "Any milk counts");
-        ImGui.TextColored(Theme.HoneyDeep, $"Full reward: {c.RewardXp:N0} dairy xp + {c.RewardFund:N0} coins for the fund");
-        if (!c.Completed) ImGui.TextColored(Theme.SageDeep, $"Earned so far: {c.EarnedXp:N0} dairy xp + {c.EarnedFund:N0} coins (paid Monday if it isn't full)");
+        TextLine(Theme.InkSoft, "Any milk counts");
+        TextLine(Theme.HoneyDeep, $"Full reward: {c.RewardXp:N0} dairy xp + {c.RewardFund:N0} coins for the fund");
+        if (!c.Completed) TextLine(Theme.SageDeep, $"Earned so far: {c.EarnedXp:N0} dairy xp + {c.EarnedFund:N0} coins (paid Monday if it isn't full)");
         var left = NextMonday() - DateTime.UtcNow;
-        ImGui.TextColored(Theme.InkSoft, c.Completed ? $"A new contract comes in {(int)left.TotalDays}d {left.Hours}h." : $"Ends in {(int)left.TotalDays}d {left.Hours}h (Monday 00:00 UTC).");
+        TextLine(Theme.InkSoft, c.Completed ? $"A new contract comes in {(int)left.TotalDays}d {left.Hours}h." : $"Ends in {(int)left.TotalDays}d {left.Hours}h (Monday 00:00 UTC).");
         if (c.Shippers.Count > 0)
         {
             Gap(6);
@@ -497,7 +517,7 @@ public sealed partial class MainWindow
             if (k.On)
             {
                 var end = TimeSpan.FromSeconds(Math.Max(0, k.End - nowUnix));
-                ImGui.TextColored(Theme.RoseDeep, $"Weekend milk contest: on now (ends in {(int)end.TotalHours}h {end.Minutes}m)");
+                TextLine(Theme.RoseDeep, $"Weekend milk contest: on now (ends in {(int)end.TotalHours}h {end.Minutes}m)");
                 Ui.Wrapped("Milk pumped into the tank this weekend also fills the contract, so it counts twice: now, and again when it's shipped.", Theme.SageDeep, width);
                 if (k.Top.Count > 0)
                     Ui.Wrapped("Top pumpers: " + string.Join(", ", k.Top.Select((x, i) => $"{i + 1}. {x.Name.Split(' ')[0]} {Units.Oz(x.Oz, "N0")}")), Theme.Ink, width);
@@ -505,11 +525,11 @@ public sealed partial class MainWindow
             else
             {
                 var start = TimeSpan.FromSeconds(Math.Max(0, k.Start - nowUnix));
-                ImGui.TextColored(Theme.InkSoft, $"Weekend milk contest: starts in {(int)start.TotalDays}d {start.Hours}h (Saturday 00:00 UTC)");
+                TextLine(Theme.InkSoft, $"Weekend milk contest: starts in {(int)start.TotalDays}d {start.Hours}h (Saturday 00:00 UTC)");
             }
 
             if (k.LastChampion is { } champ)
-                ImGui.TextColored(Theme.HoneyDeep, $"Last weekend's champion: {champ.Name} ({Units.Oz(champ.Oz, "N0")})");
+                TextLine(Theme.HoneyDeep, $"Last weekend's champion: {champ.Name} ({Units.Oz(champ.Oz, "N0")})");
         }
 
         Gap(6);
@@ -556,13 +576,13 @@ public sealed partial class MainWindow
                     var names = now.Here.Take(6).Select(p => p.World.Length > 0 ? $"{p.Name} ({p.World})" : p.Name);
                     Ui.Wrapped("Also here now, on any world: " + string.Join(", ", names) + (now.Here.Count > 6 ? $" and {now.Here.Count - 6} more" : "") + ".", Theme.InkSoft, width);
                 }
-                else ImGui.TextColored(Theme.InkSoft, "No one else is here right now.");
+                else TextLine(Theme.InkSoft, "No one else is here right now.");
             }
             foreach (var cr in crs)
             {
                 // The name with its Map button, and where it is underneath (so narrow panels don't cut it off)
                 var link = CreameryLink(cr);
-                ImGui.TextColored(Theme.Ink, cr.Name);
+                TextLine(Theme.Ink, cr.Name);
                 if (link != null)
                 {
                     ImGui.SameLine();
@@ -584,12 +604,12 @@ public sealed partial class MainWindow
 
         if (c.Completed)
         {
-            Ui.Wrapped("This week's contract is done. Spare milk can go to Customer orders or Deliveries (Creamery tab).", Theme.SageDeep, width);
+            Ui.Wrapped("This week's contract is done. Spare milk can go to other dairies (Market > Creamery > Deliveries).", Theme.SageDeep, width);
             return;
         }
 
-        ImGui.TextColored(Theme.Ink, $"Your jugs: {Units.Oz(G.Carried, "0.#")}");
-        if (G.Carried <= 0) Ui.Wrapped("Fill jugs at your dairy first (Roles > Farmer > Kitchen).", Theme.InkSoft, width);
+        TextLine(Theme.Ink, $"Your jugs: {Units.Oz(G.Carried, "0.#")}");
+        if (G.Carried <= 0) Ui.Wrapped("Fill jugs at your dairy first (Herd > Kitchen).", Theme.InkSoft, width);
         var leftOz = (int)Math.Ceiling(c.Left);
         if (G.Carried >= 0.05f)
         {
@@ -597,7 +617,7 @@ public sealed partial class MainWindow
             var pAll = G.ShipProblem(all);
             var clicked = ListRow(Ico("bottle"), "Your milk", Theme.Ink,
                 new[] { new Line($"You carry {Units.Oz(G.Carried, "0.#")}", Theme.InkSoft) },
-                new[] { new Btn("##shipall", $"Ship {all}", "blue", pAll == null && all > 0, pAll) }, width);
+                new[] { new Btn("##shipall", $"Ship {Units.Oz(all, "0")}", "blue", pAll == null && all > 0, pAll) }, width);
             if (clicked == 0) G.Ship(all);
         }
     }
@@ -612,15 +632,15 @@ public sealed partial class MainWindow
         var barW = Math.Min(width, 360);
         Ui.Bar(ImGui.GetWindowDrawList(), cur + new Vector2(0, 4), cur + new Vector2(barW, 12), p.LevelProgress, Theme.HoneyDeep);
         ImGui.Dummy(new Vector2(barW, 16));
-        ImGui.TextColored(Theme.InkSoft, p.NextXp is { } n ? $"{p.Xp:N0} / {n:N0} xp · {p.WeekXp:N0} this week" : $"Max level · {p.WeekXp:N0} xp this week");
-        ImGui.TextColored(Theme.InkSoft, $"Next stall {p.NextStallPrice:N0} fund coins · best stall: {Catalog.StallTierNames[Math.Clamp(p.MaxTier, 1, 4)]}");
+        TextLine(Theme.InkSoft, p.NextXp is { } n ? $"{p.Xp:N0} / {n:N0} xp · {p.WeekXp:N0} this week" : $"Max level · {p.WeekXp:N0} xp this week");
+        TextLine(Theme.InkSoft, $"Next stall {p.NextStallPrice:N0} fund coins · best stall: {Catalog.StallTierNames[Math.Clamp(p.MaxTier, 1, 4)]}");
         Ui.Wrapped("Members earn XP for the dairy by milking and caring inside it (up to 300 each a day) and when cows fill its buy orders.", Theme.InkSoft, width);
 
         // The dairy's milk tank
         if (p.Tank != null)
         {
             Gap(4);
-            ImGui.TextColored(Theme.BlueDeep, $"Dairy milk tank: {Units.Oz(p.Tank.Total, "N1")}");
+            TextLine(Theme.BlueDeep, $"Dairy milk tank: {Units.Oz(p.Tank.Total, "N1")}");
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(Units.Text("Every milking in this dairy (stalls and hand) fills this tank. Farmers fill their jugs from it."));
             if (p.Tank.Total > 0)
@@ -628,10 +648,10 @@ public sealed partial class MainWindow
                 if (p.Tank.Pumpers.Count > 0)
                     Ui.Wrapped("Top pumpers: " + string.Join(", ", p.Tank.Pumpers.Take(5).Select(x => $"{x.Name.Split(' ')[0]} {Units.Oz(x.Oz, "N0")}")), Theme.InkSoft, width);
             }
-            else ImGui.TextColored(Theme.InkSoft, "Empty. It fills as cows are milked here.");
+            else TextLine(Theme.InkSoft, "Empty. It fills as cows are milked here.");
 
             // Bulls' seed goes into its own tank (just stored for now)
-            ImGui.TextColored(Theme.BlueDeep, $"Dairy seed tank: {Units.Oz(p.Tank.Seed, "N2")}");
+            TextLine(Theme.BlueDeep, $"Dairy seed tank: {Units.Oz(p.Tank.Seed, "N2")}");
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(Units.Text("Every time a bull is milked in this dairy (stalls and hand), their seed goes into this tank. Uses for it are coming in a later update."));
             if (p.Tank.SeedPumpers.Count > 0)
@@ -639,7 +659,7 @@ public sealed partial class MainWindow
         }
 
         Gap(4);
-        ImGui.TextColored(Theme.HoneyDeep, $"Dairy fund: {p.Fund:N0} coins");
+        TextLine(Theme.HoneyDeep, $"Dairy fund: {p.Fund:N0} coins");
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("Anyone in the dairy can add coins. The owner spends them on new stalls and stall upgrades."));
         ImGui.SetNextItemWidth(110);
         ImGui.InputInt("##donate", ref donateCoins, 50, 250);
@@ -651,6 +671,82 @@ public sealed partial class MainWindow
         if (p.Donors.Count > 0)
             Ui.Wrapped("Top donors: " + string.Join(", ", p.Donors.Take(5).Select(d => $"{d.Name.Split(' ')[0]} {d.Coins:N0}")), Theme.InkSoft, width);
         Gap(6);
+    }
+
+    /// <summary>The dairy's feed bin: farmers feed from it for free; the owner unlocks better feed with the fund.</summary>
+    private void DrawFeedBin(float width)
+    {
+        var p = G.Net.Progress;
+        if (p == null)
+        {
+            TextLine(Theme.InkSoft, "Loading...");
+            return;
+        }
+
+        Ui.Wrapped("Cows and bulls get their Fed bar from farmers, who feed them from this bin as often as they like (each one every 15 minutes). "
+                   + "Better feed gives a bigger Fed bonus. The owner unlocks it once, from the dairy fund.", Theme.InkSoft, width);
+        TextLine(Theme.HoneyDeep, $"Dairy fund: {p.Fund:N0} coins · dairy level {p.Level}");
+        Gap(4);
+        foreach (var o in p.FeedBinShop)
+        {
+            var f = Catalog.FeedById(o.Item);
+            var have = p.FeedBin.Contains(o.Item);
+            var why = have ? null : !G.IsOwner ? "The owner unlocks feed." : p.Level < o.Level ? $"Needs dairy level {o.Level}." : p.Fund < o.Price ? $"Needs {o.Price:N0} coins in the fund." : null;
+            var lines = new[]
+            {
+                new Line($"Fed +{(f?.Fed ?? 0) * 100:0}%", Theme.SageDeep),
+                new Line(have ? "In the bin" : $"Dairy level {o.Level} · {o.Price:N0} coins from the fund", have ? Theme.SageDeep : Theme.InkSoft),
+            };
+            var btns = have ? Array.Empty<Btn>() : new[] { new Btn($"##bin{o.Item}", "Unlock", "honey", why == null, why ?? $"Spend {o.Price:N0} from the fund.") };
+            if (ListRow(Ico(f?.Icon ?? "grain", have ? 1f : 0.6f), o.Name, have ? Theme.Ink : Theme.InkSoft, lines, btns, width) == 0)
+                G.BuyFeedBin(o.Item, o.Name);
+        }
+    }
+
+    /// <summary>The Velvet pump: the owner spends from the fund to speed up everyone's milk and seed for a while.</summary>
+    private void DrawPump(float width)
+    {
+        var p = G.Net.Progress;
+        if (p == null) return;
+        Ui.Wrapped($"Runs for {p.PumpMinutes / 60} hours: everyone milked in the dairy makes milk and seed {Catalog.PumpBonus * 100:0}% faster. "
+                   + $"It costs {p.PumpCost:N0} coins from the fund each time, from dairy level {p.PumpLevel}.", Theme.InkSoft, width);
+        Gap(4);
+        var left = G.PumpLeft;
+        TextLine(left > TimeSpan.Zero ? Theme.SageDeep : Theme.InkSoft, left > TimeSpan.Zero ? $"Running: {DairyGame.Wait(left)} left" : "Not running");
+        TextLine(Theme.HoneyDeep, $"Dairy fund: {p.Fund:N0} coins");
+        var why = !G.IsOwner ? "The owner runs the pump." : p.Level < p.PumpLevel ? $"Needs dairy level {p.PumpLevel}." : left.TotalMinutes > p.PumpMinutes ? "It already has over 2 hours left."
+            : p.Fund < p.PumpCost ? $"Needs {p.PumpCost:N0} coins in the fund." : null;
+        if (Ui.Button("##pumpgo", left > TimeSpan.Zero ? "Add 2 hours" : "Run the pump", new Vector2(150, 30), "rose", why == null, why ?? $"Spend {p.PumpCost:N0} from the fund."))
+            G.StartPump();
+
+        if (Channel.Dev && G.IsOwner)
+        {
+            Gap(10);
+            SubHeading("Test bots (dev only)", width);
+            Ui.Wrapped("Adds Daisy (a cow), Hank (a farmer) and Brutus (a bull) to your dairy. They make milk and seed, get milked at stalls, "
+                       + "and Hank grooms and feeds everyone and makes deliveries. Hand milk, groom and feed Daisy and Brutus in Herd Care. Set their quotas in the Members list.", Theme.InkSoft, width);
+            var hasBots = G.Net.Mine?.Members.Any(m => m.Status?.Bot == true) == true;
+            if (Ui.Button("##botsadd", hasBots ? "Reset the bots" : "Add test bots", new Vector2(150, 30), "honey", true, "Adds fresh bots (replacing any you have).")) G.SetBots(true);
+            ImGui.SameLine();
+            if (Ui.Button("##botsremove", "Remove bots", new Vector2(130, 30), "cream", hasBots, "Takes them out of your dairy.")) G.SetBots(false);
+        }
+
+        if (Channel.Dev && G.Networked)
+        {
+            Gap(10);
+            SubHeading("Public test dairy (dev only)", width);
+            Ui.Wrapped("Makes Test Pasture (dev): a public dairy owned by Test Bot, with Bessie (a cow) and Clyde (a farmer), in a box centered "
+                       + "where you're standing. You're not a member, so walking into it makes you a guest. Stand somewhere outside your own dairy. "
+                       + "Then sit on a seat in it and add a test stall. Making it again moves it here.", Theme.InkSoft, width);
+            if (Ui.Button("##testdairy", G.HasTestDairy ? "Move it here" : "Make it here", new Vector2(150, 30), "honey", true, "A 16 x 12 box around you (10 x 10 in a house)."))
+                G.MakeTestDairyHere();
+            ImGui.SameLine();
+            if (Ui.Button("##teststall", "Add a test stall here", new Vector2(170, 30), "sage", G.HasTestDairy, "Sit on a seat inside Test Pasture first. Free, Padded tier."))
+                G.AddTestStallHere();
+            ImGui.SameLine();
+            if (Ui.Button("##testdairyoff", "Remove it", new Vector2(110, 30), "cream", G.HasTestDairy, "Deletes Test Pasture, its stalls and its bots."))
+                G.RemoveTestDairy();
+        }
     }
 
     /// <summary>Register (or, for the owner, update) the dairy and how it's listed.</summary>
@@ -676,7 +772,7 @@ public sealed partial class MainWindow
 
         if (!owner)
         {
-            ImGui.TextColored(Theme.Ink, "I play as (any mix):");
+            TextLine(Theme.Ink, "I play as (any mix):");
             foreach (var r in Roles.All)
             {
                 ImGui.SameLine();
@@ -701,7 +797,7 @@ public sealed partial class MainWindow
             Gap(10);
             SubHeading("Dairy area", width);
             var a = F.NetMember?.Area;
-            ImGui.TextColored(Theme.InkSoft, a != null ? $"{a.Zone} · {a.Width:0} × {a.Length:0} y" : "Your dairy is an older house dairy. Mark out an area to move it anywhere.");
+            TextLine(Theme.InkSoft, a != null ? $"{a.Zone} · {a.Width:0} × {a.Length:0} y" : "Your dairy is an older house dairy. Mark out an area to move it anywhere.");
             DrawAreaEditor(width, false);
 
             Gap(10);
@@ -709,7 +805,7 @@ public sealed partial class MainWindow
             Ui.Wrapped("A second spot just for your dairy's members, like your home or apartment. Members can be milked, rest and do chores there, " +
                        "and it counts as being in the dairy. Visitors, the directory and deliveries only ever see the public area above.", Theme.InkSoft, width);
             var pa = F.NetMember?.PrivateArea;
-            ImGui.TextColored(pa != null ? Theme.Ink : Theme.InkSoft, pa == null ? "None yet."
+            TextLine(pa != null ? Theme.Ink : Theme.InkSoft, pa == null ? "None yet."
                 : pa.WholeHouse ? $"A whole house in {pa.Zone}" : $"{pa.Zone}{(pa.House.Length > 0 ? " (inside a house)" : "")} · {pa.Width:0} × {pa.Length:0} y");
             if (G.Draft == null)
             {
@@ -753,8 +849,8 @@ public sealed partial class MainWindow
             return;
         }
 
-        ImGui.TextColored(Theme.Ink, $"{(d.Zone.Length > 0 ? d.Zone : "Here")}{(d.House.Length > 0 ? " (inside this house)" : "")}");
-        ImGui.TextColored(Theme.InkSoft, "Pink edges are the sides; the blue edge is the front.");
+        TextLine(Theme.Ink, $"{(d.Zone.Length > 0 ? d.Zone : "Here")}{(d.House.Length > 0 ? " (inside this house)" : "")}");
+        TextLine(Theme.InkSoft, "Pink edges are the sides; the blue edge is the front.");
         var w = d.Width;
         var l = d.Length;
         var h = d.Height;
@@ -796,7 +892,7 @@ public sealed partial class MainWindow
             var has = mine.Contains(r);
             var desc = r switch
             {
-                "cow" => "Make milk and get milked here; paid per ounce.",
+                "cow" => "Make milk and get milked here; paid for reaching your daily quota.",
                 "farmer" => "Hand milk cows, fill jugs, deliver, invite.",
                 _ => "Make seed, get milked and breed cows (Corruption).",
             };
@@ -841,7 +937,7 @@ public sealed partial class MainWindow
             var ok = t != null && me != null && t.GameObjectId != me.GameObjectId;
             var tip = ok ? null : "Target a player first (or right-click them > Eorzea Milkers).";
             var label = ok ? $"Invite {t!.Name.TextValue}:" : "Invite your target:";
-            ImGui.TextColored(Theme.Ink, label);
+            TextLine(Theme.Ink, label);
             var clicked = Buttons(roles.Select(r => new Btn($"##inv{r}", $"as {r}", r == "farmer" ? "sage" : r == "bull" ? "honey" : "rose", ok, tip)).ToList(), width);
             if (clicked >= 0 && t != null) G.InvitePlayer(t.Name.TextValue, t.HomeWorld.RowId, roles[clicked]);
             Gap(4);
@@ -851,15 +947,15 @@ public sealed partial class MainWindow
         var all = mine.Members;
         var online = all.Where(x => x.Online).ToList();
         var inside = online.Where(x => x.Here).ToList();
-        ImGui.TextColored(Theme.Ink, $"{all.Count} member{(all.Count == 1 ? "" : "s")} · {online.Count} online · {inside.Count} in the dairy");
-        ImGui.TextColored(Theme.InkSoft,
+        TextLine(Theme.Ink, $"{all.Count} member{(all.Count == 1 ? "" : "s")} · {online.Count} online · {inside.Count} in the dairy");
+        TextLine(Theme.InkSoft,
             $"{all.Count(x => x.Has("cow"))} cows · {all.Count(x => x.Has("farmer"))} farmers · {all.Count(x => x.Has("bull"))} bulls" +
             (mine.Invites.Count > 0 ? $" · {mine.Invites.Count} invite(s) waiting" : ""));
 
         var full = all.Count(x => x.Has("cow") && x.Online && x.Status is { Cap: > 0 } st && (st.Spoiled || st.Milk >= st.Cap - 0.1f));
-        if (full > 0) ImGui.TextColored(Theme.RoseDeep, $"{full} cow{(full == 1 ? "" : "s")} full and waiting to be milked");
+        if (full > 0) TextLine(Theme.RoseDeep, $"{full} cow{(full == 1 ? "" : "s")} full and waiting to be milked");
         var fullBulls = all.Count(x => x.Has("bull") && x.Online && x.Status is { SeedCap: > 0 } st && (st.SeedSpoiled || st.SeedOz >= st.SeedCap - 0.01f));
-        if (fullBulls > 0) ImGui.TextColored(Theme.RoseDeep, $"{fullBulls} bull{(fullBulls == 1 ? "" : "s")} full and waiting to be milked");
+        if (fullBulls > 0) TextLine(Theme.RoseDeep, $"{fullBulls} bull{(fullBulls == 1 ? "" : "s")} full and waiting to be milked");
 
         if (inside.Count > 0)
         {
@@ -890,9 +986,8 @@ public sealed partial class MainWindow
             SubHeading("Buy orders from other dairies", width);
             JugsNote(width);
             net.RefreshBoard();
-            Ui.Wrapped("Deliver from inside your own dairy with milk in your jugs; it goes straight into their tank. " +
-                       "Public dairies pay 10% more if you deliver in person at their dairy.", Theme.InkSoft, width);
-            if (net.Board.Count == 0) ImGui.TextColored(Theme.InkSoft, "No open buy orders right now.");
+            Ui.Wrapped("Deliver from inside your own dairy (or in person at theirs) with milk in your jugs; it goes straight into their tank and they pay what they offered.", Theme.InkSoft, width);
+            if (net.Board.Count == 0) TextLine(Theme.InkSoft, "No open buy orders right now.");
             foreach (var o in net.Board.ToList())
             {
                 var p = G.DeliverProblem(o);
@@ -910,26 +1005,27 @@ public sealed partial class MainWindow
             Gap(8);
         }
 
-        // Visiting someone else's public dairy: the creamery's visitor orders (buy orders are in the list above)
+        // Standing in another dairy: drop milk off in their tank, no order needed (the Grand Creamery pays you)
         var visiting = G.VisitingDairy;
+        if (G.CanCarry)
+        {
+        SubHeading(visiting != null ? $"Drop milk off at {visiting.Name}" : "Drop milk off at another dairy", width);
+        Ui.Wrapped($"Bring milk from your jugs to any other dairy and leave it in their tank. The Grand Creamery pays you {Catalog.DeliverPay * Grades.All[0].Price:0.#} coins an oz, "
+                   + $"your own dairy fund gets 2 coins an oz, and you get farmer xp. You can deliver {Units.Oz(G.DeliverCap, "0")} a day to other dairies "
+                   + $"(it grows with your farmer level): {Units.Oz(G.DeliverLeft, "0")} left today. You can make {Catalog.DeliveriesPerDay} deliveries a day "
+                   + $"({Math.Max(0, Catalog.DeliveriesPerDay - F.DayDeliveries)} left), and drop off at each dairy once a day. Filling a buy order counts as a delivery too.", Theme.InkSoft, width);
         if (visiting != null)
         {
-            SubHeading($"Visitor orders at {visiting.Name}", width);
-
-            foreach (var o in G.VisitorOrders(visiting.Id))
-            {
-                var can = G.CanCarry && G.CanFill(o);
-                var clicked = ListRow(Ico("bottle"), $"{o.Customer} (visitor order)", Theme.Ink,
-                    new[]
-                    {
-                        new Line($"{Units.Oz(o.Oz)} of milk", Theme.InkSoft),
-                        new Line($"Pays {o.Coins} coins · {o.Xp} xp (the creamery pays)", Theme.HoneyDeep),
-                    },
-                    new[] { new Btn($"##vfill{visiting.Id}{o.Id}", "Deliver", "sage", can, can ? null : G.CanCarry ? "Fill your jugs from your dairy tank first." : "Only farmers and owners deliver milk.") }, width);
-                if (clicked == 0) G.FillVisitorOrder(visiting.Id, o);
-            }
-
-            if (G.VisitorOrders(visiting.Id).Count == 0) ImGui.TextColored(Theme.InkSoft, "No visitor orders left here today.");
+            var most = (int)Math.Floor(Math.Min(G.Carried, G.DeliverLeft));
+            dropOz = Math.Clamp(dropOz <= 0 ? most : dropOz, 0, Math.Max(0, most));
+            ImGui.SetNextItemWidth(130);
+            if (ImGui.InputInt("oz##dropoz", ref dropOz, 1, 8)) dropOz = Math.Clamp(dropOz, 0, Math.Max(0, most));
+            ImGui.SameLine();
+            var why = G.DropProblem(dropOz);
+            if (Ui.Button("##dropoff", $"Deliver · {DairyGame.DropPay(dropOz)} coins", new Vector2(190, 28), "sage", why == null, why)) G.DropOff(dropOz);
+        }
+        else TextLine(Theme.InkSoft, "Walk into another dairy (a public one, or another one you belong to) to drop milk off.");
+        Gap(8);
         }
 
         // Owners: buy milk from other players' cows
@@ -988,12 +1084,12 @@ public sealed partial class MainWindow
         Gap(6);
         if (m == null)
         {
-            ImGui.TextColored(Theme.InkSoft, "Loading...");
+            TextLine(Theme.InkSoft, "Loading...");
             return;
         }
 
         var owner = m.IsOwner;
-        ImGui.TextColored(Theme.Ink, $"Your seed tank: {Units.Oz(m.Tank, "0.#")}  ·  dairy fund: {m.Fund:N0} coins");
+        TextLine(Theme.Ink, $"Your seed tank: {Units.Oz(m.Tank, "0.#")}  ·  dairy fund: {m.Fund:N0} coins");
         Gap(8);
 
         // ---- For sale ----
@@ -1001,7 +1097,7 @@ public sealed partial class MainWindow
         if (m.Sales.Count == 0) Ui.Wrapped("No other dairy is selling seed right now.", Theme.InkSoft, width);
         else if (owner)
         {
-            ImGui.TextColored(Theme.InkSoft, "Buy");
+            TextLine(Theme.InkSoft, "Buy");
             ImGui.SameLine();
             ImGui.SetNextItemWidth(110);
             if (ImGui.InputInt("oz at a time##seedbuyoz", ref seedBuyOz)) seedBuyOz = Math.Clamp(seedBuyOz, 1, 500);
@@ -1019,7 +1115,7 @@ public sealed partial class MainWindow
                     new Line($"{Units.Oz(sale.Oz, "0.#")} for sale · {Units.PerOz(sale.Price)}", Theme.HoneyDeep),
                     new Line($"About {Math.Floor(sale.Oz / DairyGame.BreedStallSeedOz):0} breedings", Theme.InkSoft),
                 },
-                new[] { new Btn($"##seedbuy{sale.Id}", oz >= 1 ? $"Buy {oz} oz ({cost:N0})" : "Buy", "sage", why == null && !seedBusy, why ?? "From the dairy fund, into your seed tank.") }, width);
+                new[] { new Btn($"##seedbuy{sale.Id}", oz >= 1 ? $"Buy {Units.Oz(oz, "0")} ({cost:N0})" : "Buy", "sage", why == null && !seedBusy, why ?? "From the dairy fund, into your seed tank.") }, width);
             if (clicked == 0)
             {
                 seedBusy = true;
@@ -1047,7 +1143,7 @@ public sealed partial class MainWindow
         ImGui.SetNextItemWidth(110);
         if (ImGui.InputInt("coins per oz##seedsellprice", ref seedSellPrice)) seedSellPrice = Math.Clamp(seedSellPrice, 10, 2000);
         var sellWhy = seedSellOz > m.Tank + 0.05f ? $"Your seed tank has {Units.Oz(m.Tank, "0.#")}." : m.Mine.Count >= 3 ? "You can have 3 listings at a time." : null;
-        if (Ui.Button("##seedsell", $"Sell {seedSellOz} oz for {seedSellOz * seedSellPrice:N0}", new Vector2(240, 30), "rose", sellWhy == null && !seedBusy, sellWhy))
+        if (Ui.Button("##seedsell", $"Sell {Units.Oz(seedSellOz, "0")} for {seedSellOz * seedSellPrice:N0}", new Vector2(240, 30), "rose", sellWhy == null && !seedBusy, sellWhy))
         {
             seedBusy = true;
             G.Net.SellSeed(seedSellOz, seedSellPrice, () =>

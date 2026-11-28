@@ -7,17 +7,18 @@ using VelvetDairy.Game;
 
 namespace VelvetDairy.Windows;
 
-// Pantry tab: the feed and treats you own. Eat them (inside your dairy), sell back what you don't need, or hide it.
+// Market > Pantry: the feed and treats you own. Eat them (inside your dairy), sell back what you don't need, or hide it.
 public sealed partial class MainWindow
 {
     private const string PantryFood = "Food & treats", PantryIngredients = "Ingredients", PantryShelf = "Dairy shelf";
 
-    /// <summary>Pantry tabs: what you eat, what you bake with, and your dairy's shelf (each its own short list).</summary>
+    /// <summary>Market > Pantrys: what you eat, what you bake with, and your dairy's shelf (each its own short list).</summary>
     private void DrawPantry(Vector2 min, Vector2 max)
     {
         var labels = new List<string> { PantryFood };
         if (G.CanCarry || Catalog.Ingredients.Any(i => G.IngredientCount(i.Id) > 0)) labels.Add(PantryIngredients);
         if (G.Networked && F.NetMember != null) labels.Add(PantryShelf);
+        min.Y = DrawTiles(min, max.X, PantryTiles());
         var top = SubTabs("pantry", labels.ToArray(), min, max.X - min.X);
         var which = labels[Math.Clamp(Sub("pantry"), 0, labels.Count - 1)];
         var mid = min.X + (max.X - min.X) * 0.58f;
@@ -26,7 +27,7 @@ public sealed partial class MainWindow
             case PantryIngredients:
                 Panel("##pantryingr", top, new Vector2(mid - 7, max.Y), "Ingredients", DrawIngredients);
                 Panel("##pantryingrinfo", new Vector2(mid + 7, top.Y), max, "Baking", w =>
-                    Ui.Wrapped("Ingredients are only used to make other things in the Kitchen (Roles > Farmer > Kitchen). Butter is churned from milk in your jugs.", Theme.InkSoft, w), true);
+                    Ui.Wrapped("Ingredients are only used to make other things in the Kitchen (Herd > Kitchen). Butter is churned from milk in your jugs.", Theme.InkSoft, w), true);
                 break;
             case PantryShelf:
                 Panel("##pantryshelf", top, new Vector2(mid - 7, max.Y), "Dairy shelf", DrawShelf);
@@ -41,6 +42,22 @@ public sealed partial class MainWindow
         }
     }
 
+    private Tile[] PantryTiles()
+    {
+        var list = new List<Tile> { CoinsTile() };
+        var food = F.Pantry.Values.Where(v => v > 0).Sum();
+        list.Add(new("Food & treats", $"{food}", food == 1 ? "item to eat or give" : "items to eat or give", -1, Theme.RoseDeep));
+        if (G.ProducesMilk || G.ProducesSeed)
+        {
+            var g = G.ProducesMilk ? G.CurrentGrade : G.SeedGrade;
+            list.Add(new(G.ProducesMilk ? "Milk quality" : "Seed quality", $"Grade {Grades.Name(g)}", Grades.All[g].Blurb, -1, Theme.GradeColor(g)));
+        }
+
+        var ingredients = Catalog.Ingredients.Sum(i => G.IngredientCount(i.Id));
+        if (G.CanCarry || ingredients > 0) list.Add(new("Ingredients", $"{ingredients}", "in the dairy pantry, for baking", -1, Theme.SageDeep));
+        return list.ToArray();
+    }
+
     private void DrawIngredients(float width)
     {
         G.Net.RefreshPantry();
@@ -48,7 +65,7 @@ public sealed partial class MainWindow
         var have = Catalog.Ingredients.Where(i => G.IngredientCount(i.Id) > 0).ToList();
         if (have.Count == 0)
         {
-            Ui.Wrapped("No ingredients yet. Farmers make them in the Kitchen (Roles > Farmer > Kitchen).", Theme.InkSoft, width);
+            Ui.Wrapped("No ingredients yet. Farmers make them in the Kitchen (Herd > Kitchen).", Theme.InkSoft, width);
             return;
         }
 
@@ -70,7 +87,9 @@ public sealed partial class MainWindow
         var hiddenCount = 0;
         foreach (var item in Catalog.Feed)
         {
-            if (!G.FeedUnlocked(item)) continue;
+            // Feed for the bin isn't eaten yourself any more (0.9.99): any left over is listed so it can be sold back
+            var binLeft = Catalog.IsBinFeed(item.Id) && G.Count(item.Id) > 0;
+            if (!G.FeedUnlocked(item) && !binLeft) continue;
             var hidden = F.HiddenFeed!.Contains(item.Id);
             if (hidden) hiddenCount++;
             if (hidden && !showHiddenFeed) continue;
@@ -89,11 +108,14 @@ public sealed partial class MainWindow
                     waiting ? Theme.HoneyDeep : Theme.InkSoft),
             };
 
-            var buttons = new List<Btn>
-            {
-                new($"##eat{item.Id}", "Eat", "honey", problem == null && have > 0 && !waiting,
-                    problem ?? (have <= 0 ? "You're out. Buy more in the Shop." : waiting ? $"Quality treats share a {Grades.QualityTreatHours:0}-hour cooldown." : item.Desc)),
-            };
+            var itemProblem = item.OilMinutes > 0 ? (G.CanCarry ? null : "For farmers.")
+                : Catalog.IsBinFeed(item.Id) && G.Networked ? "Your Fed bar comes from your farmers' feed bin now."
+                : problem;
+            var buttons = new List<Btn>();
+            // Bin feeds aren't eaten on the network: farmers feed you from the dairy's feed bin (wheat grain still makes flour)
+            if (!(G.Networked && Catalog.IsBinFeed(item.Id)))
+                buttons.Add(new($"##eat{item.Id}", item.OilMinutes > 0 ? "Use" : "Eat", "honey", itemProblem == null && have > 0 && !waiting,
+                    itemProblem ?? (have <= 0 ? "You're out. Buy more in the Shop." : waiting ? $"Quality treats share a {Grades.QualityTreatHours:0}-hour cooldown." : item.Desc)));
             if (have > 0 && !item.Baked) buttons.Add(new Btn($"##psell1{item.Id}", $"Sell 1 - {back}", "cream", true, $"Sell one back for {back} coins (half price)."));
             if (have > 1 && !item.Baked) buttons.Add(new Btn($"##psellall{item.Id}", $"Sell all - {back * have}", "cream", true, $"Sell all {have} back for {back * have} coins."));
             buttons.Add(new Btn($"##phide{item.Id}", hidden ? "Show" : "Hide", "cream", true,
@@ -173,13 +195,13 @@ public sealed partial class MainWindow
         QualityBar(width);
         Gap(8);
         var wait = G.QualityTreatWait;
-        ImGui.TextColored(wait > TimeSpan.Zero ? Theme.HoneyDeep : Theme.SageDeep,
+        TextLine(wait > TimeSpan.Zero ? Theme.HoneyDeep : Theme.SageDeep,
             wait > TimeSpan.Zero ? $"Next quality treat in {DairyGame.Wait(wait)}" : "A quality treat is ready");
         Ui.Wrapped($"Quality treats (biscuits, alfalfa, starclover) raise your milk quality toward the next grade. You can have one every hour.",
             Theme.InkSoft, width);
         Gap(6);
         if (F.Cow.BoostUntilUtc > DateTime.UtcNow)
-            ImGui.TextColored(Theme.SageDeep, $"Feed boost: milk comes in faster for another {DairyGame.Wait(F.Cow.BoostUntilUtc - DateTime.UtcNow)}");
+            TextLine(Theme.SageDeep, $"Feed boost: milk comes in faster for another {DairyGame.Wait(F.Cow.BoostUntilUtc - DateTime.UtcNow)}");
         Ui.Wrapped("Clover, salt licks and premium mix give a short boost that makes milk come in faster. Everyday feed keeps your hunger up.", Theme.InkSoft, width);
         Gap(6);
         Ui.Wrapped("You can only eat inside your dairy, but you can sell back or hide things from anywhere.", Theme.InkSoft, width);

@@ -448,3 +448,67 @@ CREATE TABLE IF NOT EXISTS seed_sales (
   status    TEXT NOT NULL DEFAULT 'open'   -- open | closed
 );
 CREATE INDEX IF NOT EXISTS seed_sales_open ON seed_sales(status, dairy_id);
+
+-- A cow's, bull's or farmer's daily quota size, set by a farmer or the owner (0 Light, 1 Steady, 2 Heavy, 3 Devoted).
+-- Reaching it pays coins once a day (milking itself doesn't pay any more).
+CREATE TABLE IF NOT EXISTS member_quota (
+  install   TEXT PRIMARY KEY,
+  size      INTEGER NOT NULL DEFAULT 1
+);
+-- Quotas per member per dairy (0.9.99), typed in by a farmer or the owner: oz of milk a day (cow) and oz of seed a day
+-- (bull). NULL = the default (12 oz of milk, 2 oz of seed). Farmers have no quota. (member_quota above is no longer used.)
+CREATE TABLE IF NOT EXISTS quota_amounts (
+  install   TEXT NOT NULL,
+  dairy_id  TEXT NOT NULL,
+  milk_oz   REAL,
+  seed_oz   REAL,
+  PRIMARY KEY (install, dairy_id)
+);
+
+-- The dairy's feed bin: feed types the owner unlocked with the fund. Farmers feed any of them as often as they like.
+CREATE TABLE IF NOT EXISTS dairy_feedbin (
+  dairy_id  TEXT NOT NULL,
+  item      TEXT NOT NULL,
+  PRIMARY KEY (dairy_id, item)
+);
+
+-- When each cow or bull was last fed from a feed bin (one feed every 15 minutes, whoever gives it).
+CREATE TABLE IF NOT EXISTS bin_feeds (
+  member    TEXT PRIMARY KEY,
+  at        INTEGER NOT NULL
+);
+
+-- The Velvet pump: bought from the fund, it speeds up everyone's milk and seed in the dairy until this time.
+CREATE TABLE IF NOT EXISTS dairy_pump (
+  dairy_id  TEXT PRIMARY KEY,
+  until     INTEGER NOT NULL
+);
+
+-- Dev server only (env BOTS = "on"): test bots an owner can add to their dairy to try things alone. Each is a real
+-- install and membership, so it shows up everywhere a member does; state is its own simulation (milk, seed, needs).
+CREATE TABLE IF NOT EXISTS dev_bots (
+  install   TEXT PRIMARY KEY,
+  dairy_id  TEXT NOT NULL,
+  kind      TEXT NOT NULL,               -- cow | farmer | bull
+  state     TEXT NOT NULL DEFAULT '{}',
+  last      INTEGER NOT NULL
+);
+
+-- Deliveries a farmer made each day (0.9.99): one drop-off per dairy a day, and 10 deliveries a day in all
+CREATE TABLE IF NOT EXISTS deliveries (
+  install  TEXT NOT NULL,
+  day      TEXT NOT NULL,
+  target   TEXT NOT NULL,        -- dairy id (a drop-off) or "order:<id>" (a buy order filled)
+  PRIMARY KEY (install, day, target)
+);
+
+-- 0.9.99: seed uses
+CREATE TABLE IF NOT EXISTS musks (install TEXT PRIMARY KEY, until INTEGER NOT NULL, by_name TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS season_pours (id INTEGER PRIMARY KEY AUTOINCREMENT, season TEXT NOT NULL, dairy_id TEXT NOT NULL, install TEXT NOT NULL, oz REAL NOT NULL, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS season_pours_by ON season_pours (season, dairy_id);
+CREATE TABLE IF NOT EXISTS lab_research (dairy_id TEXT NOT NULL, project TEXT NOT NULL, points INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0,
+  found_catalyst INTEGER NOT NULL DEFAULT -1, found_heat INTEGER NOT NULL DEFAULT -1, tried TEXT NOT NULL DEFAULT '[]', updated INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (dairy_id, project));
+
+-- 0.9.99: the dairy level a dairy had under the old curve (it never loses it)
+CREATE TABLE IF NOT EXISTS dairy_level_floor (dairy_id TEXT PRIMARY KEY, level INTEGER NOT NULL);

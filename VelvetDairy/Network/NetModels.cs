@@ -28,6 +28,105 @@ public sealed class HeartbeatReply
     public List<CreameryInfo>? Creameries { get; set; }   // up to 3 (one per Grand Company); Creamery is the first
     public float Carried { get; set; }
     public List<MyDairyEntry> Dairies { get; set; } = new();   // every dairy you belong to (you can be in several, and own one)
+    public SeasonBonus? Season { get; set; }        // the Breeding season's bonus for everyone right now
+}
+
+/// <summary>The Breeding season's bonus to milk and seed for everyone on the network (percent), and until when.</summary>
+public sealed class SeasonBonus
+{
+    public int Pct { get; set; }
+    public long Until { get; set; }
+}
+
+/// <summary>The Breeding season: the network's seed meter, its tiers, your dairy's share and the top dairies.</summary>
+public sealed class SeasonView
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public bool Open { get; set; }
+    public long Opens { get; set; }
+    public long Closes { get; set; }
+    public long BonusUntil { get; set; }
+    public string NextName { get; set; } = "";
+    public long NextOpens { get; set; }
+    public float Total { get; set; }
+    public List<SeasonTier> Tiers { get; set; } = new();
+    public int Pct { get; set; }
+    public float Mine { get; set; }
+    public float Tank { get; set; }
+    public bool CanPour { get; set; }
+    public List<SeasonRow> Top { get; set; } = new();
+    public int XpPerOz { get; set; } = 2;
+}
+
+public sealed class SeasonTier
+{
+    public float Oz { get; set; }
+    public int Pct { get; set; }
+}
+
+public sealed class SeasonRow
+{
+    public int Rank { get; set; }
+    public string Name { get; set; } = "";
+    public float Oz { get; set; }
+    public bool Mine { get; set; }
+    public string Title { get; set; } = "";
+}
+
+public sealed class SeasonPourReply
+{
+    public float Oz { get; set; }
+    public int Xp { get; set; }
+    public float Total { get; set; }
+    public int Pct { get; set; }
+    public float Tank { get; set; }
+}
+
+/// <summary>The Experimental lab: the research going on (what it is stays a secret) and what the dairy has found.</summary>
+public sealed class LabView
+{
+    public int Need { get; set; } = 20;
+    public float SeedOz { get; set; } = 2;
+    public float MilkOz { get; set; } = 4;
+    public float Tank { get; set; }
+    public bool CanTry { get; set; }
+    public LabCurrent? Current { get; set; }
+    public List<LabFind> Found { get; set; } = new();
+    public int Left { get; set; }    // still to find at your farmer level
+    public int Later { get; set; }   // waiting for higher farmer levels
+    public int Total { get; set; }
+}
+
+public sealed class LabCurrent
+{
+    public int Points { get; set; }
+    public int Tries { get; set; }
+}
+
+public sealed class LabFind
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Kind { get; set; } = "";   // "treat" (a Kitchen recipe) or "find"
+    public int Level { get; set; }
+    public string What { get; set; } = "";
+}
+
+public sealed class LabTryReply
+{
+    public int Gain { get; set; }
+    public int Points { get; set; }
+    public bool Done { get; set; }
+    public LabFind? Found { get; set; }
+    public float Tank { get; set; }
+}
+
+public sealed class MuskReply
+{
+    public long Until { get; set; }
+    public int Minutes { get; set; }
+    public float Tank { get; set; }
 }
 
 /// <summary>One of the dairies you belong to.</summary>
@@ -172,6 +271,7 @@ public sealed class ApplyingInfo
 
 public sealed class DairyListing
 {
+    public string SeasonTitle { get; set; } = "";   // a top-3 finish in the last Breeding season
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string Description { get; set; } = "";
@@ -244,6 +344,13 @@ public sealed class DairyProgress
     public BellInfo? Bell { get; set; }
     public float PayBonus { get; set; } = 1f;
     public ContractInfo? Contract { get; set; }
+    public List<string> FeedBin { get; set; } = new() { "hay" };       // feed types farmers can give from the dairy's bin
+    public List<FeedBinOffer> FeedBinShop { get; set; } = new();      // every feed type, its dairy level and fund price
+    public long PumpUntil { get; set; }                                // the Velvet pump runs until this (unix seconds)
+    public int PumpCost { get; set; } = 2500;
+    public int PumpLevel { get; set; } = 5;
+    public int PumpMinutes { get; set; } = 120;
+    public List<string> Lab { get; set; } = new();                    // Experimental lab discoveries this dairy has made
 
     public float LevelProgress => NextXp is { } n && n > LevelXp ? Math.Clamp((Xp - LevelXp) / (float)(n - LevelXp), 0, 1) : 1;
     public int TierPrice(int tier) => tier >= 0 && tier < TierPrices.Count ? TierPrices[tier] : 0;
@@ -367,6 +474,21 @@ public sealed class MyDairyInfo
     public VelvetDairy.Game.DairyArea? PrivateArea { get; set; }   // members only: the dairy's private place (a home or apartment)
 }
 
+public sealed class BotMilkReply
+{
+    public float Oz { get; set; }
+    public bool Seed { get; set; }
+    public int Coins { get; set; }
+}
+
+public sealed class FeedBinOffer
+{
+    public string Item { get; set; } = "";
+    public string Name { get; set; } = "";
+    public int Level { get; set; }
+    public int Price { get; set; }
+}
+
 public sealed class YouInfo
 {
     public string Id { get; set; } = "";
@@ -388,6 +510,9 @@ public sealed class MemberInfo
     public string Version { get; set; } = "";   // their plugin version, as of their last check-in
     public bool Guest { get; set; }             // visiting from another dairy (not a member)
     public bool Here { get; set; }              // in this dairy right now (the server's view of where they are)
+    public float? QuotaOz { get; set; }         // cow quota a farmer or the owner typed in (oz of milk a day); null = the default
+    public float? BullQuotaOz { get; set; }     // bull quota (oz of seed a day)
+    public long MuskUntil { get; set; }         // wearing Velvet musk until this (unix seconds)
 
     public List<string> AllRoles => VelvetDairy.Game.Roles.From(Roles, Role);
     public bool Has(string role) => AllRoles.Contains(role);
@@ -426,6 +551,8 @@ public sealed class MemberStatus
     public string Scan { get; set; } = "anyone";
     public long W { get; set; }                         // when the server last stored this (unix seconds)
     public List<int> Needs { get; set; } = new();       // minutes left on Fed, Watered, Comfy, Happy
+    public List<float> NeedPct { get; set; } = new();   // the bonus each of those gives (0.04 = +4%)
+    public bool Bot { get; set; }                       // a dev server test bot (no character in the game world)
     public bool StudTonic { get; set; }          // a bull who had a Stud draught: his next breeding is stronger
     public string Breeding { get; set; } = "";   // both cow and bull: the scene partner (Name@World) they chose to breed this scene
     public int Quality { get; set; }        // milk quality score (cows)
@@ -580,6 +707,16 @@ public sealed class AcceptReply
     public string Dairy { get; set; } = "";
     public string Role { get; set; } = "";
     public string? Left { get; set; }
+}
+
+public sealed class DropReply
+{
+    public int Coins { get; set; }
+    public int Fund { get; set; }
+    public int Oz { get; set; }
+    public string Dairy { get; set; } = "";
+    public int Left { get; set; }
+    public int Cap { get; set; }
 }
 
 public sealed class FillReply

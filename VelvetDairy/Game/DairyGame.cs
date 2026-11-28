@@ -30,7 +30,17 @@ public sealed class Session
     // fast milk is drawn); it used to multiply the amount too, which paid grade twice.
     public float Yield => Kind == SessionKind.Hand ? Catalog.HandYield : Catalog.StallYield[Math.Clamp(Stall?.Tier ?? 1, 1, 4)];
     public float SeedYield => Yield;
-    public float Progress => StartMilk > 0 ? Math.Clamp(Extracted / StartMilk, 0f, 1f) : StartSeed > 0 ? Math.Clamp(ExtractedSeed / StartSeed, 0f, 1f) : 1f;
+    // Milk and seed are drawn at the same time at their own speeds; the bar follows whichever is further from empty
+    // (the one that takes longest), so it only fills when you're fully milked out.
+    public float Progress
+    {
+        get
+        {
+            var milk = StartMilk > 0.001f ? Math.Clamp(Extracted / StartMilk, 0f, 1f) : 1f;
+            var seed = StartSeed > 0.0001f ? Math.Clamp(ExtractedSeed / StartSeed, 0f, 1f) : 1f;
+            return Math.Min(milk, seed);
+        }
+    }
 }
 
 /// <summary>Where you are right now, refreshed every frame.</summary>
@@ -111,6 +121,9 @@ public sealed partial class DairyGame
 
     /// <summary>The game uses the network's dairies, roles and stalls.</summary>
     public bool Networked => F.NetEnabled && (F.NetMember != null || (Net.Api != null && Net.Last != null));
+
+    /// <summary>In a dairy on the network: farmers feed you from its bin (alone or off the network, you feed yourself).</summary>
+    public bool InNetDairy => Networked && F.NetMember != null;
 
     /// <summary>Your dairy on the network (kept in the save so it still works if the server is briefly unreachable).</summary>
     public NetMember? Member => Networked ? F.NetMember : null;
@@ -257,7 +270,7 @@ public sealed partial class DairyGame
             switch (i.Kind)
             {
                 case "payout":
-                    // Payouts come from farmer work: hand milking shares (game-made, grade 1: they taper) and coins from other players
+                    // Payouts come from farmer work: hand milking shares (game-made, grade 1) and coins from other players
                     if (i.Grade == 1) Earn(i.Coins);
                     else Receive(i.Coins);
                     AddFarmerXp(Math.Max(5, i.Coins / 8));
@@ -265,27 +278,66 @@ public sealed partial class DairyGame
                 case "refund":
                     F.Coins += i.Coins;
                     break;
+                case "musk":
+                    // A farmer put Velvet musk on you: their care gives half as much again for this many minutes (oz)
+                    Cow.MuskUntilUtc = DateTime.UtcNow.AddMinutes(Math.Clamp(i.Oz, 1, 240));
+                    break;
                 case "groom":
-                    // A farmer groomed you: you're Happy (+5%) even without a treat, and the bar gets 30 more minutes.
-                    // A bigger treat bonus that's still going is kept.
-                    if (Producer && !NeedFull(Cow.Mood))
+                    // A farmer groomed you: a little Happy and a little Comfy, each for 20 minutes (a bigger bonus already
+                    // going is kept, and its 20 minutes start again)
+                    if (Producer)
                     {
-                        Cow.HappyBonus = Cow.Mood <= 0 ? Catalog.GroomHappy : Math.Max(Cow.HappyBonus, Catalog.GroomHappy);
-                        Cow.Mood = Fill(Cow.Mood);
+                        // Grade 1: the farmer's dairy has Silk brushes (a lab find)
+                        TakeBonus("Happy", Musked(i.Grade == 1 ? Catalog.SilkGroomHappy : Catalog.GroomHappy));
+                        TakeBonus("Comfy", Musked(i.Grade == 1 ? Catalog.SilkGroomComfy : Catalog.GroomComfy));
+                    }
+
+                    break;
+                case "watered":
+                    // A farmer brought you water: Watered for 20 minutes (a bigger bonus already going is kept)
+                    if (Producer)
+                    {
+                        TakeBonus("Watered", Musked(i.Grade == 1 ? Catalog.SpringWater : Catalog.FarmerWater));   // 1: Spring water (a lab find)
+                        Cow.WaterReadyUtc = DateTime.UtcNow.AddMinutes(Catalog.NeedCooldownMinutes);
                     }
 
                     break;
                 case "milk":
                     F.Tank![0] += i.Oz;   // milk is just milk now
                     break;
+                case "botmilk":
+                    // Dev server: the test farmer bot hand milks you (no character to watch, so it runs like the test farmhand)
+                    if (Channel.Dev && Active == null && Producer)
+                    {
+                        var botName = i.Note.Contains(" comes over") ? i.Note[..i.Note.IndexOf(" comes over", StringComparison.Ordinal)] : "Hank Bot";
+                        var hank = new Farmhand { Name = botName, IsTest = true };
+                        if (HandProblem(hank) == null) StartHand(hank);
+                    }
+
+                    break;
+                case "binfed":
+                    // A farmer fed you from the dairy's feed bin: your Fed bar (a bigger bonus already going is kept)
+                    var binId = i.Grade >= 0 && i.Grade < Catalog.BinOrder.Length ? Catalog.BinOrder[i.Grade] : "hay";
+                    if (Producer && Catalog.FeedById(binId) is { } feed)
+                    {
+                        Cow.FedReadyUtc = DateTime.UtcNow.AddMinutes(Catalog.NeedCooldownMinutes);
+                        TakeBonus("Fed", Musked(feed.Fed));
+                    }
+
+                    if (Has("bull")) AddBullXp(Catalog.FedBullXp);
+                    break;
                 case "fed":
                     // A farmer fed you something from the dairy shelf: cows get its treat, bulls some bull xp
                     var fedId = i.Grade >= 0 && i.Grade < Catalog.ShelfOrder.Length ? Catalog.ShelfOrder[i.Grade] : "";
                     if (Producer && Catalog.FeedById(fedId) is { } treat) ApplyTreat(treat);
-                    if (Has("bull")) F.BullXp += Catalog.FedBullXp;
+                    if (Has("bull")) AddBullXp(Catalog.FedBullXp);
                     break;
             }
 
+            // Dev server: what the test bots do goes in chat ("[Eorzea Milkers] Hank Bot fed you ..."); their own log lines only there
+            if (Channel.Dev && i.Note.Length > 0 && (i.Kind == "botlog" || System.Text.RegularExpressions.Regex.IsMatch(i.Note, @"^\w+ Bot\b")))
+                Plugin.ChatGui.Print($"[Eorzea Milkers] {i.Note}");
+            if (i.Kind == "botlog") continue;
             Say(i.Note.Length > 0 ? i.Note : $"Network: {i.Kind}.", i.Kind == "notice" ? 0 : 1);
         }
 
@@ -304,7 +356,18 @@ public sealed partial class DairyGame
     /// <summary>How long until full bottles spoil, or null if they aren't all full.</summary>
     public TimeSpan? SpoilsIn => Cow.Spoiled || Cow.FullSinceUtc == null ? null
         : Cow.FullSinceUtc.Value.AddHours(SpoilHours) - DateTime.UtcNow;
-    public int Owned(string upgrade) => F.Upgrades.GetValueOrDefault(upgrade);
+    /// <summary>
+    /// How many levels of an upgrade you have. Since 0.9.99 cow, bull and shared upgrades are free rewards: you have every
+    /// level your level has reached. Farmer tanks (and the solo stall kit) are still bought.
+    /// </summary>
+    public int Owned(string upgrade)
+    {
+        var u = Catalog.UpgradeById(upgrade);
+        if (u == null || !u.LevelReward) return F.Upgrades.GetValueOrDefault(upgrade);
+        if ((u.Bull && !IsBull) || (u.Cow && !IsCow) || (!u.Bull && !u.Cow && !Producer)) return 0;
+        var lvl = UnlockLevel(u);
+        return u.Unlocks.Count(l => l <= lvl);
+    }
     public int Count(string item) => F.Pantry.GetValueOrDefault(item);
     public float NeedsAverage => (Cow.Hunger + Cow.Thirst + Cow.Comfort + Cow.Mood) / 4f;
     public int CurrentGrade => Grades.For(Cow, false, F.Quality);
@@ -412,29 +475,43 @@ public sealed partial class DairyGame
         else plugin.Sounds.Play("feedbell.wav");
     }
 
-    /// <summary>Feeding time: one bar of your choice fills right up, and milk (and seed) gets a 20 minute boost.</summary>
+    /// <summary>Feeding time: an extra bonus on top of one bar of your choice, for 15 minutes.</summary>
     public float BarValue(string bar) => bar switch { "Fed" => Cow.Hunger, "Watered" => Cow.Thirst, "Comfy" => Cow.Comfort, _ => Cow.Mood };
+    public float BonusOf(string bar) => bar switch { "Fed" => Cow.FedBonus, "Watered" => Cow.WaterBonus, "Comfy" => Cow.ComfortBonus, _ => Cow.HappyBonus };
+
+    /// <summary>Can this bonus be had now: none going, or it's bigger than the one going.</summary>
+    public bool CanTakeBonus(string bar, float offered) => !BonusBlocks(NeedMinutesLeft(BarValue(bar)), BonusOf(bar), offered);
+
+    /// <summary>
+    /// Gets a bonus for 20 minutes, if it can: nothing going, or bigger than what's going (which it replaces). A bonus
+    /// never goes on top of another. Returns whether it took.
+    /// </summary>
+    public bool TakeBonus(string bar, float offered)
+    {
+        if (offered <= 0 || !CanTakeBonus(bar, offered)) return false;
+        switch (bar)
+        {
+            case "Fed": Cow.Hunger = 100; Cow.FedBonus = offered; break;
+            case "Watered": Cow.Thirst = 100; Cow.WaterBonus = offered; break;
+            case "Comfy": Cow.Comfort = 100; Cow.ComfortBonus = offered; break;
+            default: Cow.Mood = 100; Cow.HappyBonus = offered; break;
+        }
+
+        return true;
+    }
+
+    /// <summary>The feeding bell: the extra % it adds on top of each bar's bonus.</summary>
+    public float BellBonus(string bar) => bar switch { "Fed" => 0.12f, "Watered" => 0.06f, "Comfy" => ComfyNow, _ => 0.08f };
 
     public void ClaimFeeding(string bar)
     {
-        if (NeedFull(BarValue(bar)))
-        {
-            Fail(FullText(bar, BarValue(bar)));
-            return;
-        }
-
+        // The bell always adds: its bonus goes on top of whatever that bar has, for 15 minutes
         Touch();
-        switch (bar)
-        {
-            case "Fed": Cow.Hunger = 100; Cow.FedBonus = Math.Max(Cow.FedBonus, 0.08f); break;
-            case "Watered": Cow.Thirst = 100; Cow.WaterBonus = Math.Max(Cow.WaterBonus, 0.04f); break;
-            case "Comfy": Cow.Comfort = 100; Cow.ComfortBonus = Math.Max(Cow.ComfortBonus, ComfyNow); break;
-            default: Cow.Mood = 100; Cow.HappyBonus = Math.Max(Cow.HappyBonus, 0.05f); break;
-        }
-
-        var until = DateTime.UtcNow.AddMinutes(20);
-        if (Cow.BoostUntilUtc < until) Cow.BoostUntilUtc = until;
-        CareDone($"Feeding time: your {bar} bar is full, and a 20 minute boost.");
+        Cow.BellBar = bar;
+        Cow.BellPct = BellBonus(bar);
+        var bellMins = LabFound("bellrope") ? Catalog.BellRopeMinutes : Catalog.BellMinutes;   // Velvet bell rope (a lab find)
+        Cow.BellUntilUtc = DateTime.UtcNow.AddMinutes(bellMins);
+        CareDone($"Feeding time: +{Cow.BellPct * 100:0}% on top of your {bar} bonus for {bellMins} minutes.");
     }
 
     /// <summary>How much milk you can carry: your farmer tank (bought in the Shop, like a cow's bottles).</summary>
@@ -454,9 +531,18 @@ public sealed partial class DairyGame
         return null;
     }
 
+    // Filling jugs takes time since 0.9.99: Catalog.JugFillPerSecond oz a second (twice that with Churn oil). Stay in the dairy.
+    private int fillOz;
+    private double fillStart, fillSeconds;
+
+    public bool FillingJugs => fillOz > 0;
+    public float FillProgress => fillOz > 0 && fillSeconds > 0 ? (float)Math.Clamp((now - fillStart) / fillSeconds, 0, 1) : 0;
+    public int FillingOz => fillOz;
+    public float JugFillRate => Catalog.JugFillPerSecond * (F.OilUntilUtc > DateTime.UtcNow ? 2f : 1f);
+
     public void TakeJug(int oz)
     {
-        var p = TakeJugProblem(oz);
+        var p = FillingJugs ? "Your jugs are already filling." : TakeJugProblem(oz);
         if (p != null)
         {
             Fail(p);
@@ -464,6 +550,33 @@ public sealed partial class DairyGame
         }
 
         Touch();
+        fillOz = oz;
+        fillStart = now;
+        fillSeconds = oz / JugFillRate;
+        Say($"Filling {Units.Oz(oz)} from the dairy tank: {Wait(TimeSpan.FromSeconds(fillSeconds))}. Stay in the dairy.", 0);
+    }
+
+    public void CancelFill(string? why = null)
+    {
+        if (fillOz <= 0) return;
+        fillOz = 0;
+        if (why != null) Fail(why);
+    }
+
+    /// <summary>Called each frame: finishes a fill once its time is up (and stops it if you leave the dairy).</summary>
+    private void TickFill()
+    {
+        if (fillOz <= 0) return;
+        if (!AtHome)
+        {
+            CancelFill("You left the dairy, so your jugs stopped filling.");
+            return;
+        }
+
+        Touch();
+        if (now - fillStart < fillSeconds) return;
+        var oz = fillOz;
+        fillOz = 0;
         Net.TakeFromTank(0, oz, r =>
         {
             F.Tank![0] += r.Oz;
@@ -531,7 +644,7 @@ public sealed partial class DairyGame
         }
         else if (!AtHome) return "Go to your dairy to ship milk.";
         if (oz < 1) return "Nothing left to ship.";
-        if (Carried < oz - 0.01f) return $"You carry {Units.Oz(Carried, "0.#")}. Fill jugs at your dairy (Roles > Farmer > Kitchen).";
+        if (Carried < oz - 0.01f) return $"You carry {Units.Oz(Carried, "0.#")}. Fill jugs at your dairy (Herd > Farmer > Kitchen).";
         return null;
     }
 
@@ -574,6 +687,7 @@ public sealed partial class DairyGame
         Net.ShipToContract(0, oz, r =>
         {
             F.DayDelivered++;
+            F.DayDeliveredOz += r.Shipped;
             F.Tank![0] = Math.Max(0, F.Tank[0] - r.Shipped);
             AddFarmerXp(Math.Max(1, r.Shipped / 2));
             plugin.SaveConfig();
@@ -634,18 +748,34 @@ public sealed partial class DairyGame
     public sealed record RatePart(string Name, float Multiplier);
 
     /// <summary>What goes into your milk speed right now, as multipliers.</summary>
+    /// <summary>What your level rewards add on top of a bonus while it's going (they used to make bars last longer).</summary>
+    public float PerkBonus(string bar) => bar switch
+    {
+        "Watered" => (Owned("trough") > 0 ? 0.02f : 0f) + (Owned("spring") > 0 ? 0.03f : 0f),
+        "Comfy" => Owned("silkcushion") > 0 ? 0.02f : 0f,
+        "Happy" => (Owned("bell") > 0 ? 0.01f : 0f) + (Owned("lavender") > 0 ? 0.02f : 0f),
+        _ => 0f,
+    };
+
     public List<RatePart> RateParts(bool includeResting = true, bool seed = false)
     {
         var parts = new List<RatePart>();
         if (seed) parts.Add(new RatePart($"Seed (Grade {Grades.Name(SeedGrade)}: {SeedShare * 100:0.#}% of milk speed)", SeedShare));
         if (Cow.Hunger > 0 && Cow.FedBonus > 0) parts.Add(new RatePart("Fed", 1f + Cow.FedBonus));
-        if (Cow.Thirst > 0 && Cow.WaterBonus > 0) parts.Add(new RatePart("Watered", 1f + Cow.WaterBonus));
-        if (Cow.Comfort > 0 && Cow.ComfortBonus > 0) parts.Add(new RatePart("Comfy", 1f + Cow.ComfortBonus));
-        if (Cow.Mood > 0 && Cow.HappyBonus > 0) parts.Add(new RatePart("Happy", 1f + Cow.HappyBonus));
+        if (Cow.Thirst > 0 && Cow.WaterBonus > 0) parts.Add(new RatePart("Watered", 1f + Cow.WaterBonus + PerkBonus("Watered")));
+        if (Cow.Comfort > 0 && Cow.ComfortBonus > 0) parts.Add(new RatePart("Comfy", 1f + Cow.ComfortBonus + PerkBonus("Comfy")));
+        if (Cow.Mood > 0 && Cow.HappyBonus > 0) parts.Add(new RatePart("Happy", 1f + Cow.HappyBonus + PerkBonus("Happy")));
         var lvl = seed ? BullLevel : Level;
         if (lvl > 1) parts.Add(new RatePart((seed ? "Bull level " : "Level ") + (lvl > Leveling.MilkBonusCap ? $"{lvl} (max bonus)" : $"{lvl}"), 1f + Catalog.LevelBonus * (Math.Min(lvl, Leveling.MilkBonusCap) - 1)));
         if (Contented) parts.Add(new RatePart("Contented (all four bonuses)", 1f + Catalog.ContentBonus));
+        if (Networked && Where.InDairy && !Where.Guest) parts.Add(new RatePart("Home pasture (your own dairy)", 1f + Catalog.HomeBonus));
+        if (PumpOn) parts.Add(new RatePart("Velvet pump (the whole dairy)", 1f + Catalog.PumpBonus));
+        if (SeasonPct > 0) parts.Add(new RatePart("Breeding season (everyone on the network)", 1f + SeasonPct / 100f));
+        if (Cow.DropsUntilUtc > DateTime.UtcNow) parts.Add(new RatePart("Pump drops", 1f + Catalog.DropsBonus));
         if (BoostLeft > TimeSpan.Zero) parts.Add(new RatePart("Treat boost", 1f + Catalog.TreatBonus));
+        if (Cow.BellUntilUtc > DateTime.UtcNow && Cow.BellPct > 0)
+            parts.Add(new RatePart($"Feeding bell ({Cow.BellBar}, {(int)(Cow.BellUntilUtc - DateTime.UtcNow).TotalMinutes + 1}m left)", 1f + Cow.BellPct));
+        if (Cow.TreatUntilUtc > DateTime.UtcNow && Cow.TreatPct > 0) parts.Add(new RatePart($"Treat ({TreatLeft.Minutes + 1}m left)", 1f + Cow.TreatPct));
         if (!seed && BredLeft > TimeSpan.Zero) parts.Add(new RatePart($"Bred by {F.BredBy}", 1f + BredBonusNow));
         if (!seed && PregnancyBonus > 0) parts.Add(new RatePart($"Pregnant ({StageName(Preg.Stage)})", 1f + PregnancyBonus));
         if (includeResting && Wake == Wakefulness.Dozing) parts.Add(new RatePart("Dozing (no activity for 15 min)", 0.5f));
@@ -659,7 +789,35 @@ public sealed partial class DairyGame
     /// <summary>Milk is coming in right now (the bottle animates drops only then): not asleep, full, paused or blocked.</summary>
     public bool MilkComing => ProducesMilk && !Paused && !Overfull && !Spoiled && Blocked() == null && ProductionPerMinute() > 0;
 
+    /// <summary>All your bonuses together, as one speed: 0.71 = milk (or a bull's seed) comes in 71% faster than a plain level 1 cow's.</summary>
+    public float SpeedBonus(bool seed = false) =>
+        RateParts(true, seed).Where(p => !p.Name.StartsWith("Seed (", StringComparison.Ordinal)).Aggregate(1f, (r, p) => r * p.Multiplier) - 1f;
+
+    public TimeSpan TreatLeft => Cow.TreatUntilUtc > DateTime.UtcNow ? Cow.TreatUntilUtc - DateTime.UtcNow : TimeSpan.Zero;
+
     public float ProductionPerMinute() => RateParts().Aggregate(BaseRate, (r, p) => r * p.Multiplier);
+
+    /// <summary>The dairy's Velvet pump is running and you're in your own dairy.</summary>
+    /// <summary>The Breeding season's bonus for everyone on the network right now (percent), while it runs.</summary>
+    public int SeasonPct => Networked && Net.Last?.Season is { } sb && sb.Until > UnixNow ? sb.Pct : 0;
+
+    /// <summary>Wearing Velvet musk: farmer care on you gives half as much again.</summary>
+    public bool MuskOn => Cow.MuskUntilUtc > DateTime.UtcNow;
+    public TimeSpan MuskLeft => Left(Cow.MuskUntilUtc);
+    private float Musked(float bonus) => MuskOn ? bonus * (1f + Catalog.MuskBoost) : bonus;
+
+    // Care your dairy's lab finds make better (Silk brushes, Spring water)
+    public float GroomHappyNow => LabFound("silkbrush") ? Catalog.SilkGroomHappy : Catalog.GroomHappy;
+    public float GroomComfyNow => LabFound("silkbrush") ? Catalog.SilkGroomComfy : Catalog.GroomComfy;
+    public float WaterNow => LabFound("springwater") ? Catalog.SpringWater : Catalog.FarmerWater;
+
+    /// <summary>A discovery your dairy made in the Experimental lab.</summary>
+    public bool LabFound(string id) => Net.Progress?.Lab?.Contains(id) == true;
+
+    public bool PumpOn => Networked && Where.InDairy && !Where.Guest && (Net.Progress?.PumpUntil ?? 0) > UnixNow;
+
+    /// <summary>Time left on the dairy's Velvet pump (zero when it isn't running).</summary>
+    public TimeSpan PumpLeft => TimeSpan.FromSeconds(Math.Max(0, (Net.Progress?.PumpUntil ?? 0) - UnixNow));
 
     // =================================================================
     // Frame update
@@ -702,25 +860,59 @@ public sealed partial class DairyGame
     public bool Tired => F.DayAwakeMinutes >= TiredHours * 60;
 
     /// <summary>Something real happened (a click in the plugin, care, a farmer's stroke...).</summary>
-    public void Touch() => lastActive = now;
+    public void Touch(string why = "the plugin")
+    {
+        lastActive = now;
+        LastTouchWhy = why;
+    }
 
-    /// <summary>Watches for signs someone is playing: moving, turning, targeting, emotes, and the game's own input timer.</summary>
+    /// <summary>What last counted as you being here (for support info, when someone never falls asleep).</summary>
+    public string LastTouchWhy { get; private set; } = "starting";
+
+    private float lastInputTimer = -1;
+
+    /// <summary>The game's input timer can be read (then only real input keeps you awake).</summary>
+    public bool HasInputTimer => lastInputTimer >= 0;
+
+    /// <summary>
+    /// The game's own "seconds since the last key, mouse or controller input" (-1 if it can't be read). Real input is the
+    /// only thing that counts as being at the keyboard: a Corruption scene moves and animates you and posts emote lines
+    /// as you, and sitting on a stall milks you, without anyone touching anything (that kept people awake for hours).
+    /// </summary>
+    private static unsafe float GameInputTimer()
+    {
+        var m = FFXIVClientStructs.FFXIV.Client.UI.Misc.InputTimerModule.Instance();
+        return m == null ? -1 : m->InputTimer;
+    }
+
+    /// <summary>Watches for real input (the game's input timer); without it, falls back to moving, turning, targeting and emotes.</summary>
     private void WatchActivity()
     {
         var me = Plugin.ObjectTable.LocalPlayer;
         if (me == null) return;
-        var target = Plugin.TargetManager.Target?.GameObjectId ?? 0;
-        var emote = Emotes.Current(me);
-        if (Vector3.Distance(me.Position, lastPos) > 0.05f || Math.Abs(me.Rotation - lastRot) > 0.05f || target != lastTarget || emote != myLastEmote)
-            Touch();
-        lastPos = me.Position;
-        lastRot = me.Rotation;
-        lastTarget = target;
-        myLastEmote = emote;
+        var input = GameInputTimer();
+        if (input >= 0)
+        {
+            // The timer starts again from 0 at every input
+            if (input < 1f || (lastInputTimer >= 0 && input < lastInputTimer - 0.5f)) Touch("key, mouse or controller input");
+            lastInputTimer = input;
+        }
+        else
+        {
+            var target = Plugin.TargetManager.Target?.GameObjectId ?? 0;
+            var emote = Emotes.Current(me);
+            if (Vector3.Distance(me.Position, lastPos) > 0.05f || Math.Abs(me.Rotation - lastRot) > 0.05f || target != lastTarget || emote != myLastEmote)
+                Touch(emote != myLastEmote ? "an emote change" : target != lastTarget ? "a target change" : "moving or turning");
+            lastPos = me.Position;
+            lastRot = me.Rotation;
+            lastTarget = target;
+            myLastEmote = emote;
+        }
 
         var w = Wake;
         if (w != lastWake)
         {
+            Diag.Info("wake", $"{lastWake} -> {w} (idle {IdleSeconds / 60:0} min, last: {LastTouchWhy})");
             if (w == Wakefulness.Dozing) Say("You're dozing off. Milk comes in at half speed until you do something (move, emote, chat or click).", 2);
             else if (w == Wakefulness.Asleep)
             {
@@ -762,6 +954,7 @@ public sealed partial class DairyGame
         WatchFarmhands();
         WatchMyMilking();
         TickBake(dt);
+        TickFill();
 
         simAccum += dt;
         if (simAccum >= 1.0)
@@ -770,6 +963,7 @@ public sealed partial class DairyGame
             simAccum = 0;
             Simulate(step);
             if (Wake == Wakefulness.Awake && ((ProducesMilk && Cow.Milk < Capacity - 0.01f) || (ProducesSeed && !SeedFull))) F.DayAwakeMinutes += step / 60f;
+            if (Wake == Wakefulness.Awake && Where.InDairy) F.DayInDairyMinutes += step / 60f;   // the "spend time in a dairy" goal
             Cow.LastTickUtc = DateTime.UtcNow;
         }
 
@@ -874,33 +1068,33 @@ public sealed partial class DairyGame
     private void HoldBoost(double seconds)
     {
         if (Cow.BoostUntilUtc > DateTime.UtcNow) Cow.BoostUntilUtc = Cow.BoostUntilUtc.AddSeconds(seconds);
+        if (Cow.DropsUntilUtc > DateTime.UtcNow) Cow.DropsUntilUtc = Cow.DropsUntilUtc.AddSeconds(seconds);
     }
 
     private void Simulate(float seconds)
     {
         var m = seconds / 60f;
-        if (Cow.Milk > Capacity) Cow.Milk = Capacity;
+        // Milk over Capacity (bottles got smaller in 0.9.99) stays until you're milked; nothing new comes in meanwhile
         var fullBefore = FullBottles;
-        var cushion = Owned("cushion") > 0;
-        WatchRest();
+                WatchRest();
         if (Wake != Wakefulness.Awake) HoldBoost(seconds);
 
         // Need bars drain as the bonus wears off, only while you're awake; asleep, dozing or logged out they wait
         if (Wake == Wakefulness.Awake)
         {
-            // In a dairy (yours, or one you're visiting as a guest) your bonuses wear off half as fast
-            var step = 100f / Catalog.NeedMinutes * m * (Where.InDairy ? Catalog.InDairyDrain : 1f);
+            // Every bonus lasts 30 minutes, the same everywhere (perks raise the % instead of making it last longer)
+            var step = 100f / Catalog.NeedMinutes * m;
             Cow.Hunger = Clamp(Cow.Hunger - step);
-            Cow.Thirst = Clamp(Cow.Thirst - step / (Owned("trough") > 0 ? 1.5f : 1f) * (Owned("spring") > 0 ? 0.8f : 1f));
-            Cow.Mood = Clamp(Cow.Mood - step / ((Owned("lavender") > 0 ? 2f : 1f) * (Owned("bell") > 0 ? 1.2f : 1f)));
+            Cow.Thirst = Clamp(Cow.Thirst - step);
+            Cow.Mood = Clamp(Cow.Mood - step);
             // Comfy holds while you sit in your dairy (that's where it comes from)
-            if (!(Where.InDairy && Where.Seated)) Cow.Comfort = Clamp(Cow.Comfort - step / (cushion ? 2f : 1f) * (Owned("silkcushion") > 0 ? 0.85f : 1f));
+            if (!(Where.InDairy && Where.Seated)) Cow.Comfort = Clamp(Cow.Comfort - step);
         }
 
         if (!Overfull && Active == null && ProducesMilk)
         {
             var milkBefore = Cow.Milk;
-            Cow.Milk = Math.Min(Capacity, Cow.Milk + ProductionPerMinute() * m);
+            Cow.Milk = Math.Max(Cow.Milk, Math.Min(Capacity, Cow.Milk + ProductionPerMinute() * m));
             // XP ticks in as milk is made (dozing and tired already slow production; asleep and full make none)
             madeSinceTick += Cow.Milk - milkBefore;
             if (FullBottles > fullBefore)
@@ -944,21 +1138,66 @@ public sealed partial class DairyGame
         if (p != null) return Fail(p);
         if (Count(id) <= 0) return Fail($"You're out of {item.Name}. Buy more in the Shop.");
 
+        if (Catalog.IsBinFeed(item.Id) && InNetDairy) return Fail("Your Fed bar comes from your farmers: they feed you from the dairy's feed bin.");
+        if (item.OilMinutes > 0)
+        {
+            if (!CanCarry) return Fail("Churn oil is for farmers' jugs.");
+            if (Count(id) <= 0) return Fail($"You're out of {item.Name}. Buy more in the Shop.");
+            F.Pantry[id] = Count(id) - 1;
+            var from = F.OilUntilUtc > DateTime.UtcNow ? F.OilUntilUtc : DateTime.UtcNow;
+            F.OilUntilUtc = from.AddMinutes(item.OilMinutes);
+            Touch();
+            Say($"Churn oil: your jugs fill twice as fast until {F.OilUntilUtc.ToLocalTime():h:mm tt}.", 1);
+            plugin.SaveConfig();
+            return true;
+        }
+
         if (!FeedForYou(item)) return Fail(item.Role == "bull" ? "That's for bulls." : "That's for cows who are also bulls.");
+        // On the network, a treat you buy gives its own bonus for 10 or 20 minutes and leaves your bars alone: their time
+        // comes from your farmers (feeding, grooming, baked treats), the feeding bell, drinking and resting.
+        var bonusOnly = InNetDairy && (item.Water > 0 || item.Happy > 0);
         if (NeedsFullFor(item) is { } full) return Fail(full);
         var upgradeOnly = UpgradeOnly(item);
-        if (item.RestHours > 0 && F.RestTeaDay == DateTime.UtcNow.ToString("yyyy-MM-dd")) return Fail($"You've had {item.Name} today already.");
+        if (item.RestHours > 0 && F.RestTeaDay == DayClock.Today) return Fail($"You've had {item.Name} today already.");
         if (item.Quality > 0 && QualityTreatWait > TimeSpan.Zero)
             return Fail($"You can have another quality treat in {Wait(QualityTreatWait)}.");
         var wait = FeedWait(item);
         if (wait > TimeSpan.Zero) return Fail($"You can have that in {Wait(wait)}.");
         F.Pantry[id] = Count(id) - 1;
         var cd = DateTime.UtcNow.AddMinutes(Catalog.NeedCooldownMinutes);
-        if (item.Fed > 0 && !NeedFull(Cow.Hunger)) { Cow.Hunger = Fill(Cow.Hunger); Cow.FedBonus = item.Fed; Cow.FedReadyUtc = cd; }
-        if (item.Water > 0 && !NeedFull(Cow.Thirst)) { Cow.Thirst = Fill(Cow.Thirst); Cow.WaterBonus = item.Water; Cow.WaterReadyUtc = cd; }
-        if (item.Happy > 0 && !NeedFull(Cow.Mood)) { Cow.Mood = Fill(Cow.Mood); Cow.HappyBonus = item.Happy; Cow.HappyReadyUtc = cd; }
+        var bonusNote = "";
+        if (bonusOnly)
+        {
+            // Its own bonus for a while (a bigger one already going stays; the same or bigger restarts the clock)
+            var pct = Math.Max(item.Happy, item.Water);
+            var mins = Catalog.TreatMinutes(item);
+            if (Cow.TreatUntilUtc <= DateTime.UtcNow || pct > Cow.TreatPct)
+            {
+                Cow.TreatPct = pct;
+                Cow.TreatUntilUtc = DateTime.UtcNow.AddMinutes(mins);
+            }
+
+            if (item.Water > 0) Cow.WaterReadyUtc = cd;
+            if (item.Happy > 0) Cow.HappyReadyUtc = cd;
+            bonusNote = $" Milk +{Cow.TreatPct * 100:0}% for {Wait(TreatLeft)}.";
+        }
+        else
+        {
+            if (TakeBonus("Fed", item.Fed)) Cow.FedReadyUtc = cd;
+            if (TakeBonus("Watered", item.Water)) Cow.WaterReadyUtc = cd;
+            if (TakeBonus("Happy", item.Happy)) Cow.HappyReadyUtc = cd;
+        }
         // A bar over an hour: a bigger bonus still takes over, without adding time
         RaiseBonusIfFull(item);
+        if (item.DropsMinutes > 0)
+        {
+            var from = Cow.DropsUntilUtc > DateTime.UtcNow ? Cow.DropsUntilUtc : DateTime.UtcNow;
+            var until = from.AddMinutes(item.DropsMinutes);
+            var cap = DateTime.UtcNow.AddMinutes(60);
+            Cow.DropsUntilUtc = until > cap ? cap : until;
+        }
+
+        if (item.BalmMilkings > 0) F.BalmLeft += item.BalmMilkings;
         if (item.HoldDays > 0)
         {
             var from = Cow.FreshHoldUntilUtc > DateTime.UtcNow ? Cow.FreshHoldUntilUtc : DateTime.UtcNow;
@@ -974,13 +1213,10 @@ public sealed partial class DairyGame
             if (ProducesSeed) AddSeedQuality(item.Quality);
             Cow.QualityTreatReadyUtc = DateTime.UtcNow.AddHours(Grades.QualityTreatHours);
         }
-        if (item.BoostMinutes > 0)
+        if (item.BoostMinutes > 0 && !bonusOnly)
         {
-            // Boosts don't stack past an hour
-            var from = Cow.BoostUntilUtc > DateTime.UtcNow ? Cow.BoostUntilUtc : DateTime.UtcNow;
-            var until = from.AddMinutes(BoostFor(item));
-            var cap = DateTime.UtcNow.AddMinutes(60);
-            Cow.BoostUntilUtc = until > cap ? cap : until;
+            // A boost never goes on top of a boost: only when none is going
+            if (Cow.BoostUntilUtc <= DateTime.UtcNow) Cow.BoostUntilUtc = DateTime.UtcNow.AddMinutes(BoostFor(item));
         }
 
         // Bull and cow-and-bull foods
@@ -1014,11 +1250,11 @@ public sealed partial class DairyGame
         if (item.RestHours > 0)
         {
             F.DayAwakeMinutes = Math.Max(0, F.DayAwakeMinutes - item.RestHours * 60);
-            F.RestTeaDay = DateTime.UtcNow.ToString("yyyy-MM-dd");
+            F.RestTeaDay = DayClock.Today;
             extra += $" {item.RestHours} hours off your milking time today.";
         }
 
-        CareDone($"You {(item.Icon == "water" ? "drink" : "eat")} some {item.Name.ToLowerInvariant()}." + (item.BoostMinutes > 0 ? $" Milk boost for {BoostFor(item)} min." : "") + extra
+        CareDone($"You {(item.Icon == "water" ? "drink" : "eat")} some {item.Name.ToLowerInvariant()}." + (item.BoostMinutes > 0 && !bonusOnly ? $" Milk boost for {BoostFor(item)} min." : "") + bonusNote + extra
                  + (upgradeOnly != null ? " " + upgradeOnly.Replace("this only raises", "it only raised").Replace("it doesn't add time", "no time was added") : ""));
         return true;
     }
@@ -1026,9 +1262,7 @@ public sealed partial class DairyGame
     /// <summary>For each bar over an hour that this food fills: its bonus takes over if it's bigger (the time stays).</summary>
     private void RaiseBonusIfFull(FeedItem item)
     {
-        if (item.Fed > 0 && NeedFull(Cow.Hunger) && Cow.Hunger > 0 && item.Fed > Cow.FedBonus) Cow.FedBonus = item.Fed;
-        if (item.Water > 0 && NeedFull(Cow.Thirst) && Cow.Thirst > 0 && item.Water > Cow.WaterBonus) Cow.WaterBonus = item.Water;
-        if (item.Happy > 0 && NeedFull(Cow.Mood) && Cow.Mood > 0 && item.Happy > Cow.HappyBonus) Cow.HappyBonus = item.Happy;
+        // (TakeBonus replaces a smaller bonus with a bigger one; nothing else to do)
     }
 
     /// <summary>A treat a farmer fed you: its Happy bonus (a bigger one already going is kept) and its milk boost.</summary>
@@ -1038,26 +1272,19 @@ public sealed partial class DairyGame
         var cd = DateTime.UtcNow.AddMinutes(Catalog.NeedCooldownMinutes);
         if (item.Happy > 0) Cow.HappyReadyUtc = cd;
         if (item.Fed > 0) Cow.FedReadyUtc = cd;
+        if (item.Comfy > 0) Cow.ComfyReadyUtc = cd;
+        if (item.Water > 0) Cow.WaterReadyUtc = cd;
         RaiseBonusIfFull(item);
         // A bar over an hour doesn't take more time (the same as eating it yourself)
-        if (item.Fed > 0 && !NeedFull(Cow.Hunger))
-        {
-            Cow.FedBonus = Cow.Hunger <= 0 ? item.Fed : Math.Max(Cow.FedBonus, item.Fed);
-            Cow.Hunger = Fill(Cow.Hunger);
-        }
-
-        if (item.Happy > 0 && !NeedFull(Cow.Mood))
-        {
-            Cow.HappyBonus = Cow.Mood <= 0 ? item.Happy : Math.Max(Cow.HappyBonus, item.Happy);
-            Cow.Mood = Fill(Cow.Mood);
-        }
+        TakeBonus("Fed", Musked(item.Fed));
+        TakeBonus("Happy", Musked(item.Happy));
+        TakeBonus("Comfy", Musked(item.Comfy));
+        TakeBonus("Watered", Musked(item.Water));
 
         if (item.BoostMinutes > 0)
         {
-            var from = Cow.BoostUntilUtc > DateTime.UtcNow ? Cow.BoostUntilUtc : DateTime.UtcNow;
-            var until = from.AddMinutes(BoostFor(item));
-            var cap = DateTime.UtcNow.AddMinutes(60);
-            Cow.BoostUntilUtc = until > cap ? cap : until;
+            // A boost never goes on top of a boost: only when none is going
+            if (Cow.BoostUntilUtc <= DateTime.UtcNow) Cow.BoostUntilUtc = DateTime.UtcNow.AddMinutes(BoostFor(item));
         }
     }
 
@@ -1099,12 +1326,29 @@ public sealed partial class DairyGame
     /// </summary>
     public int FillMinutesNow => (int)Math.Round(NeedMinutesLeft(Catalog.NeedFill));
 
-    /// <summary>A bar that's over an hour, or already full to the top: no more until it's under.</summary>
-    public bool NeedFull(float bar) => NeedMinutesLeft(bar) > NeedTopUpLimit || bar >= 99.5f;
+    /// <summary>
+    /// A bonus that's going: you can't get the same one on top of it (it's greyed out). Only a bigger one takes over,
+    /// with a fresh 20 minutes.
+    /// </summary>
+    public bool NeedFull(float bar) => bar > 0.01f;
 
-    private string FullText(string bar, float v) => NeedMinutesLeft(v) > NeedTopUpLimit
-        ? $"Your {bar} bar is over an hour ({NeedMinutesLeft(v):0} min). Top it up once it's under an hour."
-        : $"Your {bar} bar is full. Top it up once it's gone down.";
+    /// <summary>Whether a new bonus is blocked: one is going (minutes left) and the new one isn't bigger.</summary>
+    public static bool BonusBlocks(float minutesLeft, float current, float offered) => minutesLeft > 0.01f && offered <= current + 0.0001f;
+
+    private string FullText(string bar, float v) => $"Your {bar} bonus is going ({NeedMinutesLeft(v):0} min left). Only a bigger one can take over.";
+
+    /// <summary>A member's bonuses as they last told the server: minutes left and the % for Fed, Watered, Comfy, Happy.</summary>
+    /// <summary>Someone in the herd is wearing Velvet musk: your care on them gives half as much again.</summary>
+    public bool TargetMusk(string id) => (Net.Mine?.Members.FirstOrDefault(m => m.Id == id)?.MuskUntil ?? 0) > UnixNow;
+    private float MuskFor(string id) => TargetMusk(id) ? 1f + Catalog.MuskBoost : 1f;
+
+    private (int[] Mins, float[] Pct) TargetNeeds(string id)
+    {
+        var st = Net.Mine?.Members.Concat(Net.Mine.Guests).FirstOrDefault(m => m.Id == id)?.Status;
+        var mins = st?.Needs is { Count: 4 } n ? n.ToArray() : new int[4];
+        var pct = st?.NeedPct is { Count: 4 } p ? p.ToArray() : new float[4];
+        return (mins, pct);
+    }
 
     /// <summary>For your status: minutes left on each bar (so farmers know whether grooming or feeding would help).</summary>
     public int[] NeedMinutesNow => new[] { Cow.Hunger, Cow.Thirst, Cow.Comfort, Cow.Mood }.Select(v => (int)Math.Round(NeedMinutesLeft(v))).ToArray();
@@ -1114,9 +1358,7 @@ public sealed partial class DairyGame
         var p = CareProblem();
         if (p != null) return Fail(p);
         if (DrinkWait > TimeSpan.Zero) return Fail($"You can drink again in {Wait(DrinkWait)}.");
-        if (NeedFull(Cow.Thirst)) return Fail(FullText("Watered", Cow.Thirst));
-        Cow.Thirst = Fill(Cow.Thirst);
-        Cow.WaterBonus = Catalog.TroughBonus;
+        if (!TakeBonus("Watered", Catalog.TroughBonus)) return Fail(FullText("Watered", Cow.Thirst));
         Cow.WaterReadyUtc = DateTime.UtcNow.AddMinutes(Catalog.NeedCooldownMinutes);
         CareDone("You drink from the trough.");
         return true;
@@ -1171,7 +1413,7 @@ public sealed partial class DairyGame
             }
 
             if (seatedSince < 0) seatedSince = now;
-            if (now - seatedSince >= AutoRestAfter && !NeedFull(Cow.Comfort) && RestProblem() == null) Rest();
+            if (now - seatedSince >= AutoRestAfter && CanTakeBonus("Comfy", ComfyNow) && RestProblem() == null) Rest();
             return;
         }
 
@@ -1188,10 +1430,9 @@ public sealed partial class DairyGame
         // Sat long enough: Comfy is yours (+30 minutes, up to an hour). Still seated? The next 15 minutes start next.
         restPendingSince = -1;
         seatedSince = now - AutoRestAfter;
-        Cow.Comfort = Fill(Cow.Comfort);
-        Cow.ComfortBonus = ComfyNow;
+        if (!TakeBonus("Comfy", ComfyNow)) return;
         Cow.ComfyReadyUtc = DateTime.UtcNow;
-        CareDone($"Comfy +{ComfyNow * 100:0}%: {NeedMinutesLeft(Cow.Comfort):0} min on the bar. Stay seated to add more.");
+        CareDone($"Comfy +{ComfyNow * 100:0}% for {NeedMinutesLeft(Cow.Comfort):0} minutes. It doesn't run down while you stay seated.");
     }
 
     private void CareDone(string text)
@@ -1225,8 +1466,8 @@ public sealed partial class DairyGame
         {
             Cow.Spoiled = true;
             Stop("Your milk spoiled.");
-            Say("Your milk has spoiled. Dump it from the HUD or the Barn tab before you can be milked again.", 2);
-            Plugin.ChatGui.Print("Your milk has spoiled. Dump it from the HUD or the Barn tab.", "Eorzea Milkers");
+            Say("Your milk has spoiled. Dump it from the HUD or the Today page before you can be milked again.", 2);
+            Plugin.ChatGui.Print("Your milk has spoiled. Dump it from the HUD or the Today page.", "Eorzea Milkers");
             plugin.SaveConfig();
         }
         else if (left.TotalHours <= 2 && spoilWarned < 2)
@@ -1305,7 +1546,7 @@ public sealed partial class DairyGame
         if (Wake == Wakefulness.Asleep) return "You're asleep. Move, emote or click anything to wake up.";
         if (SpoiledProblem is { } sp) return sp;
         if (!HasEnoughToMilk) return ProducesMilk ? "You don't have enough milk yet." : "You don't have enough seed yet.";
-        if (fh.IsTest) return Dev ? null : "The test farmhand only works in developer mode.";
+        if (fh.IsTest) return Dev || Channel.Dev ? null : "The test farmhand only works in developer mode.";
         var sight = Sight(fh);
         if (!sight.Present) return $"{fh.Name} isn't here.";
         if (sight.Distance > HandRange) return $"{fh.Name} needs to be within {HandRange:0.#} y of you.";
@@ -1323,7 +1564,7 @@ public sealed partial class DairyGame
         if (Networked) Net.Poke();
         nextTestStroke = now + 1.5;
         Say(fh.IsTest
-            ? "The test farmhand starts milking you."
+            ? $"{fh.Name} starts milking you."
             : $"{fh.Name} is milking you. Milk flows while they keep their Milk emote going.", 0);
         return true;
     }
@@ -1391,7 +1632,7 @@ public sealed partial class DairyGame
 
             if (handFlowing)
             {
-                Draw(Catalog.HandSpeed * dt, milkOnly: Owned("udderbalm") > 0 ? 1.15f : 1f);
+                Draw(Catalog.HandSpeed * dt);
                 if (now >= nextSquirt)
                 {
                     nextSquirt = now + 2.5;
@@ -1472,24 +1713,24 @@ public sealed partial class DairyGame
             F.Stats.HandSessions++;
             F.DayHand++;
             s.Hand!.Sessions++;
+            if (F.BalmLeft > 0) F.BalmLeft--;
         }
 
-        var by = s.Kind == SessionKind.Hand ? $" by {(s.Hand!.IsTest ? "the test farmhand" : s.Hand.Name)}" : "";
+        var by = s.Kind == SessionKind.Hand ? $" by {(s.Hand!.Name == "Test farmhand" ? "the test farmhand" : s.Hand.Name)}" : "";
         Say($"Milked{by}: {string.Join(". And ", parts)}" + (reason != null ? $" ({reason})" : ""), 1);
+        if (Channel.Dev && s.Kind == SessionKind.Hand && s.Hand!.Name == "Hank Bot")
+            Plugin.ChatGui.Print($"[Eorzea Milkers] Hank Bot hand milked you: {string.Join(". And ", parts)}");
         plugin.SaveConfig();
     }
 
     /// <summary>The milk part of a finished milking: pay, xp, quality, the dairy's tank. Returns the message part.</summary>
     private string FinishMilk(Session s)
     {
-        var collected = s.Extracted * s.Yield;
+        var collected = s.Extracted * s.Yield * (s.Kind == SessionKind.Hand && F.BalmLeft > 0 ? 1f + Catalog.BalmBonus : 1f);
         EaseTaint(Catalog.TaintPerMilking);
         AddQuality(collected * (s.Kind == SessionKind.Hand ? Grades.QualityPerOzHand : Grades.QualityPerOz));
-        // The dairy pays for the milk right away (up to the day's paid amount; tapering with the day's earnings);
-        // the milk itself goes into the dairy's tank
-        var paidOz = Math.Clamp(Catalog.DailyPaidOz - F.DayOz, 0, collected);
-        var rateBefore = Catalog.TaperRate(F.DayEarned);
-        var pay = Earn((int)Math.Round(paidOz * PayRate(s.Grade)));
+        // Milking doesn't pay since 0.9.99: it counts toward your daily quota (which does), and the milk goes into the dairy's tank
+        var quotaBefore = QuotaReached;
         F.Stats.TotalOz += collected;
         F.DayOz += collected;
         F.Stats.BestGrade = Math.Max(F.Stats.BestGrade, s.Grade);
@@ -1512,9 +1753,7 @@ public sealed partial class DairyGame
         }
 
         AddXp(xp);
-        return $"{Units.Oz(collected, "0.#")} as a Grade {Grades.Name(s.Grade)} cow. +{pay} coins, +{xp} xp" +
-               (paidOz < collected - 0.05f ? $" (you've been paid for {Units.Oz(Catalog.DailyPaidOz, "N0")} today; more milk still gives xp)"
-                   : Catalog.TaperRate(F.DayEarned) < rateBefore || rateBefore < 1f ? $" (you've earned a lot today, so pay is at {(Catalog.TaperRate(F.DayEarned) >= 0.5f ? "half" : "a tenth")}; xp is the same)" : "");
+        return $"{Units.Oz(collected, "0.#")} as a Grade {Grades.Name(s.Grade)} cow. +{xp} xp" + QuotaNote(quotaBefore);
     }
 
     // =================================================================
@@ -1958,7 +2197,9 @@ public sealed partial class DairyGame
         var w = GroomWait(cowId);
         if (w > 0) return $"You can groom {cowName} again in {Wait(TimeSpan.FromSeconds(w))}.";
         var needs = Net.Mine?.Members.Concat(Net.Mine.Guests).FirstOrDefault(m => m.Id == cowId)?.Status?.Needs;
-        if (needs is { Count: 4 } && needs[3] > NeedTopUpLimit) return $"{cowName}'s Happy bar is over an hour ({needs[3]} min). Groom them once it's under.";
+        var (gm, gp) = TargetNeeds(cowId);
+        if (BonusBlocks(gm[3], gp[3], GroomHappyNow * MuskFor(cowId)) && BonusBlocks(gm[2], gp[2], GroomComfyNow * MuskFor(cowId)))
+            return $"{cowName} already has Happy and Comfy going at least as big as a groom gives. Groom them once one runs out.";
         return null;
     }
 
@@ -1977,9 +2218,8 @@ public sealed partial class DairyGame
         Net.Shelf.Where(x => x.Qty > 0 && Catalog.FeedById(x.Item) != null)
             .GroupBy(x => x.Item).Select(g => (g.Key, g.Sum(x => x.Qty))).ToList();
 
-    public string FeedTip => FeedStock is { } st
-        ? $"Pick a treat from the dairy shelf to give them. Free; +{Catalog.FeedXp} farmer xp. One treat per cow or bull every 15 minutes, whoever gives it."
-        : "The dairy shelf is empty. Bake some in the Kitchen.";
+    public string FeedTip =>
+        $"Feed them from the dairy's feed bin (their Fed bar) or a treat from the shelf (their Happy bar). Free; +{Catalog.FeedXp} farmer xp. Each one every 15 minutes, whoever gives it.";
 
     public string? FeedProblem(string name, string id, float distance)
     {
@@ -1995,6 +2235,329 @@ public sealed partial class DairyGame
         var nowUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         if (treatAt > nowUnix) return $"{name} can have another treat in {Wait(TimeSpan.FromSeconds(treatAt - nowUnix))}.";
         return null;
+    }
+
+    /// <summary>
+    /// A treat or feed for someone else that would do nothing: every bonus it gives is already going for them at least
+    /// as big (a bonus never goes on top of the same bonus). Null when it would help.
+    /// </summary>
+    public string? ShelfBlocked(string id, FeedItem f)
+    {
+        var (mins, pct) = TargetNeeds(id);
+        var k = MuskFor(id);
+        var helps = (f.Fed > 0 && !BonusBlocks(mins[0], pct[0], f.Fed * k)) || (f.Happy > 0 && !BonusBlocks(mins[3], pct[3], f.Happy * k))
+                    || (f.Water > 0 && !BonusBlocks(mins[1], pct[1], f.Water * k)) || (f.Comfy > 0 && !BonusBlocks(mins[2], pct[2], f.Comfy * k)) || f.Quality > 0 || f.BoostMinutes > 0;
+        return helps ? null : "They already have that bonus or a bigger one going.";
+    }
+
+    /// <summary>Feed types in the dairy's feed bin (unlocked by the owner with the fund).</summary>
+    public List<string> BinFeeds() => (Net.Progress?.FeedBin ?? new List<string> { "hay" }).Where(Catalog.IsBinFeed).ToList();
+
+    private readonly Dictionary<string, double> binReady = new();
+    private bool binFeeding;
+
+    /// <summary>Why a farmer can't feed this cow or bull from the bin right now (null when they can).</summary>
+    public string? BinFeedProblem(string name, string id, float distance)
+    {
+        var b = Blocked();
+        if (b != null) return b;
+        if (!CanCarry) return "Only farmers and the owner feed from the feed bin.";
+        if (!AtHome) return "Go to your dairy first.";
+        if (distance < 0 || distance > HandRange) return $"Get within {HandRange:0} yalms of {name} first.";
+        if (binReady.TryGetValue(id, out var t) && t > now) return $"{name} can be fed again in {Wait(TimeSpan.FromSeconds(t - now))}.";
+        var (mins, pct) = TargetNeeds(id);
+        var best = BinFeeds().Select(Catalog.FeedById).Where(f => f != null).Select(f => f!.Fed).DefaultIfEmpty(0).Max() * MuskFor(id);
+        if (BonusBlocks(mins[0], pct[0], best)) return $"{name} already has Fed +{pct[0] * 100:0}% ({mins[0]} min left). Only a bigger feed can take over.";
+        return null;
+    }
+
+    /// <summary>The Feed button in Herd Care: the bin or the shelf has something for them.</summary>
+    public string? AnyFeedProblem(string name, string id, float distance)
+    {
+        var bin = BinFeedProblem(name, id, distance);
+        if (bin == null) return null;
+        return FeedProblem(name, id, distance) == null ? null : bin;
+    }
+
+    // ----- Seed: Velvet musk, the Breeding season and the Experimental lab -----
+
+    public float SeedTankOz => Net.Progress?.Tank?.Seed ?? 0;
+    private bool musking;
+
+    /// <summary>Why a farmer can't put musk on this cow or bull right now (null when they can).</summary>
+    public string? MuskProblem(string name, string id, float distance)
+    {
+        var b = Blocked();
+        if (b != null) return b;
+        if (!CanCarry) return "Only farmers and the owner put musk on the herd.";
+        if (!AtHome) return "Go to your dairy first.";
+        if (distance < 0 || distance > HandRange) return $"Get within {HandRange:0} yalms of {name} first.";
+        if (TargetMusk(id)) return $"{name} is already wearing musk.";
+        if (SeedTankOz < Catalog.MuskOz) return $"Musk takes {Units.Oz(Catalog.MuskOz, "0")} from the seed tank (it has {Units.Oz(SeedTankOz, "0.#")}).";
+        return musking ? "One moment..." : null;
+    }
+
+    public void PutMusk(string name, string id, float distance)
+    {
+        if (MuskProblem(name, id, distance) is { } p)
+        {
+            Fail(p);
+            return;
+        }
+
+        Touch();
+        musking = true;
+        Net.Musk(id, r =>
+        {
+            musking = false;
+            AddFarmerXp(Catalog.MuskXp);
+            Say($"You put Velvet musk on {name}: your care on them gives half as much again for {r.Minutes} minutes. +{Catalog.MuskXp} farmer xp", 1);
+        }, e =>
+        {
+            musking = false;
+            Fail(e);
+        });
+    }
+
+    private bool pouring;
+
+    public void SeasonPour(float oz)
+    {
+        if (pouring) return;
+        pouring = true;
+        Net.SeasonPour(oz, r =>
+        {
+            pouring = false;
+            var fxp = Math.Max(1, (int)Math.Round(r.Oz));
+            AddFarmerXp(fxp);
+            Say($"You poured {Units.Oz(r.Oz, "0.#")} of seed into the Breeding season: +{r.Xp} dairy xp, +{fxp} farmer xp." +
+                (r.Pct > 0 ? $" Everyone's milk and seed is +{r.Pct}% now." : ""), 1);
+        }, e =>
+        {
+            pouring = false;
+            Fail(e);
+        });
+    }
+
+    private bool experimenting;
+
+    public string? LabProblem(string catalyst)
+    {
+        var b = Blocked();
+        if (b != null) return b;
+        if (!CanCarry) return "Only farmers and the owner use the lab.";
+        if (FarmerLevel < Catalog.LabLevel) return $"The lab opens at farmer level {Catalog.LabLevel}, with flour (you're {FarmerLevel}).";
+        if (!AtHome) return "Go to your dairy to use its lab.";
+        var lab = Net.Lab;
+        if (lab == null) return "One moment...";
+        if (lab.Tank < lab.SeedOz) return $"Each experiment takes {Units.Oz(lab.SeedOz, "0")} from the seed tank (it has {Units.Oz(lab.Tank, "0.#")}).";
+        if (catalyst == "milk" && Carried < lab.MilkOz) return $"Milk as a catalyst takes {Units.Oz(lab.MilkOz, "0")} from your jugs. Fill them at the top of the Kitchen.";
+        if (catalyst != "milk" && Net.DairyPantry.GetValueOrDefault(catalyst) < 1) return $"The dairy pantry has no {Catalog.MadeName(catalyst).ToLowerInvariant()}. Make some in the Kitchen.";
+        return experimenting ? "One moment..." : null;
+    }
+
+    public void LabTry(string catalyst)
+    {
+        if (LabProblem(catalyst) is { } p)
+        {
+            Fail(p);
+            return;
+        }
+
+        Touch();
+        experimenting = true;
+        var milkOz = Net.Lab?.MilkOz ?? 4;
+        Net.LabTry(catalyst, r =>
+        {
+            experimenting = false;
+            if (catalyst == "milk")
+            {
+                // The server took it from your jugs: take it here too
+                var left = milkOz;
+                for (var g = 0; g < Grades.Count && left > 0; g++)
+                {
+                    var take = Math.Min(left, F.Tank![g]);
+                    F.Tank[g] -= take;
+                    left -= take;
+                }
+            }
+
+            AddFarmerXp(Catalog.LabXp);
+            Say(r.Found is { } f ? $"Discovery! Your dairy found {f.Name}: {f.What} +{Catalog.LabXp} farmer xp"
+                : $"The mixture bubbles: +{r.Gain} research ({r.Points} / {Net.Lab?.Need ?? 20}). +{Catalog.LabXp} farmer xp", 1);
+            plugin.SaveConfig();
+        }, e =>
+        {
+            experimenting = false;
+            Fail(e);
+        });
+    }
+
+    private readonly Dictionary<string, double> waterReady = new();
+
+    /// <summary>Why a farmer can't water this cow or bull right now (null when they can).</summary>
+    public string? WaterProblem(string name, string id, float distance)
+    {
+        var b = Blocked();
+        if (b != null) return b;
+        if (!CanCarry) return "Only farmers and the owner water the herd.";
+        if (!AtHome) return "Go to your dairy first.";
+        if (distance < 0 || distance > HandRange) return $"Get within {HandRange:0} yalms of {name} first.";
+        if (waterReady.TryGetValue(id, out var t) && t > now) return $"{name} can be watered again in {Wait(TimeSpan.FromSeconds(t - now))}.";
+        var (mins, pct) = TargetNeeds(id);
+        if (BonusBlocks(mins[1], pct[1], WaterNow * MuskFor(id))) return $"{name} already has Watered +{pct[1] * 100:0}% ({mins[1]} min left). Only a bigger one can take over.";
+        return null;
+    }
+
+    public void WaterCow(string name, string id, float distance)
+    {
+        if (WaterProblem(name, id, distance) is { } p)
+        {
+            Fail(p);
+            return;
+        }
+
+        Touch();
+        waterReady[id] = now + Catalog.NeedCooldownMinutes * 60;
+        Net.FeedBin("water", id, () =>
+        {
+            AddFarmerXp(Catalog.FeedXp);
+            EarnDairyXp(2);
+            Say($"You bring {name} fresh water: Watered +{Catalog.FarmerWater * 100:0}% for {Catalog.NeedMinutes:0} minutes. +{Catalog.FeedXp} farmer xp", 1);
+        }, e =>
+        {
+            waterReady[id] = now + WaitFromServer(e, 60);
+            Fail(e);
+        });
+    }
+
+    public void FeedFromBin(string name, string id, float distance, string item)
+    {
+        var p = BinFeedProblem(name, id, distance);
+        if (p != null)
+        {
+            Fail(p);
+            return;
+        }
+
+        if (binFeeding) return;
+        binFeeding = true;
+        Touch();
+        Net.FeedBin(item, id, () =>
+        {
+            binFeeding = false;
+            binReady[id] = now + Catalog.NeedCooldownMinutes * 60;
+            AddFarmerXp(Catalog.FeedXp);
+            EarnDairyXp(2);
+            Say($"You feed {name} {Catalog.MadeName(item).ToLowerInvariant()} from the feed bin. +{Catalog.FeedXp} farmer xp", 1);
+        }, e =>
+        {
+            binFeeding = false;
+            binReady[id] = now + WaitFromServer(e, 60);
+            Fail(e);
+        });
+    }
+
+    /// <summary>Dev server: hand milk a test bot (it has no character to stand by, so no emote).</summary>
+    public void MilkBot(MemberInfo bot)
+    {
+        if (!CanCarry || !AtHome)
+        {
+            Fail("Farmers and the owner hand milk, in the dairy.");
+            return;
+        }
+
+        Touch();
+        Net.MilkBot(bot.Id, r =>
+        {
+            F.DayCowsMilked++;
+            plugin.SaveConfig();
+            Say($"You hand milk {bot.Name}: {Units.Oz(r.Oz, "0.##")}{(r.Seed ? " of seed" : "")} into the dairy's tank. Your share ({r.Coins} coins) is on the way.", 1);
+        }, e => Fail(e));
+    }
+
+    public void SetBots(bool on) =>
+        Net.SetBots(on, () => Say(on ? "Test bots added: Daisy (cow), Hank (farmer) and Brutus (bull)." : "Test bots removed.", 1), e => Fail(e));
+
+    /// <summary>Dev server: a bot-run public dairy you made, for testing visiting as a guest.</summary>
+    public bool HasTestDairy => F.TestDairyMade;
+
+    /// <summary>Dev server: makes a public test dairy (owned by a bot, with a bot cow and farmer) in a box centered on you.</summary>
+    public void MakeTestDairyHere()
+    {
+        var me = Plugin.ObjectTable.LocalPlayer;
+        if (me == null) return;
+        if (Estate.Island(Plugin.ClientState.TerritoryType)) { Fail("Test dairies can't go on an island."); return; }
+        var house = Estate.Current();
+        var area = new DairyArea
+        {
+            Territory = Plugin.ClientState.TerritoryType,
+            World = me.CurrentWorld.RowId,
+            House = Estate.PlaceKey(),
+            X = me.Position.X, Y = me.Position.Y, Z = me.Position.Z,
+            Rot = me.Rotation,
+            MapId = Plugin.ClientState.MapId,
+            Zone = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>().GetRowOrDefault(Plugin.ClientState.TerritoryType)?.PlaceName.ValueNullable?.Name.ExtractText() ?? "",
+            Width = house != null ? 10 : 16,
+            Length = house != null ? 10 : 12,
+        };
+        var world = me.CurrentWorld.ValueNullable;
+        var outdoor = area.House.Length == 0 && Estate.DistrictKind(area.Territory) > 0;
+        var body = new
+        {
+            on = true,
+            area,
+            worldName = world?.Name.ExtractText() ?? "",
+            dcName = world?.DataCenter.ValueNullable?.Name.ExtractText() ?? "",
+            outdoorWard = outdoor ? Housing.OutdoorWard() : 0,
+            outdoorPlot = outdoor ? Housing.OutdoorPlot() : 0,
+            districtKind = outdoor ? Estate.DistrictKind(area.Territory) : 0,
+        };
+        Net.SetTestDairy(body, () =>
+        {
+            F.TestDairyMade = true;
+            plugin.SaveConfig();
+            Say("Test Pasture (dev) is set up around you: a public dairy owned by Test Bot, with Bessie (a cow) and Clyde (a farmer). "
+                + "Sit on a seat in it and press Add a test stall here. Walk in and out to test visiting as a guest.", 1);
+        }, e => Fail(e));
+    }
+
+    public void AddTestStallHere()
+    {
+        var me = Plugin.ObjectTable.LocalPlayer;
+        if (me == null) return;
+        if (!Where.Seated) { Fail("Sit on the seat you want as the test stall."); return; }
+        Net.AddTestStall(me.Position.X, me.Position.Y, me.Position.Z, () => Say("A test stall is set up here in Test Pasture.", 1), e => Fail(e));
+    }
+
+    public void RemoveTestDairy() =>
+        Net.SetTestDairy(new { on = false }, () =>
+        {
+            F.TestDairyMade = false;
+            plugin.SaveConfig();
+            Say("Test Pasture is gone.", 1);
+        }, e => Fail(e));
+
+    public void BuyFeedBin(string item, string name) =>
+        Net.BuyFeedBin(item, () => Say($"{name} is in the dairy's feed bin now.", 1), e => Fail(e));
+
+    public void StartPump() =>
+        Net.StartPump(() => Say("The Velvet pump is running: everyone's milk and seed are faster.", 1), e => Fail(e));
+
+        /// <summary>Cow quotas (milk) and bull quotas (seed): farmers set them for others, the owner for anyone. Farmers have no quota.</summary>
+    public bool CanSetQuota(MemberInfo m, bool bull = false) =>
+        Networked && F.NetMember != null && m.Has(bull ? "bull" : "cow") && (IsOwner || (IsFarmer && m.Id != Net.Mine?.You?.Id));
+
+    public void SetQuota(MemberInfo m, float oz, bool bull = false)
+    {
+        if (!CanSetQuota(m, bull))
+        {
+            Fail("Farmers set cows' and bulls' quotas; the owner sets anyone's.");
+            return;
+        }
+
+        oz = bull ? Math.Clamp(MathF.Round(oz * 10) / 10, Catalog.QuotaMinSeed, Catalog.QuotaMaxSeed) : Math.Clamp(MathF.Round(oz), Catalog.QuotaMinOz, Catalog.QuotaMaxOz);
+        Net.SetQuota(m.Id, oz, bull, () => Say($"{m.Name}'s {(bull ? "bull" : "cow")} quota is {Units.Oz(oz, bull ? "0.#" : "0")} of {(bull ? "seed" : "milk")} a day now.", 1), e => Fail(e));
     }
 
     public void FeedFromShelf(string name, string id, float distance, string? which = null)
@@ -2044,7 +2607,7 @@ public sealed partial class DairyGame
             AddFarmerXp(Catalog.GroomXp);
             F.DayGrooms++;
             EarnDairyXp(2);
-            Say($"You groom {cowName}. Their Happy bar gets 30 more minutes. +{Catalog.GroomXp} farmer xp", 1);
+            Say($"You groom {cowName}: Happy +{Catalog.GroomHappy * 100:0}% and Comfy +{Catalog.GroomComfy * 100:0}% for {Catalog.NeedMinutes:0} minutes. +{Catalog.GroomXp} farmer xp", 1);
         }, e =>
         {
             grooming = false;
@@ -2175,7 +2738,7 @@ public sealed partial class DairyGame
 
         // A farmer close by and targeting you may be grooming or milking you: check in with the server sooner
         if (Networked && Farmhands.Any(f => !f.IsTest && Sight(f) is { Present: true, TargetingYou: true } s && s.Distance <= HandRange))
-            Net.BeatWithin(10);
+            Net.BeatWithin(Active != null ? 5 : 10);   // being milked: the farmer sees your milk go down sooner
 
         // "Farmers can start milking me without asking" is off: a farmer pressing Milk on you asks first (a pop-up)
         if (MilkAsk is { } asking && (Active != null || !AskingMe(asking) || HandProblem(asking) != null)) MilkAsk = null;
@@ -2668,22 +3231,33 @@ public sealed partial class DairyGame
     public string? BuyFeedProblem(FeedItem item, int qty)
     {
         if (Blocked() != null) return Blocked();
-        if (!FeedForYou(item)) return item.Role == "bull" ? "For bulls." : "For cows who are also bulls.";
-        if (FeedUnlockLevel(item) < item.Unlock) return $"Unlocks at {(item.Role == "bull" ? "bull " : item.Role == "both" ? "cow and bull " : "")}level {item.Unlock}.";
+        if (!FeedForYou(item)) return item.Role == "bull" ? "For bulls." : item.Role == "farmer" ? "For farmers." : "For cows who are also bulls.";
+        if (item.Id == "hay" && InNetDairy && FarmerLevel < 6) return "Farmers mill wheat grain into flour from farmer level 6.";
+        if (item.Id != "hay" && FeedUnlockLevel(item) < item.Unlock) return $"Unlocks at {(item.Role == "bull" ? "bull " : item.Role == "both" ? "cow and bull " : item.Role == "farmer" ? "farmer " : "")}level {item.Unlock}.";
         if (F.Coins < item.Price * qty) return "Not enough coins.";
         return null;
     }
 
     /// <summary>
-    /// A food that fills bars, all of them over an hour, and doesn't give a bigger bonus than the one going: it's
-    /// greyed out until one is under an hour, even if it does something else too (so it's never eaten for less than
-    /// it says). A food with a bigger bonus can still be eaten: see <see cref="UpgradeOnly"/>.
+    /// Why eating this would do nothing (greyed out), or null. A bonus never goes on top of the same bonus: every bar it
+    /// gives is already going with at least as big a bonus. On the network, a treat you buy is its own milk bonus
+    /// instead, and the same rule holds for that: only a bigger treat takes over. Bigger always takes over, with a fresh
+    /// 20 minutes (10 or 20 for a treat).
     /// </summary>
     public string? NeedsFullFor(FeedItem item)
     {
+        if (InNetDairy && !Catalog.IsBinFeed(item.Id) && (item.Water > 0 || item.Happy > 0))
+        {
+            var pct = Math.Max(item.Water, item.Happy);
+            return TreatLeft > TimeSpan.Zero && pct <= Cow.TreatPct + 0.0001f && item.Quality <= 0 && item.XpBoostMinutes <= 0 && item.RestoreBreeds <= 0
+                ? $"Your treat bonus (+{Cow.TreatPct * 100:0}%, {Wait(TreatLeft)} left) is going. Only a bigger treat takes over."
+                : null;
+        }
+
         var fills = FillsOf(item);
-        if (fills.Count == 0 || fills.Any(f => !NeedFull(f.V) || f.Gives > f.Has + 0.001f)) return null;
-        return fills.Count == 1 ? FullText(fills[0].Bar, fills[0].V) : $"Your {string.Join(" and ", fills.Select(f => f.Bar))} bars are over an hour. Eat again once one is under an hour.";
+        if (fills.Count == 0 || fills.Any(f => CanTakeBonus(f.Bar, f.Gives))) return null;
+        return fills.Count == 1 ? FullText(fills[0].Bar, fills[0].V)
+            : $"Your {string.Join(" and ", fills.Select(f => f.Bar))} bonuses are going. Only bigger ones can take over.";
     }
 
     private List<(string Bar, float V, float Has, float Gives)> FillsOf(FeedItem item)
@@ -2695,25 +3269,19 @@ public sealed partial class DairyGame
         return fills;
     }
 
-    /// <summary>
-    /// Every bar this food fills is over an hour, but it has a bigger bonus than the one going: eating it raises the
-    /// bonus and adds no time. The warning shown on its row (null when it would add time as usual).
-    /// </summary>
-    public string? UpgradeOnly(FeedItem item)
-    {
-        var fills = FillsOf(item);
-        if (fills.Count == 0 || fills.Any(f => !NeedFull(f.V))) return null;
-        var up = fills.Where(f => f.Gives > f.Has + 0.001f).ToList();
-        if (up.Count == 0) return null;
-        return $"{string.Join(" and ", up.Select(f => f.Bar))} {(up.Count == 1 ? "is" : "are")} over an hour: this only raises the bonus to " +
-               string.Join(", ", up.Select(f => $"+{f.Gives * 100:0}%")) + ", it doesn't add time.";
-    }
+    /// <summary>(No longer used: a bigger bonus simply takes over with a fresh 20 minutes.)</summary>
+    public string? UpgradeOnly(FeedItem item) => null;
 
     /// <summary>Bull foods are for bulls; cow-and-bull foods for those who are both.</summary>
-    public bool FeedForYou(FeedItem item) => Producer && item.Role switch { "bull" => IsBull, "both" => IsCow && IsBull, _ => true };
+    public bool FeedForYou(FeedItem item) =>
+        Catalog.IsBinFeed(item.Id) && InNetDairy ? item.Id == "hay" && CanCarry   // feed is for the dairy's bin; farmers buy wheat to mill
+        : item.Role == "farmer" ? CanCarry
+        : item.Role == "lab" ? false   // lab finds live in the dairy's feed bin
+        : Producer && item.Role switch { "bull" => IsBull, "both" => IsCow && IsBull, _ => true };
 
     /// <summary>The level a food unlocks by: bull level, the lower of cow and bull level, or your shop level.</summary>
-    public int FeedUnlockLevel(FeedItem item) => item.Role switch { "bull" => BullLevel, "both" => Math.Min(Level, BullLevel), _ => ShopLevel };
+    public int FeedUnlockLevel(FeedItem item) => Catalog.IsBinFeed(item.Id) && InNetDairy ? 99
+        : item.Role switch { "bull" => BullLevel, "both" => Math.Min(Level, BullLevel), "farmer" => FarmerLevel, _ => ShopLevel };
 
     /// <summary>In the Shop and Care for you: yours to buy, and unlocked.</summary>
     public bool FeedUnlocked(FeedItem item) => FeedForYou(item) && FeedUnlockLevel(item) >= item.Unlock;
@@ -2760,6 +3328,7 @@ public sealed partial class DairyGame
         if (Blocked() != null) return Blocked();
         var have = Owned(u.Id);
         if (have >= u.MaxLevel) return "Owned.";
+        if (u.LevelReward) return have >= u.MaxLevel ? "Owned." : $"Yours free at {(u.Bull ? "bull " : "")}level {u.Unlocks[have]}.";
         if (u.Farmer && !CanCarry) return "For farmers and dairy owners.";
         if (u.Bull && !IsBull) return "For bulls.";
         if (u.Cow && !IsCow) return "For cows.";
@@ -2862,7 +3431,8 @@ public sealed partial class DairyGame
         if (!CanCarry) return "Only farmers bake.";
         if (F.Bake != null) return "You're already baking something. Wait for it or cancel it.";
         if (!AtHome) return "Go to your dairy to use its kitchen.";
-        if (FarmerLevel < r.FarmerLevel) return $"Unlocks at farmer level {r.FarmerLevel} (you're {FarmerLevel}).";
+        if (FarmerLevel < r.FarmerLevel && !Catalog.IsLabTreat(r.Id)) return $"Unlocks at farmer level {r.FarmerLevel} (you're {FarmerLevel}).";
+        if (Catalog.IsLabTreat(r.Id) && !LabFound(r.Id)) return "Your dairy hasn't discovered this in the Experimental lab yet.";
         if (count < 1) return "Pick how many to make.";
         if (r.ToShelf && (!Networked || F.NetMember == null)) return "Baking for the shelf needs your dairy on the network.";
         foreach (var (id, per) in r.Needs())
@@ -3145,87 +3715,21 @@ public sealed partial class DairyGame
         plugin.SaveConfig();
     }
 
+    /// <summary>Creamery customer orders are gone (0.9.99): farmers deliver to other dairies instead. Old ones are cleared.</summary>
     private void RefillOrders()
     {
-        if (!CanCarry) return;   // farmers and owners deliver; cows are paid at milking time
-        var orders = F.Orders!;
-        if (orders.Count >= 3) return;
-
-        // The very first time, the board starts full
-        if (orders.Count == 0 && F.NextOrderUtc == DateTime.MinValue)
-        {
-            for (var i = 0; i < 3; i++) orders.Add(NewOrder());
-            F.NextOrderUtc = DateTime.UtcNow;
-            return;
-        }
-
-        // After that, one new order arrives every 20 minutes while there's room
-        if (DateTime.UtcNow < F.NextOrderUtc) return;
-        orders.Add(NewOrder());
-        F.NextOrderUtc = DateTime.UtcNow.AddMinutes(20);
+        if (F.Orders!.Count > 0) F.Orders.Clear();
     }
 
-    /// <summary>Delivering is farmer work, so orders grow with your farmer level (the owner's with their best level).</summary>
+    /// <summary>Delivering is farmer work, so the daily delivery cap grows with your farmer level (the owner's with their best level).</summary>
     private int DeliveryLevel => IsFarmer ? FarmerLevel : Math.Max(Level, FarmerLevel);
 
-    private Order NewOrder()
-    {
-        var lvl = DeliveryLevel;
-        // Milk has no grade: any milk fills any order. Better-paying customers show up as your farmer level grows.
-        var grade = rng.Next(0, Math.Min(Grades.Count - 1, 1 + lvl / 15) + 1);
-        var oz = 4 * rng.Next(2, 3 + Math.Min(6, lvl / 3));
-        var coins = (int)Math.Round(oz * Grades.All[grade].Price * 1.6f) + 10;
-        return new Order
-        {
-            Id = ++F.OrderSerial,
-            Customer = Catalog.Customers[rng.Next(Catalog.Customers.Length)],
-            Oz = oz,
-            MinGrade = 0,
-            Coins = coins,
-            Xp = (int)(oz * 2.5f) + 15 + grade * 10,
-        };
-    }
-
-    public bool CanFill(Order o) => OzAtOrAbove(o.MinGrade) >= o.Oz;
-
-    public bool Fill(Order o)
-    {
-        if (Blocked() != null) return Fail(Blocked()!);
-        if (!CanFill(o)) return Fail($"You need {Units.Oz(o.Oz)} of milk in your jugs.");
-
-        var left = (float)o.Oz;
-        for (var g = 0; g < Grades.Count && left > 0; g++)
-        {
-            var take = Math.Min(left, F.Tank![g]);
-            F.Tank[g] -= take;
-            left -= take;
-        }
-
-        F.Orders!.Remove(o);
-        if (Networked) Net.UseCarried(o.Oz);
-        var paid = Earn(o.Coins);
-        if (CanCarry) AddFarmerXp(o.Xp);   // delivering is farmer work
-        else AddXp(o.Xp);
-        F.Stats.OrdersFilled++;
-        F.DayOrders++;
-        F.DayDelivered++;
-        EaseTaint(Catalog.TaintPerOrder);
-        AddQuality(Grades.QualityPerOrder);
-        if (F.Orders.Count < 3 && DateTime.UtcNow >= F.NextOrderUtc) F.NextOrderUtc = DateTime.UtcNow.AddMinutes(20);
-        Say($"{o.Customer} paid {paid} coins{(paid < o.Coins ? $" (of {o.Coins}: you've earned a lot today)" : "")}. +{o.Xp} xp", 1);
-        plugin.SaveConfig();
-        return true;
-    }
-
-    public void Decline(Order o)
-    {
-        F.Orders!.Remove(o);
-        F.NextOrderUtc = DateTime.UtcNow.AddMinutes(20);
-        plugin.SaveConfig();
-    }
+    /// <summary>How much milk you can deliver to other dairies a day (buy orders and drop-offs together). Matches the server.</summary>
+    public int DeliverCap => Catalog.DeliverOzBase + Catalog.DeliverOzPerLevel * (Math.Clamp(DeliveryLevel, 1, 100) - 1);
+    public float DeliverLeft => Math.Max(0, DeliverCap - F.DayToOthersOz);
 
     // =================================================================
-    // Network: members, invites, buy orders, deliveries, visitor orders
+    // Network: members, invites, buy orders, deliveries
     // =================================================================
 
     // ----- Dairy levels: members earn XP together; the shared fund pays for stalls -----
@@ -3237,8 +3741,8 @@ public sealed partial class DairyGame
     public float[]? TakePumped()
     {
         if (pendingPump.All(v => v <= 0)) return null;
-        // The server takes at most 120 oz a heartbeat and drops anything over it, so a big milking (a hand milking can
-        // be 700 oz) goes in over several heartbeats instead of being cut to 120
+        // The server takes at most PumpPerBeat oz a heartbeat and drops anything over it, so a big milking (a hand
+        // milking can be 700 oz) goes in over several heartbeats instead of being cut to 120
         var room = PumpPerBeat;
         var r = new float[pendingPump.Length];
         for (var i = 0; i < pendingPump.Length && room > 0; i++)
@@ -3253,8 +3757,11 @@ public sealed partial class DairyGame
         return r.All(v => v <= 0) ? null : r;
     }
 
-    private const float PumpPerBeat = 120f;              // the server's PUMP_PER_BEAT
-    internal const float SeedPumpPerBeat = 24f;          // the server's SEED_PER_BEAT
+    /// <summary>The most oz one heartbeat can add to the dairy tank (the server's PUMP_PER_BEAT).</summary>
+    private const float PumpPerBeat = 120f;
+
+    /// <summary>The most oz of seed one heartbeat can add to the seed tank (the server's SEED_PER_BEAT).</summary>
+    internal const float SeedPumpPerBeat = 24f;
 
     public int DairyLevel => Net.Progress?.Level ?? F.NetMember?.Level ?? 1;
 
@@ -3468,6 +3975,8 @@ public sealed partial class DairyGame
         if (VisitingDairy?.Id != o.DairyId && !Where.InDairy)
             return o.DairyPublic ? $"Deliver from inside your own dairy, or in person at {o.DairyName}." : "Deliver from inside your own dairy.";
         if (Carried < o.Oz) return $"You need {Units.Oz(o.Oz)} of milk in your jugs.";
+        if (o.Oz > DeliverLeft) return $"You can deliver {Units.Oz(DeliverLeft, "0")} more to other dairies today (the limit grows with your farmer level).";
+        if (F.DayDeliveries >= Catalog.DeliveriesPerDay) return $"You've made your {Catalog.DeliveriesPerDay} deliveries for today.";
         return null;
     }
 
@@ -3493,11 +4002,14 @@ public sealed partial class DairyGame
         }
 
         plugin.SaveConfig();
-        Net.Fill(o, 0, r =>
+        Net.Fill(o, 0, DeliveryLevel, r =>
         {
             F.Stats.OrdersFilled++;
             F.DayOrders++;
             F.DayDelivered++;
+            F.DayDeliveredOz += r.Oz;
+            F.DayToOthersOz += r.Oz;
+            F.DayDeliveries++;
             EaseTaint(Catalog.TaintPerOrder);
             AddQuality(Grades.QualityPerOrder);
             Say($"Delivered {Units.Oz(r.Oz)} to {r.Dairy}. Your {r.Coins} coins are on the way{(r.Bonus > 0 ? $" (+{r.Bonus} for coming in person)" : "")}.", 1);
@@ -3511,64 +4023,104 @@ public sealed partial class DairyGame
         });
     }
 
-    // ----- Visitor orders: the game itself pays you for bringing milk to other public dairies (2 a day each) -----
+    // ----- Drop-offs: bring milk to any other dairy and leave it in their tank (the Grand Creamery pays you) -----
 
-    public List<Order> VisitorOrders(string dairyId)
+    /// <summary>What a drop-off of this much milk pays you (the server works it out the same way).</summary>
+    public static int DropPay(float oz) => (int)Math.Round(Math.Floor(oz) * Grades.All[0].Price * Catalog.DeliverPay);
+
+    public string? DropProblem(float oz)
     {
-        var day = DateTime.UtcNow.ToString("yyyy-MM-dd");
-        if (F.VisitDay != day)
-        {
-            F.VisitDay = day;
-            F.VisitOrdersDone!.Clear();
-        }
-
-        var list = new List<Order>();
-        var seed = 0;
-        foreach (var c in dairyId + day) seed = seed * 31 + c;
-        var r = new Random(seed);
-        for (var i = 0; i < 2; i++)
-        {
-            var grade = r.Next(0, 3);   // only sets the pay: any milk fills it
-            var oz = 8 * r.Next(1, 4);
-            var key = $"{dairyId}:{i}";
-            if (F.VisitOrdersDone.Contains(key)) continue;
-            list.Add(new Order
-            {
-                Id = i,
-                Customer = Catalog.Customers[r.Next(Catalog.Customers.Length)],
-                Oz = oz,
-                MinGrade = 0,
-                Coins = (int)Math.Round(oz * Grades.All[grade].Price * 2f) + 20,
-                Xp = (int)(oz * 3f) + 25 + grade * 10,
-            });
-        }
-
-        return list;
+        if (Blocked() != null) return Blocked();
+        if (!CanCarry) return "Only farmers and owners deliver milk.";
+        if (VisitingDairy == null) return "Go to another dairy to drop milk off there.";
+        if (F.DayDeliveredTo!.Contains(VisitingDairy.Id)) return $"You already delivered to {VisitingDairy.Name} today. Try another dairy, or come back after the daily reset.";
+        if (F.DayDeliveries >= Catalog.DeliveriesPerDay) return $"You've made your {Catalog.DeliveriesPerDay} deliveries for today.";
+        if (oz < 1) return "Deliver at least 1 oz.";
+        if (Carried < oz) return $"You have {Units.Oz(Carried, "0.#")} in your jugs.";
+        if (oz > DeliverLeft) return $"You can deliver {Units.Oz(DeliverLeft, "0")} more to other dairies today (the limit grows with your farmer level).";
+        return null;
     }
 
-    public bool FillVisitorOrder(string dairyId, Order o)
+    public void DropOff(float oz)
     {
-        if (VisitingDairy?.Id != dairyId) return Fail("Go to that dairy to deliver in person.");
-        if (!CanCarry) return Fail("Only farmers and owners deliver milk.");
-        if (!VisitorOrders(dairyId).Any(x => x.Id == o.Id)) return Fail("That order is already done.");
-        F.VisitOrdersDone!.Add($"{dairyId}:{o.Id}");
-        pendingDairyXp += o.Oz;  // counts for your own dairy (the server checks you're at a public dairy)
-        F.Orders!.Add(o);   // reuse the regular fill (milk, coins, xp, quality)
-        if (!Fill(o))
+        oz = MathF.Floor(oz);
+        var p = DropProblem(oz);
+        if (p != null)
         {
-            F.Orders.Remove(o);
-            F.VisitOrdersDone.Remove($"{dairyId}:{o.Id}");
-            return false;
+            Fail(p);
+            return;
         }
 
-        return true;
+        var taken = new float[Grades.Count];
+        var left = oz;
+        for (var g = 0; g < Grades.Count && left > 0; g++)
+        {
+            var take = Math.Min(left, F.Tank![g]);
+            if (take <= 0) continue;
+            F.Tank[g] -= take;
+            taken[g] = take;
+            left -= take;
+        }
+
+        plugin.SaveConfig();
+        var dairyId = VisitingDairy!.Id;
+        Net.DeliverHere((int)oz, DeliveryLevel, r =>
+        {
+            F.DayDeliveredTo!.Add(dairyId);
+            F.DayDeliveries++;
+            F.Stats.OrdersFilled++;
+            F.DayOrders++;
+            F.DayDelivered++;
+            F.DayDeliveredOz += r.Oz;
+            F.DayToOthersOz += r.Oz;
+            AddFarmerXp((int)(r.Oz * Catalog.DeliverXpPerOz));
+            EaseTaint(Catalog.TaintPerOrder);
+            AddQuality(Grades.QualityPerOrder);
+            Say($"Delivered {Units.Oz(r.Oz)} to {r.Dairy}. {r.Coins} coins are on the way from the Grand Creamery, and your dairy fund gets {r.Fund}. +{(int)(r.Oz * Catalog.DeliverXpPerOz)} farmer xp", 1);
+            plugin.SaveConfig();
+        }, e =>
+        {
+            for (var g = 0; g < Grades.Count; g++) F.Tank![g] += taken[g];
+            plugin.SaveConfig();
+            Fail(e);
+        });
     }
 
     // =================================================================
     // Daily goals
     // =================================================================
 
-    public sealed record Goal(string Name, float Have, float Need, int Bit, bool Farmer);
+    /// <summary>A daily goal. Coins: what it pays (0 = the usual GoalCoins); quota goals pay more and don't count toward "all four".</summary>
+    public sealed record Goal(string Name, float Have, float Need, int Bit, bool Farmer, int Coins = 0);
+
+    // ----- Daily quota -----
+
+    /// <summary>Your quota size: a farmer or the owner sets it (Steady until they do, and off the network).</summary>
+    private MemberInfo? MeInDairy => Net.Mine?.Members.FirstOrDefault(m => m.Id == Net.Mine.You?.Id);
+
+    /// <summary>Your cow quota (oz of milk) and bull quota (oz of seed): a farmer or the owner types each in (12 and 2 until they do).</summary>
+    public float CowQuotaNeed => Math.Clamp(MeInDairy?.QuotaOz ?? Catalog.QuotaDefaultOz, Catalog.QuotaMinOz, Catalog.QuotaMaxOz);
+    public float BullQuotaNeed => Math.Clamp(MeInDairy?.BullQuotaOz ?? Catalog.QuotaDefaultSeed, Catalog.QuotaMinSeed, Catalog.QuotaMaxSeed);
+    public bool CowQuotaReached => ProducesMilk && F.DayOz >= CowQuotaNeed - 0.001f;
+    public bool BullQuotaReached => ProducesSeed && F.DaySeedOz >= BullQuotaNeed - 0.0001f;
+
+    /// <summary>What a quota pays: its size, your grade, your wearables and the dairy's level.</summary>
+    public int CowQuotaCoins => (int)Math.Round(CowQuotaNeed * Catalog.QuotaCoinsPerOz * Catalog.QuotaGradeMult[Math.Clamp(CurrentGrade, 0, 4)] * PriceBonus * DairyPayBonus);
+    public int BullQuotaCoins => (int)Math.Round(BullQuotaNeed * Catalog.QuotaCoinsPerSeedOz * Catalog.QuotaGradeMult[Math.Clamp(SeedGrade, 0, 4)] * SeedPayBonus * DairyPayBonus);
+
+    /// <summary>Your main quota (the one Today, the HUD and Your pay lead with): milk for a cow, seed for a bull who isn't one.</summary>
+    public bool QuotaInSeed => !ProducesMilk && ProducesSeed;
+    public float QuotaNeed => QuotaInSeed ? BullQuotaNeed : CowQuotaNeed;
+    public float QuotaHave => QuotaInSeed ? F.DaySeedOz : F.DayOz;
+    public bool QuotaReached => QuotaInSeed ? BullQuotaReached : CowQuotaReached;
+    public int QuotaCoins => QuotaInSeed ? BullQuotaCoins : CowQuotaCoins;
+    public const int CowQuotaBit = 4, BullQuotaBit = 12;
+    public int QuotaBit => QuotaInSeed ? BullQuotaBit : CowQuotaBit;
+
+    /// <summary>Someone who's both a cow and a bull also has a bull quota in seed, on top of their milk quota.</summary>
+    public bool HasSecondQuota => ProducesMilk && ProducesSeed;
+
+    private string QuotaNote(bool before) => !before && QuotaReached ? $" Quota reached: claim {QuotaCoins} coins in Goals." : "";
 
     /// <summary>Your daily goals: a set for cows and a separate set for farmers (you get both if you're both).</summary>
     public IReadOnlyList<Goal> Goals()
@@ -3576,17 +4128,21 @@ public sealed partial class DairyGame
         var list = new List<Goal>();
         if (Producer)
         {
-            list.Add(ProducesMilk ? new Goal($"Give {Units.Oz(10)} of milk", F.DayOz, 10, 0, false) : new Goal($"Give {Units.Oz(1)} of seed", F.DaySeedOz, 1, 0, false));
+            list.Add(new Goal($"Spend {Catalog.DairyGoalMinutes} minutes in a dairy", MathF.Floor(F.DayInDairyMinutes), Catalog.DairyGoalMinutes, 0, false));
             list.Add(new Goal("Get milked at a stall", F.DayStall, 1, 1, false));
             list.Add(new Goal("Do 3 care tasks", F.DayCare, 3, 2, false));
             list.Add(new Goal("Get hand milked", F.DayHand, 1, 3, false));
+            if (ProducesMilk)
+                list.Add(new Goal($"Cow quota: give {Units.Oz(CowQuotaNeed, "0.#")} of milk", F.DayOz, CowQuotaNeed, CowQuotaBit, false, CowQuotaCoins));
+            if (ProducesSeed)
+                list.Add(new Goal($"Bull quota: give {Units.Oz(BullQuotaNeed, "0.##")} of seed", F.DaySeedOz, BullQuotaNeed, BullQuotaBit, false, BullQuotaCoins));
         }
 
         if (IsFarmer)
         {
             list.Add(new Goal("Groom 2 cows", F.DayGrooms, 2, 8, true));
             list.Add(new Goal("Clean a stall", F.DayCleans, 1, 9, true));
-            list.Add(new Goal("Fill an order or ship to the contract", F.DayDelivered, 1, 10, true));
+            list.Add(new Goal("Deliver to another dairy or ship to the contract", F.DayDelivered, 1, 10, true));
             list.Add(new Goal("Hand milk a cow until they're empty", F.DayCowsMilked, 1, 11, true));
         }
 
@@ -3594,20 +4150,21 @@ public sealed partial class DairyGame
     }
 
     public bool Claimed(Goal g) => (F.DayClaimed & (1 << g.Bit)) != 0;
-    public const int GoalCoins = 30;
+    public const int GoalCoins = 20;       // 30 before 0.9.99 (the quota is the main pay now)
     public const int GoalXp = 40;
-    public const int AllGoalsCoins = 60;
+    public const int AllGoalsCoins = 40;   // 60 before 0.9.99
 
     public bool Claim(Goal g)
     {
         if (Claimed(g) || g.Have < g.Need) return false;
         F.DayClaimed |= 1 << g.Bit;
-        var goalPaid = Earn(GoalCoins);
+        var goalPaid = Earn(g.Coins > 0 ? g.Coins : GoalCoins);
         if (g.Farmer) AddFarmerXp(GoalXp);
+        else if (g.Bit == BullQuotaBit || (!ProducesMilk && ProducesSeed)) AddBullXp(GoalXp);   // the bull quota, and a bull who isn't a cow, level as a bull
         else AddXp(GoalXp);
         F.Stats.DailiesDone++;
         // Each set has its own bonus for finishing all four
-        var all = Goals().Where(x => x.Farmer == g.Farmer).All(Claimed);
+        var all = g.Coins == 0 && Goals().Where(x => x.Farmer == g.Farmer && x.Coins == 0).All(Claimed);
         if (all) goalPaid += Earn(AllGoalsCoins);
         var set = g.Farmer ? "farmer" : "cow";
         Say(all ? $"All {set} goals done! +{goalPaid} coins" : $"Daily goal done. +{goalPaid} coins, +{GoalXp} {set} xp", 1);
@@ -3615,25 +4172,30 @@ public sealed partial class DairyGame
         return true;
     }
 
-    public TimeSpan UntilReset => DateTime.UtcNow.Date.AddDays(1) - DateTime.UtcNow;
+    public TimeSpan UntilReset => DayClock.UntilReset;
 
     private void RollDay()
     {
-        var key = DateTime.UtcNow.ToString("yyyy-MM-dd");
+        var key = DayClock.Today;
         if (F.DayKey == key) return;
         F.DayKey = key;
         F.DayOz = 0;
+        F.DayToOthersOz = 0;
+        F.DayDeliveries = 0;
+        F.DayDeliveredTo!.Clear();
         F.DayEarned = 0;
         F.DaySeedEarned = 0;
         F.DayOrders = 0;
         F.DayCare = 0;
         F.DayHand = 0;
         F.DayAwakeMinutes = 0;
+        F.DayInDairyMinutes = 0;
         F.DayStall = 0;
         F.DayClaimed = 0;
         F.DayGrooms = 0;
         F.DayCleans = 0;
         F.DayDelivered = 0;
+        F.DayDeliveredOz = 0;
         F.DayCowsMilked = 0;
         F.DayBreeds = 0;
         F.DaySeedOz = 0;
@@ -3643,32 +4205,29 @@ public sealed partial class DairyGame
     // XP, coins, awards, messages
     // =================================================================
 
-    /// <summary>Coins the game pays you. They taper with what you've earned today (see Catalog.Tapered); returns what you got.</summary>
+    /// <summary>Coins the game pays you (no daily limit); returns what you got.</summary>
     private int Earn(int coins)
     {
         if (coins <= 0) return 0;
-        var got = Catalog.Tapered(F.DayEarned, coins);
+        var got = coins;
         F.DayEarned += coins;
         F.Coins += got;
         F.Stats.CoinsEarned += got;
         return got;
     }
 
-    /// <summary>
-    /// Coins a bull's seed earns. They taper the same way as everything else, but on their own count, so seed and
-    /// milk each have their own daily limit (3,000 in full, then half up to 8,000, then a tenth).
-    /// </summary>
+    /// <summary>Coins a bull's seed earns (counted on its own for the day; no daily limit).</summary>
     private int EarnSeed(int coins)
     {
         if (coins <= 0) return 0;
-        var got = Catalog.Tapered(F.DaySeedEarned, coins);
+        var got = coins;
         F.DaySeedEarned += coins;
         F.Coins += got;
         F.Stats.CoinsEarned += got;
         return got;
     }
 
-    /// <summary>Coins from another player (shelf sales, buy orders) or paid back: never tapered.</summary>
+    /// <summary>Coins from another player (shelf sales, buy orders) or paid back: not counted as the game's pay.</summary>
     private void Receive(int coins)
     {
         F.Coins += coins;
@@ -3715,16 +4274,60 @@ public sealed partial class DairyGame
         if (!ProducesMilk) return;   // cow xp is only for cows; farmer work gives farmer xp
         amount = Boosted(amount);
         var before = Level;
+        var had = RewardsNow();
         F.Xp += amount;
         var after = Level;
+        if (after == before) return;
+        // What actually became yours (bull things, other roles' foods and the network's feed bin aren't listed)
+        var unlocks = RewardsNow().Except(had).Concat(Leveling.CowPerks.Where(p => p.Level > before && p.Level <= after).Select(p => p.Name)).ToList();
         for (var l = before + 1; l <= after; l++)
-        {
-            var unlocks = Leveling.UnlocksAt(l, Networked).Concat(Leveling.CowPerks.Where(p => p.Level == l).Select(p => p.Name)).ToList();
-            Say($"Cow level {l}! You're a {Leveling.Rank(l)}." + (unlocks.Count > 0 ? " Unlocked: " + string.Join(", ", unlocks) : ""), 1);
-        }
+            Say($"Cow level {l}! You're a {Leveling.Rank(l)}." + (l == after && unlocks.Count > 0 ? " Unlocked: " + string.Join(", ", unlocks) : ""), 1);
     }
 
-    /// <summary>Farmer xp: hand milking pay, filling jugs, deliveries and contracts.</summary>
+    /// <summary>Level rewards and Shop foods you have right now, by name (for "Unlocked: ..." on level up).</summary>
+    private HashSet<string> RewardsNow()
+    {
+        var set = new HashSet<string>();
+        foreach (var u in Catalog.Upgrades.Where(u => u.LevelReward))
+        {
+            var n = Owned(u.Id);
+            if (u.Id == "bottle") { if (n > 0) set.Add($"{BottleName} ({Units.Oz(BottleSize, "0")} bottles)"); continue; }
+            if (u.Id == "rack") { if (n > 0) set.Add(n == 1 ? "a 2nd bottle" : "a 3rd bottle"); continue; }
+            for (var i = 0; i < n; i++) set.Add(u.MaxLevel > 1 ? $"{u.Name} {i + 1}" : u.Name);
+        }
+
+        foreach (var f in Catalog.Feed.Where(f => !f.Baked && f.Unlock > 1 && FeedUnlocked(f))) set.Add(f.Name);
+        return set;
+    }
+
+    /// <summary>What a cow level will unlock for you (Today > Cow > Coming up): your rewards and foods, not a bull's.</summary>
+    public IEnumerable<string> CowUnlocksAt(int level)
+    {
+        foreach (var f in Catalog.Feed.Where(f => !f.Baked && f.Unlock == level && level > 1 && FeedForYou(f) && FeedUnlockLevel(f) != 99 && f.Role is "" or "both"))
+            yield return f.Name;
+        foreach (var u in Catalog.Upgrades.Where(u => u.LevelReward && !u.Bull))
+            for (var i = 0; i < u.Unlocks.Length; i++)
+                if (u.Unlocks[i] == level)
+                    yield return u.Id == "bottle" ? $"{Catalog.BottleNames[Math.Min(Catalog.BottleNames.Length - 1, i + 2)]} ({Units.Oz(Catalog.BottleSizes[Math.Min(Catalog.BottleSizes.Length - 1, i + 2)], "0")} bottles)"
+                        : u.Id == "rack" ? (i == 0 ? "a 2nd bottle" : "a 3rd bottle") : u.MaxLevel > 1 ? $"{u.Name} {i + 1}" : u.Name;
+        if (Networked) yield break;
+        for (var t = 2; t < Catalog.StallTierUnlock.Length; t++)
+            if (Catalog.StallTierUnlock[t] == level) yield return Catalog.StallTierNames[t];
+    }
+
+    /// <summary>Everything a farmer level unlocks: bigger tanks to buy, recipes and perks.</summary>
+    public IEnumerable<(int Level, string Name)> FarmerUnlocks()
+    {
+        var tank = Catalog.Upgrades.First(u => u.Id == "farmtank");
+        for (var i = 0; i < tank.Unlocks.Length && i + 1 < Catalog.FarmerTankSizes.Length; i++)
+            yield return (tank.Unlocks[i], $"{Catalog.FarmerTankNames[i + 1]} ({Units.Oz(Catalog.FarmerTankSizes[i + 1])}) in the Shop");
+        foreach (var r in Catalog.Recipes.Where(r => r.FarmerLevel > 1 && !Catalog.IsLabTreat(r.Id) && !Leveling.FarmerPerks.Any(p => p.Name.EndsWith(r.Name, StringComparison.Ordinal))))
+            yield return (r.FarmerLevel, $"Recipe: {r.Name}");
+        yield return (Catalog.LabLevel, "the Experimental lab (Kitchen)");
+        foreach (var p in Leveling.FarmerPerks) yield return p;
+    }
+
+    /// <summary>Farmer xp: care, hand milking pay, filling jugs, baking, deliveries, contracts and goals.</summary>
     private void AddFarmerXp(int amount)
     {
         if (amount <= 0) return;
@@ -3732,10 +4335,7 @@ public sealed partial class DairyGame
         F.FarmerXp += amount;
         for (var l = before + 1; l <= FarmerLevel; l++)
         {
-            var tank = Catalog.Upgrades.First(u => u.Id == "farmtank");
-            var unlock = Array.IndexOf(tank.Unlocks, l);
-            var perks = Leveling.FarmerPerks.Where(p => p.Level == l).Select(p => p.Name).ToList();
-            if (unlock >= 0) perks.Insert(0, $"{Catalog.FarmerTankNames[unlock + 1]} ({Units.Oz(Catalog.FarmerTankSizes[unlock + 1])}) in the Shop");
+            var perks = FarmerUnlocks().Where(x => x.Level == l).Select(x => x.Name).ToList();
             Say($"Farmer level {l}!" + (Leveling.FarmerRank(l) is { } title && l == 100 ? $" You're a {title}." : "") + (perks.Count > 0 ? " Unlocked: " + string.Join(", ", perks) + "." : ""), 1);
         }
     }

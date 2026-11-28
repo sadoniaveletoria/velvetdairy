@@ -23,7 +23,11 @@ const MAX_ORDER_OZ = 400;   // the biggest farmer tank: a farmer delivers an ord
 const MIN_COINS_PER_OZ = 1;
 const MAX_COINS_PER_OZ = 40;        // twice the best creamery price, so orders can't be used to hand out coins
 const DAILY_POST_COINS = 3000;      // coins one install can put into buy orders per day
-const DAILY_DELIVER_OZ = 1000;      // more than anyone can make in a day at max level
+// How much milk a farmer can deliver to other dairies a day (buy orders and drop-offs together), by farmer level
+const DELIVER_OZ_BASE = 30, DELIVER_OZ_PER_LEVEL = 5;   // 30 oz at level 1, 275 at 50, 525 at 100
+const deliverCap = (level) => DELIVER_OZ_BASE + DELIVER_OZ_PER_LEVEL * (Math.max(1, Math.min(100, Math.floor(Number(level) || 1))) - 1);
+const DELIVERIES_PER_DAY = 10;      // drop-offs and buy orders filled, together, a day per farmer
+const DELIVER_PAY = 0.25;           // a drop-off pays the farmer this much of the milk's grade price an oz (the Grand Creamery pays)
 const MAX_STALLS = 6;
 const MAX_MEMBERS = 40;
 const GRADES = 5;
@@ -36,13 +40,12 @@ const XP_PER_BEAT = 60;             // most dairy XP one heartbeat can carry
 const DELIVERY_XP_PER_OZ = 3;       // a filled buy order gives the dairy it was delivered to this much
 const DELIVERER_XP_PER_OZ = 1;      // and the deliverer's own dairy this much
 const MAX_DONATION = 100000;
-const TIER_PRICE = [0, 0, 150, 400, 900];   // fund coins to raise a stall to this tier
+const TIER_PRICE = [0, 0, 300, 1000, 2500];   // fund coins to raise a stall to this tier (150, 400, 900 before 0.9.99)
 const LEADERBOARD_SIZE = 20;
 const GRADE_PRICE = [6, 8, 10, 12, 14];   // coins per oz the dairy pays a cow, by grade (C..S+)
 const PAY_PER_LEVEL = 0.02;         // each dairy level adds 2% to what it pays
 const FARMER_CUT = 0.25;            // a farmer gets this share of what the cow was paid for a hand milking
 const FARMER_CUT_BIG = 0.30, FARMER_CUT_BIG_LEVEL = 45;   // ...and this much from farmer level 45
-const FARMER_DAILY_COINS = 4500;
 const COW_DAILY_HAND_OZ = 800;
 const MAX_TAKE_OZ = 400;   // the biggest farmer tank (Catalog.FarmerTankSizes): Fill up can take that much at once
 // Baked treats members buy off their dairy's shelf: item -> default price and the owner's allowed range (coins each)
@@ -52,17 +55,55 @@ const SHELF_ITEMS = {
   cheese: { name: "Cheese", price: 25, min: 5, max: 100 },   // new items go at the end: fed notices carry the item's place here
   cake: { name: "Honey cream cakes", price: 110, min: 20, max: 400 },
   tart: { name: "Velvet tarts", price: 160, min: 30, max: 600 },
+  studhoney: { name: "Stud's honey", price: 90, min: 20, max: 300, lab: true },   // lab discoveries from here on
+  crullers: { name: "Honey crullers", price: 40, min: 10, max: 160, lab: true },
+  scones: { name: "Oat scones", price: 40, min: 10, max: 160, lab: true },
+  milktea: { name: "Milk tea", price: 44, min: 11, max: 176, lab: true },
+  shortbread: { name: "Shortbread", price: 48, min: 12, max: 192, lab: true },
+  creampuffs: { name: "Cream puffs", price: 58, min: 14, max: 232, lab: true },
+  clovertarts: { name: "Clover tarts", price: 62, min: 15, max: 248, lab: true },
+  cinnamon: { name: "Cinnamon rolls", price: 66, min: 16, max: 264, lab: true },
+  custard: { name: "Warm custard", price: 75, min: 18, max: 300, lab: true },
+  eclairs: { name: "Velvet eclairs", price: 85, min: 21, max: 340, lab: true },
+  spicedloaf: { name: "Spiced loaf", price: 93, min: 23, max: 372, lab: true },
+  sorbet: { name: "Melon sorbet", price: 102, min: 25, max: 408, lab: true },
+  pillowcakes: { name: "Pillow cakes", price: 111, min: 27, max: 444, lab: true },
+  toffee: { name: "Honeycomb toffee", price: 121, min: 30, max: 484, lab: true },
+  heartypie: { name: "Hearty pie", price: 129, min: 32, max: 516, lab: true },
+  cordial: { name: "Rose cordial", price: 138, min: 34, max: 552, lab: true },
+  brulee: { name: "Creme brulee", price: 156, min: 39, max: 624, lab: true },
+  souffle: { name: "Golden souffle", price: 166, min: 41, max: 664, lab: true },
+  pavlova: { name: "Starfruit pavlova", price: 183, min: 45, max: 732, lab: true },
+  truffles: { name: "Midnight truffles", price: 195, min: 48, max: 780, lab: true },
+  weddingcake: { name: "Velvet wedding cake", price: 210, min: 52, max: 840, lab: true },
 };
 const SHELF_BAKER_SHARE = 0.8;      // the rest goes to the dairy fund
 const SHELF_MAX_STOCK = 200;        // per item per dairy      // delivering a buy order in person at the buyer's public area pays 10% more
 const CLEAN_SECONDS = 3600;         // a cleaned stall stays fresh this long
 const CLEAN_AGAIN_SECONDS = 1800;   // and can be cleaned again once this much (or less) is left
 const GROOM_COOLDOWN = 900;         // one groom per farmer per cow every 15 minutes
-const FEED_COOLDOWN = 900;          // a farmer can feed each cow or bull from the shelf once every 15 minutes
+const FEED_COOLDOWN = 900;
+// The dairy's feed bin: farmers feed from it as often as they like (one feed per cow every 15 minutes). The owner unlocks
+// better feed with the fund once the dairy is high enough. Wheat grain is there from the start. Order = the plugin's.
+const FEED_BIN = {
+  hay: { name: "Wheat grain", level: 1, price: 0 },
+  grain: { name: "Sweet grain", level: 3, price: 1500 },          // 2,000 / 6,000 / 15,000 / 35,000 before 0.9.99
+  honeyoats: { name: "Honey oats", level: 6, price: 4000 },
+  premium: { name: "Velvet blend", level: 10, price: 9000 },
+  goldenmash: { name: "Golden mash", level: 15, price: 20000 },
+  labmash: { name: "Lab mash", level: 1, price: 0, lab: true },   // discovered in the Experimental lab, never bought
+};
+// The Velvet pump: everyone's milk and seed in the dairy +15% for 2 hours, paid from the fund (dairy level 5 and up)
+const PUMP_COST = 1000, PUMP_SECONDS = 2 * 3600, PUMP_LEVEL = 5;   // 2,500 before 0.9.99: too dear for small dairies
+// A creamery or visitor order delivered pays the farmer, and the farmer's dairy fund this much per oz too
+const ORDER_FUND_PER_OZ = 2;
+const QUOTA_MILK = [1, 50], QUOTA_SEED = [0.1, 8.5];   // typed-in quotas: oz of milk a day for a cow, oz of seed for a bull          // a farmer can feed each cow or bull from the shelf once every 15 minutes
 // Developer (same phrase hash as the plugin's dev mode)
 const DEV_KEY_HASH = "7d4e0a8c4a26de8d2843e2a563f667d74beda3b81ffa447c22bd40d93b5af76f";
 // Weekly contracts
-const CONTRACT_BASE_OZ = 1500, CONTRACT_OZ_PER_LEVEL = 250, CONTRACT_NEED_MAX = 6000;   // weekly contract size
+// Weekly contract size: 120 oz for each cow or bull who played in the last week, plus 30 a dairy level (200 to 3,500), so a
+// small dairy can finish its own. (600 + 150 a level for everyone earlier in 0.9.99; 1,500 + 250 a level before.)
+const CONTRACT_OZ_PER_PRODUCER = 120, CONTRACT_OZ_PER_LEVEL = 30, CONTRACT_NEED_MIN = 200, CONTRACT_NEED_MAX = 3500;
 const BELL_GAP = 3600;               // a dairy's feeding bell rings at most once an hour
 
 /** The weekend milk contest: all of Saturday and Sunday (UTC). Milk pumped into a dairy's tank then also fills its contract. */
@@ -77,10 +118,10 @@ function contestWindow(t = now()) {
   return { start, end: start + 2 * 86400 };
 }
 const CONTRACT_MAX_OZ = 1200;       // most one shipment can carry
-const CONTRACT_XP_PER_OZ = 1.5, CONTRACT_FUND_PER_OZ = 4;             // most milk a farmer or owner can carry out of the tank at once
+const CONTRACT_XP_PER_OZ = 1.5, CONTRACT_FUND_PER_OZ = 6;   // 4 coins an oz before 0.9.99             // most milk a farmer or owner can carry out of the tank at once
 const PUMP_PER_BEAT = 120;          // most oz one heartbeat can add to the dairy tank
 const MEMBER_DAILY_PUMP = 1500;     // most oz one member can add to a dairy tank per day
-// A bull's seed works like milk, but there's far less of it (a tenth of milk's speed, up to a fifth at S+), and each oz pays 10x
+// A bull's seed works like milk, but there's far less of it (15% of milk's speed at C, up to a fifth at S+), and each oz pays 5x
 const SEED_PER_BEAT = 24;
 const MEMBER_DAILY_SEED = 300;
 const SEED_PRICE_MULT = 5;   // the plugin's DairyGame.SeedPriceMult: seed pays this many times milk's price
@@ -153,7 +194,10 @@ class HttpError extends Error {
 
 const fail = (status, message) => { throw new HttpError(status, message); };
 const now = () => Math.floor(Date.now() / 1000);
-const today = () => new Date().toISOString().slice(0, 10);
+// The daily reset is midnight Central time (America/Chicago, so it moves with daylight saving)
+const DAY_TZ = "America/Chicago";
+const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: DAY_TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+const today = () => dayFmt.format(new Date());
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
@@ -201,24 +245,31 @@ function houseId(value) {
   return s;
 }
 
-/** Total XP needed to reach a level. Each level takes 250 more than the last (400, 650, 900...). */
-function xpToReach(level) {
+/**
+ * Total XP needed to reach a dairy level. Since 0.9.99 the top levels are steeper (400 + 250 a level + 40 x (level - 1)^2:
+ * 5,700 to level 6, 20,760 to 10, 134,710 to 20), so big dairies don't race to 20 while small ones still move.
+ */
+function xpToReach(level, old = false) {
   let total = 0;
-  for (let l = 1; l < level; l++) total += 400 + 250 * (l - 1);
+  for (let l = 1; l < level; l++) total += 400 + 250 * (l - 1) + (old ? 0 : 40 * (l - 1) ** 2);
   return total;
 }
-function levelFor(xp) {
+function levelFor(xp, old = false) {
   let l = 1;
-  while (l < MAX_LEVEL && xp >= xpToReach(l + 1)) l++;
+  while (l < MAX_LEVEL && xp >= xpToReach(l + 1, old)) l++;
   return l;
+}
+/** A dairy never loses a level it had: the level it had under the old curve is kept as a floor (made the first time it's read). */
+function levelWithFloor(xp, floor) {
+  return Math.max(levelFor(xp), floor ?? levelFor(xp, true));
 }
 /** Stalls aren't limited by level any more, only by the fund (and a sanity cap). */
 const STALL_CAP = 16;
 const stallSlots = () => STALL_CAP;
 /** Best stall tier allowed: 2 at first, 3 from level 5, 4 from level 12. */
 const maxTier = level => level >= 12 ? 4 : level >= 5 ? 3 : 2;
-/** Fund coins for the next stall: the first is free, then they climb fast (250, 1,000, 2,250, 4,000, 6,250...). */
-const stallPrice = count => 250 * count * count;
+/** Fund coins for the next stall: the first is free, then they climb fast (500, 2,000, 4,500, 8,000, 12,500...). */
+const stallPrice = count => 500 * count * count;
 /** Monday (UTC) of this week, e.g. "2026-11-02". */
 function weekKey(date = new Date()) {
   const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
@@ -227,9 +278,14 @@ function weekKey(date = new Date()) {
 }
 
 async function progressOf(env, dairyId) {
-  const p = await env.DB.prepare("SELECT * FROM dairy_progress WHERE dairy_id = ?").bind(dairyId).first();
+  const p = await env.DB.prepare("SELECT p.*, f.level AS level_floor FROM dairy_progress p LEFT JOIN dairy_level_floor f ON f.dairy_id = p.dairy_id WHERE p.dairy_id = ?").bind(dairyId).first();
   const xp = p?.xp || 0;
-  return { xp, fund: p?.fund || 0, weekXp: p && p.week === weekKey() ? p.week_xp : 0, level: levelFor(xp) };
+  let floor = p?.level_floor;
+  if (floor == null) {
+    floor = levelFor(xp, true);
+    await env.DB.prepare("INSERT OR IGNORE INTO dairy_level_floor (dairy_id, level) VALUES (?, ?)").bind(dairyId, floor).run();
+  }
+  return { xp, fund: p?.fund || 0, weekXp: p && p.week === weekKey() ? p.week_xp : 0, level: levelWithFloor(xp, floor) };
 }
 
 function addXpStmt(env, dairyId, amount) {
@@ -324,10 +380,23 @@ async function route(request, env) {
     ["POST", /^\/v1\/seed\/sales\/(\d+)\/buy$/, m => buySeed(env, me, Number(m[1]), request)],
     ["POST", /^\/v1\/seed\/sales\/(\d+)\/close$/, m => closeSeedSale(env, me, Number(m[1]))],
     ["POST", /^\/v1\/groom$/, () => groom(env, me, request)],
+    ["POST", /^\/v1\/musk$/, () => applyMusk(env, me, request)],
+    ["GET", /^\/v1\/season$/, () => seasonView(env, me)],
+    ["POST", /^\/v1\/season\/pour$/, () => seasonPour(env, me, request)],
+    ["GET", /^\/v1\/lab$/, () => labView(env, me)],
+    ["POST", /^\/v1\/lab\/try$/, () => labTry(env, me, request)],
     ["GET", /^\/v1\/shelf$/, () => shelfView(env, me)],
     ["POST", /^\/v1\/shelf\/stock$/, () => shelfStock(env, me, request)],
     ["POST", /^\/v1\/shelf\/buy$/, () => shelfBuy(env, me, request)],
     ["POST", /^\/v1\/shelf\/feed$/, () => shelfFeed(env, me, request)],
+    ["POST", /^\/v1\/feedbin\/feed$/, () => binFeed(env, me, request)],
+    ["POST", /^\/v1\/dairy\/feedbin\/([a-z]+)$/, m => buyFeedBin(env, me, m[1])],
+    ["POST", /^\/v1\/dairy\/pump$/, () => startPump(env, me)],
+    ["PUT", /^\/v1\/members\/([0-9a-f]{32})\/quota$/, m => setQuota(env, me, m[1], request)],
+    ["POST", /^\/v1\/dev\/bots$/, () => setBots(env, me, request)],
+    ["POST", /^\/v1\/dev\/bots\/([0-9a-f]{32})\/milk$/, m => milkBot(env, me, m[1])],
+    ["POST", /^\/v1\/dev\/testdairy$/, () => setTestDairy(env, me, request)],
+    ["POST", /^\/v1\/dev\/testdairy\/stall$/, () => addTestStall(env, me, request)],
     ["GET", /^\/v1\/pantry$/, () => pantryView(env, me)],
     ["POST", /^\/v1\/pantry\/add$/, () => pantryAdd(env, me, request)],
     ["POST", /^\/v1\/pantry\/take$/, () => pantryTake(env, me, request)],
@@ -347,6 +416,7 @@ async function route(request, env) {
     ["GET", /^\/v1\/player$/, () => lookupPlayer(env, new URL(request.url))],
     ["POST", /^\/v1\/dairy\/contract\/ship$/, () => shipToContract(env, me, request)],
     ["POST", /^\/v1\/carry\/use$/, () => useCarried(env, me, request)],
+    ["POST", /^\/v1\/deliver$/, () => deliverHere(env, me, request)],
     ["PUT", /^\/v1\/dev\/creamery$/, () => setCreamery(env, request)],
     ["DELETE", /^\/v1\/dev\/creamery\/(\d)$/, m => removeCreamery(env, request, Number(m[1]))],
     ["GET", /^\/v1\/leaderboard$/, () => leaderboard(env, me)],
@@ -632,6 +702,8 @@ const notice = (env, install, note) => addInbox(env, install, "notice", 0, 0, 0,
 // This keeps database writes down without making anything that matters slower.
 const STATUS_VOLATILE = ["milk", "seedOz", "quality", "totalOz", "drainLeft", "drainAt", "w", "bonuses", "speed", "needs"];
 const STATUS_REFRESH = 90;
+// While a farmer is hand milking them, the farmer watches the milk go down: refresh much more often then
+const STATUS_REFRESH_HAND = 5;
 
 function statusNeedsWrite(oldJson, newJson, t) {
   if (!oldJson) return true;
@@ -639,7 +711,8 @@ function statusNeedsWrite(oldJson, newJson, t) {
   const strip = o => JSON.stringify(Object.fromEntries(Object.entries(o).filter(([k]) => !STATUS_VOLATILE.includes(k))));
   if (strip(old) !== strip(now_)) return true;                 // something that matters changed
   const same = JSON.stringify({ ...old, w: 0 }) === JSON.stringify({ ...now_, w: 0 });
-  return !same && t - (Number(old.w) || 0) >= STATUS_REFRESH;  // only numbers moved: refresh now and then
+  const every = now_.handBy ? STATUS_REFRESH_HAND : STATUS_REFRESH;
+  return !same && t - (Number(old.w) || 0) >= every;  // only numbers moved: refresh now and then
 }
 
 /** The status as stored: with when it was written (for the refresh above). */
@@ -692,7 +765,9 @@ async function heartbeat(env, me, request) {
   const myRows = home ? (await env.DB.prepare("SELECT dairy_id, role FROM memberships WHERE install = ?").bind(me.id).all()).results : [];
   const mine = myRows.map(r => r.dairy_id);
   await syncSelfRoles(env, me.id, myRows);
+  if (env.BOTS === "on" && home) await tickBots(env, home.dairy_id);   // dev server: the test bots keep up with you
   const here = (await dairyInArea(env, b.pos, mine)) || (await dairyAt(env, b.houseId));
+  if (env.BOTS === "on" && here && !mine.includes(here.id)) await tickBots(env, here.id);   // visiting a bot-run test dairy
   if (home && here && here.id !== home.dairy_id && mine.includes(here.id)) await setActive(env, me.id, here.id).run();
   const charHash = isHash(b.charHash) ? b.charHash : me.char_hash;
   if (t - me.last_seen >= HEARTBEAT_MIN || (here?.id ?? null) !== me.at_dairy || charHash !== me.char_hash) {
@@ -749,6 +824,7 @@ async function heartbeat(env, me, request) {
       breedWait: Math.max(0, Math.floor(num(st.breedWait))),   // a cow: when she can be bred again (unix seconds)
       scan: ["anyone", "dairy", "nobody"].includes(st.scan) ? st.scan : "anyone",   // who can scan them
       needs: Array.isArray(st.needs) ? st.needs.slice(0, 4).map(x => Math.max(0, Math.min(600, Math.round(Number(x) || 0)))) : [],   // minutes left: Fed, Watered, Comfy, Happy
+      needPct: Array.isArray(st.needPct) ? st.needPct.slice(0, 4).map(x => Math.max(0, Math.min(1, Math.round((Number(x) || 0) * 1000) / 1000))) : [],   // and the bonus each gives
       breedOk: clean(st.breedOk, 40),    // a cow: the bull from another dairy she allowed to breed her this scene
       guestAt: clean(st.guestAt, 24),    // a guest: the public dairy they're visiting (so its farmers can see them)
     });
@@ -866,6 +942,7 @@ async function heartbeat(env, me, request) {
     applications: mem && (await canAnswer(env, mem)) ? (await env.DB.prepare(
       "SELECT COUNT(*) AS n FROM applications WHERE dairy_id = ? AND status = 'pending'").bind(mem.dairy_id).first()).n : 0,
     inbox: waiting.n,
+    season: await seasonBonusOf(env, t),
     time: t,
   };
 }
@@ -1033,7 +1110,7 @@ function listing(row, me) {
     lookingFor: roleList(row.looking_for || ""),
     cowsHere: row.here || 0,
     openOrders: open ? row.orders || 0 : 0,
-    level: levelFor(row.xp || 0),
+    level: levelWithFloor(row.xp || 0, row.level_floor),
     weekXp: row.week === weekKey() ? row.week_xp || 0 : 0,
     updated: row.updated,
   };
@@ -1042,28 +1119,36 @@ function listing(row, me) {
 async function listDairies(env, me) {
   const t = now();
   const rows = await env.DB.prepare(`
-    SELECT d.*, p.xp, p.week, p.week_xp,
+    SELECT d.*, p.xp, p.week, p.week_xp, lf.level AS level_floor,
       a.territory AS a_territory, a.world AS a_world, a.house AS a_house, a.x AS a_x, a.y AS a_y, a.z AS a_z, a.map_id AS a_map, a.zone AS a_zone,
       (SELECT COUNT(*) FROM installs i WHERE i.at_dairy = d.id AND i.last_seen >= ?) AS here,
       (SELECT COUNT(*) FROM memberships m WHERE m.dairy_id = d.id) AS members,
       (SELECT COUNT(*) FROM orders o WHERE o.dairy_id = d.id AND o.status = 'open') AS orders,
       (SELECT looking_for FROM dairy_applying ap WHERE ap.dairy_id = d.id) AS looking_for
-    FROM dairies d LEFT JOIN dairy_progress p ON p.dairy_id = d.id LEFT JOIN dairy_area a ON a.dairy_id = d.id
+    FROM dairies d LEFT JOIN dairy_progress p ON p.dairy_id = d.id LEFT JOIN dairy_area a ON a.dairy_id = d.id LEFT JOIN dairy_level_floor lf ON lf.dairy_id = d.id
     WHERE d.updated >= ? OR d.owner = ?
     ORDER BY COALESCE(p.xp, 0) DESC, here DESC, d.is_public DESC, d.updated DESC
     LIMIT 500`).bind(t - ONLINE_WINDOW, t - LISTING_MAX_AGE, me.id).all();
-  return { online: await onlineCount(env), dairies: rows.results.map(r => listing(r, me)), applications: await myApplications(env, me) };
+  // Last season's top three wear their titles on the list
+  const { cur } = seasonAt(env, t);
+  const titles = t >= cur.closes ? Object.fromEntries((await env.DB.prepare(`SELECT dairy_id, SUM(oz) AS oz FROM season_pours WHERE season = ?
+      GROUP BY dairy_id ORDER BY oz DESC LIMIT 3`).bind(cur.id).all()).results.map((r, i) => [r.dairy_id, SEASON_TITLES[i]])) : {};
+  return { online: await onlineCount(env), dairies: rows.results.map(r => ({ ...listing(r, me), seasonTitle: titles[r.id] || "" })), applications: await myApplications(env, me) };
 }
 
 /** Everything about the dairy you belong to: members (with their shared status), stalls, pending invites. */
 async function myDairy(env, me) {
   const mem = await membership(env, me.id);
   if (!mem) return { dairy: null };
+  if (env.BOTS === "on") await tickBots(env, mem.dairy_id);
   const d = await env.DB.prepare("SELECT * FROM dairies WHERE id = ?").bind(mem.dairy_id).first();
   const t = now();
   const members = (await env.DB.prepare(`
-      SELECT m.install, m.role, m.name, m.world_name, m.status, i.last_seen, i.version, i.at_dairy
-      FROM memberships m LEFT JOIN installs i ON i.id = m.install WHERE m.dairy_id = ? ORDER BY m.joined`).bind(d.id).all()).results;
+      SELECT m.install, m.role, m.name, m.world_name, m.status, i.last_seen, i.version, i.at_dairy, q.milk_oz AS quota_oz, q.seed_oz AS bull_quota_oz,
+        COALESCE(mk.until, 0) AS musk_until
+      FROM memberships m LEFT JOIN installs i ON i.id = m.install LEFT JOIN quota_amounts q ON q.install = m.install AND q.dairy_id = m.dairy_id
+        LEFT JOIN musks mk ON mk.install = m.install
+      WHERE m.dairy_id = ? ORDER BY m.joined`).bind(d.id).all()).results;
   const stalls = (await env.DB.prepare(
     "SELECT s.*, COALESCE(c.until, 0) AS clean_until, (b.stall_id IS NOT NULL) AS breed, COALESCE(b.loaded, 0) AS loaded FROM stalls s LEFT JOIN stall_clean c ON c.stall_id = s.id LEFT JOIN breed_stalls b ON b.stall_id = s.id WHERE s.dairy_id = ? ORDER BY s.created")
     .bind(d.id).all()).results;
@@ -1085,6 +1170,7 @@ async function myDairy(env, me) {
       online: (m.last_seen || 0) >= t - ONLINE_WINDOW, lastSeen: m.last_seen || 0, version: m.version || "", status: safeParse(m.status),
       // In THIS dairy right now (their plugin's own "in a dairy" can mean another dairy they're visiting)
       here: (m.last_seen || 0) >= t - ONLINE_WINDOW && m.at_dairy === d.id,
+      quotaOz: m.quota_oz, bullQuotaOz: m.bull_quota_oz, muskUntil: m.musk_until,
     })),
     stalls: stalls.map(s => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, tier: s.tier, cleanUntil: s.clean_until > t ? s.clean_until : 0, breed: !!s.breed, loaded: s.loaded || 0 })),
     progress: await progressOut(env, d.id, stalls.length),
@@ -1109,7 +1195,7 @@ async function progressOut(env, dairyId, stallCount) {
   const donors = (await env.DB.prepare("SELECT name, coins FROM donations WHERE dairy_id = ? AND coins > 0 ORDER BY coins DESC LIMIT 10")
     .bind(dairyId).all()).results;
   return {
-    xp: p.xp, level: p.level, levelXp: xpToReach(p.level), nextXp: p.level >= MAX_LEVEL ? null : xpToReach(p.level + 1),
+    xp: p.xp, level: p.level, levelXp: Math.min(p.xp, xpToReach(p.level)), nextXp: p.level >= MAX_LEVEL ? null : xpToReach(p.level + 1),
     fund: p.fund, weekXp: p.weekXp, week: weekKey(),
     stallSlots: stallSlots(p.level), maxTier: maxTier(p.level), nextStallPrice: stallPrice(stallCount), tierPrices: TIER_PRICE,
     donors: donors.map(x => ({ name: x.name, coins: x.coins })),
@@ -1117,6 +1203,10 @@ async function progressOut(env, dairyId, stallCount) {
     bell: await bellOf(env, dairyId),
     payBonus: payBonus(p.level),
     contract: await contractOut(env, dairyId, p.level),
+    feedBin: await feedBinOf(env, dairyId),
+    feedBinShop: Object.entries(FEED_BIN).filter(([, f]) => !f.lab).map(([item, f]) => ({ item, name: f.name, level: f.level, price: f.price })),
+    lab: await labDoneOf(env, dairyId),
+    pumpUntil: await pumpUntilOf(env, dairyId), pumpCost: PUMP_COST, pumpLevel: PUMP_LEVEL, pumpMinutes: (PUMP_SECONDS + ((await labDoneOf(env, dairyId)).includes("pumpoil") ? 1800 : 0)) / 60,
   };
 }
 
@@ -1167,7 +1257,7 @@ async function putDairy(env, me, request) {
   const area = readArea(b.area);
   if (area) area.whole = 0;   // whole-house is for private places only
   const existing = await env.DB.prepare("SELECT * FROM dairies WHERE owner = ?").bind(me.id).first();
-  const ownerRoles = Array.isArray(b.roles) ? roleList(b.roles.join(",")) : PLAY_ROLES.includes(b.role) ? roleList(b.role) : ["cow"];
+  const ownerRoles = Array.isArray(b.roles) ? roleList(b.roles.join(",")) : PLAY_ROLES.includes(b.role) ? roleList(b.role) : [];   // no role until they pick one
   const role = roleText(ownerRoles);
   const t = now();
   let hid, world, ward, plot, room, districtKind;
@@ -1274,6 +1364,7 @@ async function deleteDairy(env, me) {
   for (const m of others) await notice(env, m.install, `${d.name} closed, so you're no longer a member.`);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM memberships WHERE dairy_id = ?").bind(d.id),
+    env.DB.prepare("DELETE FROM quota_amounts WHERE dairy_id = ?").bind(d.id),
     env.DB.prepare("DELETE FROM stalls WHERE dairy_id = ?").bind(d.id),
     env.DB.prepare("DELETE FROM dairy_progress WHERE dairy_id = ?").bind(d.id),
     env.DB.prepare("DELETE FROM donations WHERE dairy_id = ?").bind(d.id),
@@ -1375,6 +1466,7 @@ async function leave(env, me) {
   if (mem.is_owner) fail(400, "You own this dairy. Close it instead (Dairy tab).");
   await env.DB.batch([
     env.DB.prepare("DELETE FROM memberships WHERE install = ? AND dairy_id = ?").bind(me.id, mem.dairy_id),
+    env.DB.prepare("DELETE FROM quota_amounts WHERE install = ? AND dairy_id = ?").bind(me.id, mem.dairy_id),
     env.DB.prepare("DELETE FROM active_dairy WHERE install = ?").bind(me.id),
   ]);
   return { ok: true };
@@ -1388,7 +1480,10 @@ async function removeMember(env, me, target) {
   if (them.is_owner) fail(400, "The owner can't be removed.");
   const allowed = mem.is_owner || (hasRole(mem, "farmer") && !hasRole(them, "farmer"));
   if (!allowed) fail(403, "You can't remove them.");
-  await env.DB.prepare("DELETE FROM memberships WHERE install = ? AND dairy_id = ?").bind(target, mem.dairy_id).run();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM memberships WHERE install = ? AND dairy_id = ?").bind(target, mem.dairy_id),
+    env.DB.prepare("DELETE FROM quota_amounts WHERE install = ? AND dairy_id = ?").bind(target, mem.dairy_id),
+  ]);
   await notice(env, target, `You were removed from ${mem.dairy_name}.`);
   return { ok: true };
 }
@@ -1540,11 +1635,12 @@ async function groom(env, me, request) {
     .bind(cowId, "cow", "bull", mem.dairy_id, mem.dairy_id, now() - ONLINE_WINDOW, mem.dairy_id).first();
   if (!cow) fail(400, "They aren't a cow or bull in your dairy (or visiting it).");
   const t = now();
+  const silk = await labCareFlag(env, mem.dairy_id, "silkbrush");   // Silk brushes (a lab find): a better groom
   const last = await env.DB.prepare("SELECT at FROM grooms WHERE farmer = ? AND cow = ?").bind(me.id, cow.install).first();
   if (last && t - last.at < GROOM_COOLDOWN) fail(400, `You can groom ${cow.name} again in ${Math.ceil((GROOM_COOLDOWN - (t - last.at)) / 60)} min.`);
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO grooms (farmer, cow, at) VALUES (?, ?, ?) ON CONFLICT(farmer, cow) DO UPDATE SET at = excluded.at`).bind(me.id, cow.install, t),
-    inboxStmt(env, cow.install, "groom", 0, 0, 0, `${mem.name || "A farmer"} groomed you. Happy +30 min.`),
+    inboxStmt(env, cow.install, "groom", 0, 0, silk, `${mem.name || "A farmer"} groomed you: Happy +${silk ? 8 : 6}% and Comfy +${silk ? 6 : 4}% for 20 minutes.`),
   ]);
   return { ok: true, next: t + GROOM_COOLDOWN };
 }
@@ -1582,6 +1678,7 @@ async function shelfStock(env, me, request) {
   const qty = int(b.qty, 1, 50, "qty");
   const mem = await membership(env, me.id);
   if (!mem || !(mem.is_owner || hasRole(mem, "farmer"))) fail(403, "Only farmers and the owner stock the shelf.");
+  if (SHELF_ITEMS[item].lab && !(await labDoneOf(env, mem.dairy_id)).includes(item)) fail(400, `Your dairy hasn't discovered ${SHELF_ITEMS[item].name} yet.`);
   const have = await env.DB.prepare("SELECT COALESCE(SUM(qty), 0) AS n FROM shelf WHERE dairy_id = ? AND item = ?").bind(mem.dairy_id, item).first();
   if (have.n + qty > SHELF_MAX_STOCK) fail(400, `The shelf holds up to ${SHELF_MAX_STOCK} ${SHELF_ITEMS[item].name.toLowerCase()}.`);
   await env.DB.prepare("INSERT INTO shelf (dairy_id, item, baker, baker_name, qty, created) VALUES (?, ?, ?, ?, ?, ?)")
@@ -1791,7 +1888,7 @@ async function handPay(env, me, request) {
   // Farmer level 45 and up get a bigger share (the farmer's plugin shares its level with the dairy)
   // A prized cow (Champion's ribbon) earns her farmer 10% more
   const cut = ((safeParse(farmer.status)?.farmerLevel || 0) >= FARMER_CUT_BIG_LEVEL ? FARMER_CUT_BIG : FARMER_CUT) * (b.prized === true ? 1.1 : 1);
-  const coins = Math.min(Math.round(counted * GRADE_PRICE[grade] * (seed ? SEED_PRICE_MULT : 1) * payBonus(p.level) * cut), FARMER_DAILY_COINS - farmUsed);
+  const coins = Math.round(counted * GRADE_PRICE[grade] * (seed ? SEED_PRICE_MULT : 1) * payBonus(p.level) * cut);   // no daily cap for farmers
   if (coins <= 0) return { ok: true, coins: 0 };
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO member_pump (install, day, oz) VALUES (?, ?, ?)
@@ -1799,8 +1896,8 @@ async function handPay(env, me, request) {
     env.DB.prepare(`INSERT INTO member_pump (install, day, oz) VALUES (?, ?, ?)
       ON CONFLICT(install, day) DO UPDATE SET oz = oz + excluded.oz`).bind(farmKey, day, coins),
     // grade 1 marks game-made coins (the plugin counts them toward the day's tapering earnings); 0 = from another player
-    inboxStmt(env, farmer.install, "payout", coins, 0, 1, seed ? `${mem.name || "A bull"} paid you ${coins} coins for hand milking ${Math.round(counted * 100) / 100} oz of seed.`
-      : `${mem.name || "A cow"} paid you ${coins} coins for hand milking ${Math.round(counted * 10) / 10} oz.`),
+    inboxStmt(env, farmer.install, "payout", coins, 0, 1, seed ? `+${coins} coins for hand milking ${Math.round(counted * 100) / 100} oz of seed from ${mem.name || "a bull"}.`
+      : `+${coins} coins for hand milking ${Math.round(counted * 10) / 10} oz from ${mem.name || "a cow"}.`),
   ]);
   return { ok: true, coins };
 }
@@ -1813,8 +1910,13 @@ const contractMinGrade = () => 0;   // milk isn't graded any more: any milk fill
 async function contractFor(env, dairyId, level) {
   const week = weekKey();
   let c = await env.DB.prepare("SELECT * FROM contracts WHERE dairy_id = ? AND week = ?").bind(dairyId, week).first();
-  const need = Math.min(CONTRACT_NEED_MAX, CONTRACT_BASE_OZ + CONTRACT_OZ_PER_LEVEL * (level - 1));
   if (c) return c;
+  // Sized to the dairy: its cows and bulls who've been on in the last week
+  const producers = (await env.DB.prepare(`SELECT m.role FROM memberships m JOIN installs i ON i.id = m.install
+      WHERE m.dairy_id = ? AND i.last_seen >= ?`).bind(dairyId, now() - 7 * 86400).all()).results
+    .filter(m => hasRole(m, "cow") || hasRole(m, "bull")).length;
+  const need = Math.max(CONTRACT_NEED_MIN, Math.min(CONTRACT_NEED_MAX,
+    Math.round((CONTRACT_OZ_PER_PRODUCER * producers + CONTRACT_OZ_PER_LEVEL * (level - 1)) / 50) * 50));
   await settleContracts(env, dairyId);
   await env.DB.prepare(`INSERT OR IGNORE INTO contracts (dairy_id, week, oz_need, min_grade, reward_xp, reward_fund) VALUES (?, ?, ?, ?, ?, ?)`)
     .bind(dairyId, week, need, contractMinGrade(level), Math.round(need * CONTRACT_XP_PER_OZ), Math.round(need * CONTRACT_FUND_PER_OZ)).run();
@@ -2018,12 +2120,122 @@ async function useCarriedOz(env, install, oz) {
   return !!r;
 }
 
-/** The plugin reports milk used on the creamery's own customer and visitor orders. */
+/** The plugin reports milk used on the creamery's own customer and visitor orders. An order also pays the dairy fund. */
 async function useCarried(env, me, request) {
   const b = await body(request);
   const oz = Math.max(0, Math.min(1000, Number(b.oz) || 0));
+  const r = await env.DB.prepare("SELECT oz FROM carried WHERE install = ?").bind(me.id).first();
+  const used = Math.min(oz, r?.oz || 0);
   await env.DB.prepare("UPDATE carried SET oz = MAX(0, oz - ?) WHERE install = ?").bind(oz, me.id).run();
-  return { ok: true, carried: await carriedOf(env, me.id) };
+  let fund = 0;
+  const mem = b.order === true ? await membership(env, me.id) : null;
+  if (mem && used > 0) {
+    fund = Math.round(used * ORDER_FUND_PER_OZ);
+    await env.DB.prepare(`INSERT INTO dairy_progress (dairy_id, fund, week) VALUES (?, ?, ?)
+      ON CONFLICT(dairy_id) DO UPDATE SET fund = fund + excluded.fund`).bind(mem.dairy_id, fund, weekKey()).run();
+  }
+  return { ok: true, carried: await carriedOf(env, me.id), fund };
+}
+
+// ---------------------------------------------------------------- quotas, the feed bin, the Velvet pump
+
+/**
+ * A farmer or the owner types a member's daily quota in this dairy: the cow quota (1 to 50 oz of milk) or the bull quota
+ * (0.1 to 8.5 oz of seed).
+ * Farmers set them for others; the owner for anyone. Farmers themselves have no quota (they earn by delivering).
+ */
+async function setQuota(env, me, install, request) {
+  const b = await body(request);
+  const bull = b.bull === true;
+  const [lo, hi] = bull ? QUOTA_SEED : QUOTA_MILK;
+  const raw = Number(b.oz);
+  if (!Number.isFinite(raw) || raw < lo || raw > hi) fail(400, `A ${bull ? "bull" : "cow"} quota is ${lo} to ${hi} oz.`);
+  const oz = bull ? Math.round(raw * 10) / 10 : Math.round(raw);
+  const mem = await membership(env, me.id);
+  if (!mem || !(mem.is_owner || hasRole(mem, "farmer"))) fail(403, "Only farmers and the owner set quotas.");
+  const to = await env.DB.prepare("SELECT install, role FROM memberships WHERE install = ? AND dairy_id = ?").bind(install, mem.dairy_id).first();
+  if (!to) fail(404, "They aren't in your dairy.");
+  if (!hasRole(to, bull ? "bull" : "cow")) fail(400, bull ? "They aren't a bull." : "They aren't a cow.");
+  if (!mem.is_owner && install === me.id) fail(403, "The owner sets your quota.");
+  const col = bull ? "seed_oz" : "milk_oz";
+  await env.DB.prepare(`INSERT INTO quota_amounts (install, dairy_id, ${col}) VALUES (?, ?, ?) ON CONFLICT(install, dairy_id) DO UPDATE SET ${col} = excluded.${col}`)
+    .bind(install, mem.dairy_id, oz).run();
+  return { ok: true, oz, bull };
+}
+
+async function feedBinOf(env, dairyId) {
+  const rows = (await env.DB.prepare("SELECT item FROM dairy_feedbin WHERE dairy_id = ?").bind(dairyId).all()).results.map(r => r.item);
+  const lab = await labDoneOf(env, dairyId);
+  return Object.keys(FEED_BIN).filter(k => FEED_BIN[k].lab ? lab.includes("labmash") : FEED_BIN[k].price === 0 || rows.includes(k));
+}
+
+/** The owner unlocks a feed type for the bin with the fund. */
+async function buyFeedBin(env, me, item) {
+  const f = FEED_BIN[item];
+  if (!f || f.lab) fail(404, "That isn't a feed you can buy.");
+  const d = await ownedDairy(env, me);
+  if ((await feedBinOf(env, d.id)).includes(item)) fail(400, `The bin already has ${f.name.toLowerCase()}.`);
+  const p = await progressOf(env, d.id);
+  if (p.level < f.level) fail(400, `${f.name} needs dairy level ${f.level}.`);
+  if (!(await spendFund(env, d.id, f.price))) fail(400, `${f.name} costs ${f.price.toLocaleString("en-US")} coins from the dairy fund.`);
+  await env.DB.prepare("INSERT OR IGNORE INTO dairy_feedbin (dairy_id, item) VALUES (?, ?)").bind(d.id, item).run();
+  return { ok: true, feedBin: await feedBinOf(env, d.id) };
+}
+
+/** A farmer feeds a cow or bull from the bin: free and unlimited, but each one can be fed once every 15 minutes. */
+async function binFeed(env, me, request) {
+  const b = await body(request);
+  const item = String(b.item || "");
+  const water = item === "water";   // farmers water cows and bulls too (always there, no bin needed; its own cooldown)
+  if (!water && !FEED_BIN[item]) fail(400, "That isn't a feed.");
+  const mem = await membership(env, me.id);
+  if (!mem || !(hasRole(mem, "farmer") || mem.is_owner)) fail(403, "Only farmers and the owner feed from the feed bin.");
+  if (!inOwnDairy(me, mem)) fail(400, "Go to your dairy to use its feed bin.");
+  if (!water && !(await feedBinOf(env, mem.dairy_id)).includes(item)) fail(400, `The bin doesn't have ${FEED_BIN[item].name.toLowerCase()} yet.`);
+  const toId = String(b.to || "");
+  const to = await env.DB.prepare(`SELECT install, name, role FROM memberships WHERE install = ?
+      AND (dairy_id = ? OR (install IN (SELECT id FROM installs WHERE at_dairy = ? AND last_seen >= ?)
+        AND EXISTS (SELECT 1 FROM dairies WHERE id = ? AND is_public = 1)))`)
+    .bind(toId, mem.dairy_id, mem.dairy_id, now() - ONLINE_WINDOW, mem.dairy_id).first();
+  if (!to || !(hasRole(to, "cow") || hasRole(to, "bull"))) fail(400, "You can feed your dairy's cows and bulls (and guests visiting it).");
+  const t = now();
+  const key = water ? `${to.install}:water` : to.install;
+  const last = await env.DB.prepare("SELECT at FROM bin_feeds WHERE member = ?").bind(key).first();
+  if (last && last.at + FEED_COOLDOWN > t) fail(400, `${to.name} can be ${water ? "watered" : "fed"} again in ${Math.ceil((last.at + FEED_COOLDOWN - t) / 60)} min.`);
+  if (water) {
+    const spring = await labCareFlag(env, mem.dairy_id, "springwater");   // Spring water (a lab find): better water
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO bin_feeds (member, at) VALUES (?, ?) ON CONFLICT(member) DO UPDATE SET at = excluded.at").bind(key, t),
+      inboxStmt(env, to.install, "watered", 0, 0, spring, `${mem.name || "A farmer"} brought you ${spring ? "spring water" : "fresh water"}.`),
+    ]);
+    return { ok: true, next: t + FEED_COOLDOWN };
+  }
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO bin_feeds (member, at) VALUES (?, ?) ON CONFLICT(member) DO UPDATE SET at = excluded.at").bind(key, t),
+    // grade carries which feed it was (its place in FEED_BIN)
+    inboxStmt(env, to.install, "binfed", 0, 0, Object.keys(FEED_BIN).indexOf(item),
+      `${mem.name || "A farmer"} fed you ${FEED_BIN[item].name.toLowerCase()} from the feed bin.`),
+  ]);
+  return { ok: true, next: t + FEED_COOLDOWN };
+}
+
+async function pumpUntilOf(env, dairyId) {
+  return (await env.DB.prepare("SELECT until FROM dairy_pump WHERE dairy_id = ?").bind(dairyId).first())?.until || 0;
+}
+
+/** The owner runs the Velvet pump: 2 more hours (on top of any left), paid from the fund. */
+async function startPump(env, me) {
+  const d = await ownedDairy(env, me);
+  const p = await progressOf(env, d.id);
+  if (p.level < PUMP_LEVEL) fail(400, `The Velvet pump needs dairy level ${PUMP_LEVEL}.`);
+  const t = now();
+  const until = await pumpUntilOf(env, d.id);
+  const pumpSecs = (await labDoneOf(env, d.id)).includes("pumpoil") ? PUMP_SECONDS + 1800 : PUMP_SECONDS;   // Pump oil (a lab find)
+  if (until - t > pumpSecs) fail(400, `The pump is already running for over ${pumpSecs / 3600} hours.`);
+  if (!(await spendFund(env, d.id, PUMP_COST))) fail(400, `The Velvet pump costs ${PUMP_COST.toLocaleString("en-US")} coins from the dairy fund.`);
+  const next = Math.max(until, t) + pumpSecs;
+  await env.DB.prepare("INSERT INTO dairy_pump (dairy_id, until) VALUES (?, ?) ON CONFLICT(dairy_id) DO UPDATE SET until = excluded.until").bind(d.id, next).run();
+  return { ok: true, until: next };
 }
 
 // Up to 3 Grand Creameries (one at each Grand Company), set by the developer. Contract milk can be shipped at any of them.
@@ -2109,15 +2321,15 @@ async function leaderboard(env, me) {
   const week = weekKey();
   const mem = await membership(env, me.id);
   const rows = (await env.DB.prepare(`
-    SELECT d.id, d.name, d.is_public, d.world_name, p.xp, p.week_xp
-    FROM dairy_progress p JOIN dairies d ON d.id = p.dairy_id
+    SELECT d.id, d.name, d.is_public, d.world_name, p.xp, p.week_xp, lf.level AS level_floor
+    FROM dairy_progress p JOIN dairies d ON d.id = p.dairy_id LEFT JOIN dairy_level_floor lf ON lf.dairy_id = d.id
     WHERE p.week = ? AND p.week_xp > 0
     ORDER BY p.week_xp DESC LIMIT ?`).bind(week, LEADERBOARD_SIZE).all()).results;
   return {
     week,
     dairies: rows.map((r, i) => ({
       rank: i + 1, id: r.id, name: r.name, isPublic: !!r.is_public, worldName: r.world_name,
-      level: levelFor(r.xp), weekXp: r.week_xp, mine: !!mem && mem.dairy_id === r.id,
+      level: levelWithFloor(r.xp, r.level_floor), weekXp: r.week_xp, mine: !!mem && mem.dairy_id === r.id,
     })),
   };
 }
@@ -2219,7 +2431,9 @@ async function fillOrder(env, me, id, request) {
 
   const day = today();
   const delivered = me.deliver_day === day ? me.deliver_oz : 0;
-  if (delivered + o.oz > DAILY_DELIVER_OZ) fail(400, `You can deliver up to ${DAILY_DELIVER_OZ} oz a day.`);
+  const cap = deliverCap(b.level);
+  if (delivered + o.oz > cap) fail(400, `At your farmer level you can deliver up to ${cap} oz a day to other dairies (${Math.max(0, Math.floor(cap - delivered))} left today).`);
+  if ((await deliveriesToday(env, me.id, day)).length >= DELIVERIES_PER_DAY) fail(400, `You can make ${DELIVERIES_PER_DAY} deliveries a day.`);
 
   if (!(await useCarriedOz(env, me.id, o.oz))) fail(400, "Fill jugs from your dairy's tank first: you can only deliver milk you've carried out.");
 
@@ -2234,6 +2448,7 @@ async function fillOrder(env, me, id, request) {
 
   await env.DB.batch([
     env.DB.prepare("UPDATE installs SET deliver_day = ?, deliver_oz = ? WHERE id = ?").bind(day, delivered + o.oz, me.id),
+    env.DB.prepare("INSERT OR IGNORE INTO deliveries (install, day, target) VALUES (?, ?, ?)").bind(me.id, day, `order:${id}`),
     inboxStmt(env, me.id, "payout", o.coins + bonus, 0, 0,
       `${d.name} paid ${o.coins} coins for your ${o.oz} oz${bonus ? ` (+${bonus} for delivering in person)` : ""}.`),
     // The milk goes into the buying dairy's tank
@@ -2243,7 +2458,53 @@ async function fillOrder(env, me, id, request) {
     addXpStmt(env, d.id, o.oz * DELIVERY_XP_PER_OZ),
   ]);
   if (home && home.dairy_id !== d.id) await addXpStmt(env, home.dairy_id, o.oz * DELIVERER_XP_PER_OZ).run();
-  return { ok: true, coins: o.coins + bonus, bonus, inPerson, oz: o.oz, dairy: d.name };
+  return { ok: true, coins: o.coins + bonus, bonus, inPerson, oz: o.oz, dairy: d.name, left: Math.max(0, cap - delivered - o.oz) };
+}
+
+/**
+ * A farmer (or owner) drops milk off at another dairy they're standing in: no order needed. The milk goes into that
+ * dairy's tank, the Grand Creamery pays the farmer, and the farmer's own dairy fund gets 2 coins an oz. Capped a day
+ * by farmer level (shared with buy orders).
+ */
+async function deliverHere(env, me, request) {
+  const b = await body(request);
+  const mem = await membership(env, me.id);
+  if (!mem || !(mem.is_owner || hasRole(mem, "farmer"))) fail(403, "Only farmers and owners deliver milk.");
+  const grade = int(b.grade, 0, GRADES - 1, "grade");
+  const oz = Math.floor(Math.max(0, Math.min(MAX_ORDER_OZ, Number(b.oz) || 0)));
+  if (oz < 1) fail(400, "Deliver at least 1 oz.");
+  if (!me.at_dairy || me.last_seen < now() - ONLINE_WINDOW) fail(400, "Stand inside the dairy you're delivering to.");
+  if (me.at_dairy === mem.dairy_id) fail(400, "That's your own dairy: deliver to another one.");
+  const d = await env.DB.prepare("SELECT * FROM dairies WHERE id = ?").bind(me.at_dairy).first();
+  if (!d) fail(400, "Stand inside the dairy you're delivering to.");
+  const day = today();
+  const delivered = me.deliver_day === day ? me.deliver_oz : 0;
+  const cap = deliverCap(b.level);
+  if (delivered + oz > cap) fail(400, `At your farmer level you can deliver up to ${cap} oz a day to other dairies (${Math.max(0, Math.floor(cap - delivered))} left today).`);
+  const done = await deliveriesToday(env, me.id, day);
+  if (done.includes(d.id)) fail(400, `You already delivered to ${d.name} today. Try another dairy, or come back after the daily reset.`);
+  if (done.length >= DELIVERIES_PER_DAY) fail(400, `You can make ${DELIVERIES_PER_DAY} deliveries a day.`);
+  if (!(await useCarriedOz(env, me.id, oz))) fail(400, "You don't have that much milk in your jugs (fill them from your dairy's tank).");
+  const coins = Math.round(oz * GRADE_PRICE[grade] * DELIVER_PAY);
+  const fund = Math.round(oz * ORDER_FUND_PER_OZ);
+  await env.DB.batch([
+    env.DB.prepare("UPDATE installs SET deliver_day = ?, deliver_oz = ? WHERE id = ?").bind(day, delivered + oz, me.id),
+    env.DB.prepare("INSERT OR IGNORE INTO deliveries (install, day, target) VALUES (?, ?, ?)").bind(me.id, day, d.id),
+    inboxStmt(env, me.id, "payout", coins, 0, 1, `The Grand Creamery paid you ${coins} coins for ${oz} oz delivered to ${d.name}.`),
+    env.DB.prepare(`INSERT INTO dairy_tank (dairy_id, grade, oz) VALUES (?, 0, ?)
+      ON CONFLICT(dairy_id, grade) DO UPDATE SET oz = oz + excluded.oz`).bind(d.id, oz),
+    inboxStmt(env, d.owner, "notice", 0, 0, 0, `${mem.name || "A farmer"} delivered ${oz} oz of milk into your dairy's tank.`),
+    addXpStmt(env, d.id, oz * DELIVERY_XP_PER_OZ),
+    env.DB.prepare(`INSERT INTO dairy_progress (dairy_id, fund, week) VALUES (?, ?, ?)
+      ON CONFLICT(dairy_id) DO UPDATE SET fund = fund + excluded.fund`).bind(mem.dairy_id, fund, weekKey()),
+    addXpStmt(env, mem.dairy_id, oz * DELIVERER_XP_PER_OZ),
+  ]);
+  return { ok: true, coins, fund, oz, dairy: d.name, left: Math.max(0, cap - delivered - oz), cap, deliveriesLeft: DELIVERIES_PER_DAY - done.length - 1 };
+}
+
+/** What a farmer delivered to today: dairy ids for drop-offs, "order:<id>" for buy orders filled. */
+async function deliveriesToday(env, install, day) {
+  return (await env.DB.prepare("SELECT target FROM deliveries WHERE install = ? AND day = ?").bind(install, day).all()).results.map(r => r.target);
 }
 
 function gradeName(g) {
@@ -2563,8 +2824,9 @@ async function loadBreedingStall(env, me, id) {
   if (!mem.is_owner && !hasRole(mem, "farmer")) fail(403, "Farmers and the owner load breeding stalls.");
   if (!inOwnDairy(me, mem)) fail(400, "Be in the dairy to load its breeding stall.");
   if (st.loaded >= BREED_STALL_MAX_LOADED) fail(400, `It's full: ${BREED_STALL_MAX_LOADED} breedings loaded.`);
-  if (!(await takeSeed(env, st.dairy_id, BREED_STALL_OZ)))
-    fail(400, `The seed tank needs ${BREED_STALL_OZ} oz to load a breeding. It needs a bull, or seed bought from another dairy.`);
+  const loadOz = await breedOzOf(env, st.dairy_id);
+  if (!(await takeSeed(env, st.dairy_id, loadOz)))
+    fail(400, `The seed tank needs ${loadOz} oz to load a breeding. It needs a bull, or seed bought from another dairy.`);
   const r = await env.DB.prepare("UPDATE breed_stalls SET loaded = loaded + 1 WHERE stall_id = ? RETURNING loaded").bind(id).first();
   return { ok: true, loaded: r.loaded, tank: Math.round((await seedTank(env, st.dairy_id)) * 100) / 100 };
 }
@@ -2673,4 +2935,648 @@ async function buySeed(env, me, id, request) {
   if (seller?.owner) stmts.push(inboxStmt(env, seller.owner, "notice", 0, 0, 0, `${d.name} bought ${oz} oz of your seed: +${cost} coins to your dairy fund.`));
   await env.DB.batch(stmts);
   return { ok: true, oz, cost, tank: Math.round((await seedTank(env, d.id)) * 100) / 100 };
+}
+
+// ---------------------------------------------------------------- dev server: test bots
+
+// Only when the worker's BOTS variable is "on" (the dev server's wrangler.dev.toml). Never on the live server.
+const BOTS = [
+  { kind: "cow", name: "Daisy Bot", role: "cow" },
+  { kind: "farmer", name: "Hank Bot", role: "farmer" },
+  { kind: "bull", name: "Brutus Bot", role: "bull" },
+];
+const BOT_MILK_CAP = 40, BOT_SEED_CAP = 4;
+const BOT_MILK_PER_MIN = 0.35;   // a busy cow at a good level, so testing doesn't take all day
+const BOT_DONATE_PER_HOUR = { cow: 60, bull: 60, farmer: 150 };
+
+/** Statements for milk (or seed) a bot puts into the dairy's tank: the tank, its pumpers list, and the dairy's xp. */
+function botPumpStmts(env, dairyId, bot, name, oz, seed) {
+  return [
+    env.DB.prepare(`INSERT INTO dairy_tank (dairy_id, grade, oz) VALUES (?, ?, ?) ON CONFLICT(dairy_id, grade) DO UPDATE SET oz = oz + excluded.oz`)
+      .bind(dairyId, seed ? SEED_TANK_GRADE : 0, oz),
+    env.DB.prepare(`INSERT INTO tank_contrib (dairy_id, install, name, oz) VALUES (?, ?, ?, ?) ON CONFLICT(dairy_id, install) DO UPDATE SET oz = oz + excluded.oz`)
+      .bind(dairyId, (seed ? "seed:" : "") + bot.install, name, oz),
+    addXpStmt(env, dairyId, Math.round(seed ? oz * 10 : oz)),
+  ];
+}
+
+const isBot = async (env, install) => !!(await env.DB.prepare("SELECT 1 FROM dev_bots WHERE install = ?").bind(install).first());
+
+/** The owner adds (on: true) or removes (on: false) the test bots in their dairy. */
+async function setBots(env, me, request) {
+  if (env.BOTS !== "on") fail(404, "Not found.");
+  const b = await body(request);
+  const d = await ownedDairy(env, me);
+  const have = (await env.DB.prepare("SELECT install FROM dev_bots WHERE dairy_id = ?").bind(d.id).all()).results.map(r => r.install);
+  const stmts = [];
+  for (const id of have) {
+    stmts.push(env.DB.prepare("DELETE FROM memberships WHERE install = ?").bind(id));
+    stmts.push(env.DB.prepare("DELETE FROM installs WHERE id = ?").bind(id));
+    stmts.push(env.DB.prepare("DELETE FROM inbox WHERE install = ?").bind(id));
+    stmts.push(env.DB.prepare("DELETE FROM dev_bots WHERE install = ?").bind(id));
+  }
+  if (stmts.length) await env.DB.batch(stmts);
+  if (b.on !== true) return { ok: true, bots: 0 };
+  const t = now();
+  for (const bot of BOTS) {
+    const id = (randomId() + randomId()).slice(0, 32);   // the same shape as a plugin's install id
+    const state = { milk: bot.kind === "cow" ? 10 : 0, seed: bot.kind === "bull" ? 1 : 0, fed: 30, water: 60, comfy: 60, happy: 30, fedBonus: 0.04, grade: 0, quality: 0, level: 1 };
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO installs (id, key_hash, created, last_seen, at_dairy, version) VALUES (?, ?, ?, ?, ?, 'bot')").bind(id, randomId(), t, t, d.id),
+      env.DB.prepare("INSERT INTO memberships (install, dairy_id, role, name, world_name, status, joined) VALUES (?, ?, ?, ?, 'Bot', '', ?)").bind(id, d.id, bot.role, bot.name, t),
+      env.DB.prepare("INSERT INTO dev_bots (install, dairy_id, kind, state, last) VALUES (?, ?, ?, ?, ?)").bind(id, d.id, bot.kind, JSON.stringify(state), t),
+    ]);
+  }
+  await tickBots(env, d.id);
+  return { ok: true, bots: BOTS.length };
+}
+
+// A public dairy run by a bot owner, for testing visiting as a guest (dev server only). One per tester.
+const TEST_DAIRY_BOTS = [
+  { kind: "cow", name: "Bessie Bot", role: "cow" },
+  { kind: "farmer", name: "Clyde Bot", role: "farmer" },
+];
+
+/** The bot owner (install id) and dairy of the test dairy this tester made, if any. */
+async function testDairyOf(env, me) {
+  return await env.DB.prepare("SELECT install, dairy_id FROM dev_bots WHERE kind = 'owner' AND json_extract(state, '$.by') = ?").bind(me.id).first();
+}
+
+async function newBotInstall(env, t, dairyId, kind, role, name, state) {
+  const id = (randomId() + randomId()).slice(0, 32);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO installs (id, key_hash, created, last_seen, at_dairy, version) VALUES (?, ?, ?, ?, ?, 'bot')").bind(id, randomId(), t, t, dairyId),
+    env.DB.prepare("INSERT INTO dev_bots (install, dairy_id, kind, state, last) VALUES (?, ?, ?, ?, ?)").bind(id, dairyId || "", kind, JSON.stringify(state), t),
+  ]);
+  if (dairyId) await env.DB.prepare("INSERT INTO memberships (install, dairy_id, role, name, world_name, status, joined) VALUES (?, ?, ?, ?, 'Bot', '', ?)")
+    .bind(id, dairyId, role, name, t).run();
+  return id;
+}
+
+async function removeTestDairy(env, me) {
+  const td = await testDairyOf(env, me);
+  if (!td) return;
+  const bots = (await env.DB.prepare("SELECT install FROM dev_bots WHERE dairy_id = ? AND kind != 'owner'").bind(td.dairy_id).all()).results.map(r => r.install);
+  if (td.dairy_id) await deleteDairy(env, { id: td.install });
+  const stmts = [];
+  for (const id of [...bots, td.install]) {
+    stmts.push(env.DB.prepare("DELETE FROM memberships WHERE install = ?").bind(id));
+    stmts.push(env.DB.prepare("DELETE FROM installs WHERE id = ?").bind(id));
+    stmts.push(env.DB.prepare("DELETE FROM inbox WHERE install = ?").bind(id));
+    stmts.push(env.DB.prepare("DELETE FROM dev_bots WHERE install = ?").bind(id));
+  }
+  await env.DB.batch(stmts);
+}
+
+/**
+ * Dev server: makes (on: true, with an area box centered where you stand) or removes a public test dairy run by a
+ * bot owner, with Bessie (a cow) and Clyde (a farmer) in it. You're not a member, so walking in makes you a guest.
+ */
+async function setTestDairy(env, me, request) {
+  if (env.BOTS !== "on") fail(404, "Not found.");
+  const b = await body(request);
+  if (b.on !== true) { await removeTestDairy(env, me); return { ok: true }; }
+  const area = readArea(b.area);
+  if (!area) fail(400, "Stand where the test dairy should go.");
+  if (isIsland(area.territory)) fail(400, "Test dairies can't go on an island: visitors can't tell whose island it is.");
+  const t = now();
+  const makeReq = () => new Request("https://dev/v1/dairy", { method: "PUT", body: JSON.stringify({
+    name: "Test Pasture (dev)", description: "A bot-run public dairy for testing visits.", isPublic: true, showOwner: true,
+    ownerName: "Test Bot", worldName: clean(b.worldName, 30), dcName: clean(b.dcName, 30), namesFor: area.world, roles: [],
+    area: b.area, outdoorWard: b.outdoorWard, outdoorPlot: b.outdoorPlot, districtKind: b.districtKind }) });
+  // Already have one: move it (the old one stays if the new spot is taken). Its old stalls are left behind, so they go.
+  const had = await testDairyOf(env, me);
+  if (had?.dairy_id) {
+    await putDairy(env, { id: had.install }, makeReq());
+    await env.DB.prepare("DELETE FROM stalls WHERE dairy_id = ?").bind(had.dairy_id).run();
+    await tickBots(env, had.dairy_id);
+    return { ok: true, id: had.dairy_id, moved: true };
+  }
+  await removeTestDairy(env, me);
+  const ownerId = await newBotInstall(env, t, null, "owner", "none", "Test Bot", { by: me.id });
+  const req = makeReq();
+  let id;
+  try {
+    ({ id } = await putDairy(env, { id: ownerId }, req));
+  } catch (e) {
+    await env.DB.batch([env.DB.prepare("DELETE FROM installs WHERE id = ?").bind(ownerId), env.DB.prepare("DELETE FROM dev_bots WHERE install = ?").bind(ownerId)]);
+    throw e;
+  }
+  await env.DB.batch([
+    env.DB.prepare("UPDATE dev_bots SET dairy_id = ? WHERE install = ?").bind(id, ownerId),
+    env.DB.prepare("UPDATE installs SET at_dairy = ? WHERE id = ?").bind(id, ownerId),
+    // A little fund and level so its stalls and shop look like a real dairy's
+    env.DB.prepare("INSERT INTO dairy_progress (dairy_id, xp, fund) VALUES (?, ?, ?) ON CONFLICT(dairy_id) DO UPDATE SET xp = excluded.xp, fund = excluded.fund")
+      .bind(id, xpToReach(5), 5000),
+  ]);
+  for (const bot of TEST_DAIRY_BOTS) {
+    const state = { milk: bot.kind === "cow" ? 10 : 0, seed: 0, fed: 30, water: 60, comfy: 60, happy: 30, fedBonus: 0.04, grade: 0, quality: 0, level: 1 };
+    await newBotInstall(env, t, id, bot.kind, bot.role, bot.name, state);
+  }
+  await tickBots(env, id);
+  return { ok: true, id };
+}
+
+/** Dev server: adds a stall to your test dairy where you're sitting (free, up to the stall cap). */
+async function addTestStall(env, me, request) {
+  if (env.BOTS !== "on") fail(404, "Not found.");
+  const b = await body(request);
+  const td = await testDairyOf(env, me);
+  if (!td?.dairy_id) fail(400, "Make a test dairy first.");
+  const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM stalls WHERE dairy_id = ?").bind(td.dairy_id).first();
+  if (count.n >= STALL_CAP) fail(400, `A dairy can have up to ${STALL_CAP} stalls.`);
+  await env.DB.prepare("INSERT INTO stalls (id, dairy_id, name, x, y, z, tier, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(randomId(), td.dairy_id, `Test stall ${count.n + 1}`, num(b.x, "x"), num(b.y, "y"), num(b.z, "z"), Math.max(1, Math.min(4, Math.floor(Number(b.tier) || 2))), now()).run();
+  return { ok: true, stalls: count.n + 1 };
+}
+
+/** Moves the dairy's bots forward to now: milk and seed fill, needs drain, and they do their role's things. */
+async function tickBots(env, dairyId) {
+  const bots = (await env.DB.prepare("SELECT * FROM dev_bots WHERE dairy_id = ? AND kind != 'owner'").bind(dairyId).all()).results;
+  if (!bots.length) return;
+  const t = now();
+  // Each bot's name (Daisy, Bessie, Hank, Clyde...)
+  const names = {};
+  for (const r of (await env.DB.prepare("SELECT install, name FROM memberships WHERE dairy_id = ?").bind(dairyId).all()).results) names[r.install] = r.name;
+  const nameOf = (bot) => names[bot.install] || (bot.kind === "cow" ? "Daisy Bot" : bot.kind === "bull" ? "Brutus Bot" : "Hank Bot");
+  // Real players the bot farmer looks after: this dairy's cows and bulls who are in ANY dairy right now (so the tester
+  // gets cared for while visiting), and players visiting this one. Their status comes from whichever membership has it.
+  const herdRows = (await env.DB.prepare(`SELECT m.install, m.name, m.role, m.status, m.dairy_id FROM memberships m JOIN installs i ON i.id = m.install
+      WHERE i.version != 'bot' AND i.last_seen >= ? AND i.at_dairy IS NOT NULL
+        AND (m.install IN (SELECT install FROM memberships WHERE dairy_id = ?) OR i.at_dairy = ?)`).bind(t - ONLINE_WINDOW, dairyId, dairyId).all()).results;
+  const herdBy = new Map();
+  for (const r of herdRows) {
+    if (!(hasRole(r, "cow") || hasRole(r, "bull"))) continue;
+    const had = herdBy.get(r.install);
+    if (!had || (r.status && !had.status) || r.dairy_id === dairyId) herdBy.set(r.install, r);
+  }
+  const herd = [...herdBy.values()];
+  const bin = await feedBinOf(env, dairyId);
+  const stmts = [];
+  const log = [];   // what the bots did this time, for the players' chat
+  for (const bot of bots) {
+    const st = safeParse(bot.state) || {};
+    const mins = Math.min(120, Math.max(0, (t - bot.last) / 60));
+    if (mins < 0.25 && st.shown) continue;   // nothing to move on yet (but a new bot shows up right away)
+    st.shown = true;
+    // What farmers did to it since last time (grooms, feeding)
+    const inbox = (await env.DB.prepare("SELECT * FROM inbox WHERE install = ? AND claimed IS NULL").bind(bot.install).all()).results;
+    for (const i of inbox) {
+      // 0.9.99: each care gives its bonus for 20 minutes, like it does for players
+      if (i.kind === "groom") { st.happy = Math.max(st.happy || 0, 20); st.comfy = Math.max(st.comfy || 0, 20); }
+      if (i.kind === "fed") st.happy = Math.max(st.happy || 0, 20);
+      if (i.kind === "watered") st.water = Math.max(st.water || 0, 20);
+      if (i.kind === "binfed") { st.fed = Math.max(st.fed || 0, 20); st.fedBonus = [0.08, 0.12, 0.15, 0.20, 0.25][i.grade] || 0.08; }
+    }
+    if (inbox.length) stmts.push(env.DB.prepare("UPDATE inbox SET claimed = ? WHERE install = ? AND claimed IS NULL").bind(t, bot.install));
+    // Needs drain (half speed in the dairy, like players); bots look after water, comfy and their own treats now and then
+    for (const k of ["fed", "water", "comfy", "happy"]) st[k] = Math.max(0, (st[k] || 0) - mins);
+    if (st.water < 30) st.water = 90;
+    if (st.comfy < 30 && Math.random() < 0.6) st.comfy = 90;
+    if (st.happy < 15 && Math.random() < 0.3) st.happy = 60;
+    const speed = BOT_MILK_PER_MIN * ((st.bredUntil || 0) > t ? 1.05 : 1) * (1 + (st.fed > 0 ? st.fedBonus || 0.04 : 0)) * (st.water > 0 ? 1.04 : 1) * (st.comfy > 0 ? 1.04 : 1) * (st.happy > 0 ? 1.05 : 1);
+    let note = "";
+    if (bot.kind === "cow") {
+      st.milk = Math.min(BOT_MILK_CAP, (st.milk || 0) + speed * mins);
+      // About every 30 minutes (or when she's full) she sits on a stall and gets milked into the tank
+      if (st.milk >= 5 && (st.milk >= BOT_MILK_CAP || Math.random() < Math.min(1, mins / 30))) {
+        log.push(`${nameOf(bot)} was milked at a stall: ${Math.round(st.milk * 10) / 10} oz into the dairy tank.`);
+        stmts.push(...botPumpStmts(env, dairyId, bot, nameOf(bot), st.milk, false));
+        st.quality = (st.quality || 0) + st.milk * 5;
+        st.milk = 0;
+      }
+    }
+    if (bot.kind === "bull") {
+      st.seed = Math.min(BOT_SEED_CAP, (st.seed || 0) + speed * 0.15 * mins);
+      if (st.seed >= 0.5 && (st.seed >= BOT_SEED_CAP || Math.random() < Math.min(1, mins / 30))) {
+        log.push(`${nameOf(bot)} was milked at a stall: ${Math.round(st.seed * 100) / 100} oz of seed into the seed tank.`);
+        stmts.push(...botPumpStmts(env, dairyId, bot, nameOf(bot), st.seed, true));
+        st.quality = (st.quality || 0) + st.seed * 50;
+        st.seed = 0;
+      }
+    }
+    st.grade = [0, 150, 800, 2600, 6000].filter(q => (st.quality || 0) >= q).length - 1;
+    // Each bot puts some of its pay into the dairy fund, like a player who donates
+    st.owed = (st.owed || 0) + BOT_DONATE_PER_HOUR[bot.kind] * mins / 60;
+    if (st.owed >= 50) {
+      const coins = Math.floor(st.owed);
+      st.owed -= coins;
+      const name = nameOf(bot);
+      stmts.push(env.DB.prepare(`INSERT INTO dairy_progress (dairy_id, fund, week) VALUES (?, ?, ?) ON CONFLICT(dairy_id) DO UPDATE SET fund = fund + excluded.fund`).bind(dairyId, coins, weekKey()));
+      stmts.push(env.DB.prepare(`INSERT INTO donations (dairy_id, install, name, coins) VALUES (?, ?, ?, ?) ON CONFLICT(dairy_id, install) DO UPDATE SET coins = coins + excluded.coins`).bind(dairyId, bot.install, name, coins));
+      log.push(`${name} donated ${coins} coins to the dairy fund.`);
+    }
+    // Brutus breeds Daisy now and then (about every 45 minutes): she gets the bred bonus for 30 minutes
+    if (bot.kind === "bull" && Math.random() < Math.min(1, mins / 45)) {
+      const daisy = bots.find(x => x.kind === "cow");
+      if (daisy) {
+        const ds = safeParse(daisy.state) || {};
+        ds.bredUntil = t + 30 * 60;
+        daisy.state = JSON.stringify(ds);
+        stmts.push(env.DB.prepare("UPDATE dev_bots SET state = ? WHERE install = ?").bind(daisy.state, daisy.install));
+        log.push(`${nameOf(bot)} bred ${nameOf(daisy)}: she makes 5% more milk for 30 minutes.`);
+      }
+    }
+    if (bot.kind === "farmer") await botFarmerWork(env, dairyId, bot, bots, herd, bin, mins, t, stmts, log, nameOf);
+    st.level = Math.min(100, 1 + Math.floor(((st.quality || 0) / 200)));
+    const status = {
+      bot: true, inDairy: true, milk: Math.round((st.milk || 0) * 10) / 10, cap: bot.kind === "cow" ? BOT_MILK_CAP : 0, grade: st.grade, spoiled: false,
+      level: bot.kind === "cow" ? st.level : 0, farmerLevel: bot.kind === "farmer" ? 10 : 0, bullLevel: bot.kind === "bull" ? st.level : 0,
+      seedOz: Math.round((st.seed || 0) * 100) / 100, seedCap: bot.kind === "bull" ? BOT_SEED_CAP : 0, seedGrade: st.grade,
+      needs: [st.fed, st.water, st.comfy, st.happy].map(x => Math.round(x)), emotes: [], anyEmote: true, ask: false, handBy: "", milking: "", w: t,
+      bredBy: (st.bredUntil || 0) > t ? (bots.filter(x => x.kind === "bull").map(nameOf)[0] || "a bull") : "", bredPct: (st.bredUntil || 0) > t ? 5 : 0, bredUntil: st.bredUntil || 0,
+    };
+    bot.state = JSON.stringify(st);   // later bots this tick (Brutus, Hank) work from this, not the old state
+    stmts.push(env.DB.prepare("UPDATE dev_bots SET state = ?, last = ? WHERE install = ?").bind(bot.state, t, bot.install));
+    stmts.push(env.DB.prepare("UPDATE memberships SET status = ? WHERE install = ?").bind(JSON.stringify(status), bot.install));
+    stmts.push(env.DB.prepare("UPDATE installs SET last_seen = ?, at_dairy = ? WHERE id = ?").bind(t, dairyId, bot.install));
+  }
+  // The dairy's players and anyone visiting get what the bots did (the dev plugin prints it in chat)
+  if (log.length) {
+    const here = (await env.DB.prepare(`SELECT id AS install FROM installs WHERE version != 'bot' AND last_seen >= ?
+        AND (id IN (SELECT install FROM memberships WHERE dairy_id = ?) OR at_dairy = ?)`).bind(t - ONLINE_WINDOW, dairyId, dairyId).all()).results;
+    for (const p of here) for (const line of log.slice(0, 12)) stmts.push(inboxStmt(env, p.install, "botlog", 0, 0, 0, line));
+  }
+  if (stmts.length) await env.DB.batch(stmts);
+}
+
+/** A farmer hand milks a bot cow or bull (no emote needed): everything it has goes to the tank, and the farmer gets their share. */
+async function milkBot(env, me, install) {
+  if (env.BOTS !== "on") fail(404, "Not found.");
+  const mem = await membership(env, me.id);
+  if (!mem || !(mem.is_owner || hasRole(mem, "farmer"))) fail(403, "Only farmers and the owner hand milk.");
+  const bot = await env.DB.prepare("SELECT * FROM dev_bots WHERE install = ? AND dairy_id = ?").bind(install, mem.dairy_id).first();
+  if (!bot || bot.kind === "farmer") fail(400, "That isn't a bot cow or bull in your dairy.");
+  await tickBots(env, mem.dairy_id);
+  const row = await env.DB.prepare("SELECT state FROM dev_bots WHERE install = ?").bind(install).first();
+  const st = safeParse(row.state) || {};
+  const seed = bot.kind === "bull";
+  const oz = seed ? st.seed || 0 : st.milk || 0;
+  if (oz < (seed ? 0.05 : 0.5)) fail(400, "They're empty right now. Try again in a while.");
+  const collected = oz * 1.25;   // hand milking yield
+  const p = await progressOf(env, mem.dairy_id);
+  const coins = Math.round(collected * GRADE_PRICE[st.grade || 0] * (seed ? SEED_PRICE_MULT : 1) * payBonus(p.level) * FARMER_CUT);
+  if (seed) st.seed = 0; else st.milk = 0;
+  st.quality = (st.quality || 0) + collected * (seed ? 75 : 7.5);
+  st.happy = Math.min(120, (st.happy || 0) + 15);
+  await env.DB.batch([
+    env.DB.prepare("UPDATE dev_bots SET state = ? WHERE install = ?").bind(JSON.stringify(st), install),
+    seed ? env.DB.prepare(`INSERT INTO dairy_tank (dairy_id, grade, oz) VALUES (?, ?, ?) ON CONFLICT(dairy_id, grade) DO UPDATE SET oz = oz + excluded.oz`).bind(mem.dairy_id, SEED_TANK_GRADE, collected)
+      : env.DB.prepare(`INSERT INTO dairy_tank (dairy_id, grade, oz) VALUES (?, 0, ?) ON CONFLICT(dairy_id, grade) DO UPDATE SET oz = oz + excluded.oz`).bind(mem.dairy_id, collected),
+    inboxStmt(env, me.id, "payout", coins, 0, 1, `${seed ? "Brutus Bot" : "Daisy Bot"} paid you ${coins} coins for hand milking ${Math.round(collected * 100) / 100} oz${seed ? " of seed" : ""}.`),
+  ]);
+  await tickBots(env, mem.dairy_id);
+  return { ok: true, oz: Math.round(collected * 100) / 100, seed, coins };
+}
+
+/**
+ * Hank Bot's farmer work since his last tick, the way a farmer player would do it: about every 5 minutes he looks after
+ * whoever needs it in the dairy (players and the other bots): feeds from the bin when their Fed bar is low, grooms or
+ * gives a shelf treat when Happy is low, hand milks a player cow or bull who's filling up (their plugin runs it as a
+ * hand milking by Hank), cleans the stalls, rings the feeding bell about once an hour, and makes deliveries.
+ */
+async function botFarmerWork(env, dairyId, bot, bots, herd, bin, mins, t, stmts, log, nameOf) {
+  const me = nameOf(bot);
+  const turns = Math.min(24, Math.floor(mins / 5) + (Math.random() < (mins % 5) / 5 ? 1 : 0));
+  if (!turns) return;
+  const feed = bin[bin.length - 1] || "hay";
+  const feedIdx = Object.keys(FEED_BIN).indexOf(feed);
+  // Everyone he looks after: players in the dairy (with their shared status) and the bot cow and bull
+  const others = herd.map(m => ({ install: m.install, name: m.name, st: safeParse(m.status) || {}, player: true }))
+    .concat(bots.filter(x => x.kind !== "farmer").map(x => ({ install: x.install, name: nameOf(x), st: safeParse(x.state) || {}, player: false })));
+  for (let n = 0; n < turns && others.length; n++) {
+    const to = others[Math.floor(Math.random() * others.length)];
+    const needs = Array.isArray(to.st.needs) ? to.st.needs : [to.st.fed, to.st.water, to.st.comfy, to.st.happy];
+    // A bonus never goes on top of a bonus: he only tends to ones that have run out (every bonus lasts 20 minutes)
+    const fedLow = (needs[0] ?? 0) < 1, waterLow = (needs[1] ?? 0) < 1, comfyLow = (needs[2] ?? 0) < 1, happyLow = (needs[3] ?? 0) < 1;
+    if (to.player && waterLow && Math.random() < 0.5) {
+      stmts.push(inboxStmt(env, to.install, "watered", 0, 0, 0, `${me} brought you fresh water.`));
+    } else if (fedLow) {
+      stmts.push(inboxStmt(env, to.install, "binfed", 0, 0, feedIdx, `${me} fed you ${FEED_BIN[feed].name.toLowerCase()} from the feed bin.`));
+      if (!to.player) log.push(`${me} fed ${to.name} ${FEED_BIN[feed].name.toLowerCase()} from the feed bin.`);
+    } else if ((happyLow || comfyLow) && Math.random() < 0.5) {
+      stmts.push(inboxStmt(env, to.install, "groom", 0, 0, 0, `${me} groomed you: Happy +6% and Comfy +4% for 20 minutes.`));
+      if (!to.player) log.push(`${me} groomed ${to.name}.`);
+    } else if (happyLow) {
+      stmts.push(inboxStmt(env, to.install, "fed", 0, 0, Object.keys(SHELF_ITEMS).indexOf("cookies"), `${me} fed you butter cookies from the dairy shelf.`));
+      if (!to.player) log.push(`${me} fed ${to.name} butter cookies.`);
+    } else if (!to.player && (Number(to.st.milk) >= 10 || Number(to.st.seed) >= 1) && Math.random() < 0.4) {
+      // Hank hand milks the bot cow or bull now and then (into the tank)
+      const seed = Number(to.st.seed) >= 1 && !(Number(to.st.milk) >= 10);
+      const oz = (seed ? Number(to.st.seed) : Number(to.st.milk)) * 1.25;
+      const row = bots.find(x => x.install === to.install);
+      const ns = safeParse(row.state) || {};
+      if (seed) ns.seed = 0; else ns.milk = 0;
+      row.state = JSON.stringify(ns);
+      stmts.push(env.DB.prepare("UPDATE dev_bots SET state = ? WHERE install = ?").bind(row.state, row.install));
+      stmts.push(...botPumpStmts(env, dairyId, row, to.name, oz, seed));
+      log.push(`${me} hand milked ${to.name}: ${Math.round(oz * 100) / 100} oz${seed ? " of seed" : ""} into the tank.`);
+    }
+    // Hand milk a player who's filling up and not being milked (their plugin runs it; one ask every ~10 minutes at most)
+    const cap = Number(to.st.cap) || 0, seedCap = Number(to.st.seedCap) || 0;
+    const full = (cap > 0 && Number(to.st.milk) >= cap * 0.5) || (seedCap > 0 && Number(to.st.seedOz) >= seedCap * 0.5);
+    if (to.player && full && !to.st.handBy && !to.st.stall) {
+      const asked = await env.DB.prepare("SELECT MAX(created) AS at FROM inbox WHERE install = ? AND kind = 'botmilk'").bind(to.install).first();
+      if (!asked?.at || t - asked.at > 600) stmts.push(inboxStmt(env, to.install, "botmilk", 0, 0, 0, `${me} comes over to hand milk you.`));
+    }
+  }
+  // Clean every stall (fresh for an hour)
+  const stalls = (await env.DB.prepare("SELECT id FROM stalls WHERE dairy_id = ?").bind(dairyId).all()).results;
+  for (const s of stalls)
+    stmts.push(env.DB.prepare("INSERT INTO stall_clean (stall_id, dairy_id, until, by_name) VALUES (?, ?, ?, ?) ON CONFLICT(stall_id) DO UPDATE SET until = MAX(until, excluded.until), by_name = excluded.by_name").bind(s.id, dairyId, t + CLEAN_SECONDS, me));
+  // The feeding bell, about once an hour while a player is here
+  if (herd.length) {
+    const bell = await bellOf(env, dairyId);
+    if (t >= bell.readyAt && Math.random() < 0.5) {
+      stmts.push(env.DB.prepare("INSERT INTO dairy_notice (dairy_id, install, kind, name, created) VALUES (?, ?, 'feedingBell', ?, ?)").bind(dairyId, bot.install, me, t));
+      log.push(`${me} rang the feeding bell.`);
+    }
+  }
+  // Deliveries: some milk out of the tank to other dairies (a third of it at most, so the tank fills up too), and the
+  // dairy fund gets its 2 coins an oz; and now and then a shipment to the weekly contract
+  const tank = await tankOf(env, dairyId);
+  const total = tank?.total || 0;
+  if (total >= 20 && Math.random() < Math.min(1, turns / 6)) {
+    const p = await progressOf(env, dairyId);
+    const c = await contractFor(env, dairyId, p.level);
+    const ship = Math.floor(Math.min(total / 3, 60, c.oz_need - c.oz_done));
+    if (!c.completed && ship >= 1) {
+      await env.DB.batch([
+        env.DB.prepare("UPDATE dairy_tank SET oz = MAX(0, oz - ?) WHERE dairy_id = ? AND grade = 0").bind(ship, dairyId),
+        env.DB.prepare("UPDATE contracts SET oz_done = MIN(oz_need, oz_done + ?) WHERE dairy_id = ? AND week = ? AND completed IS NULL").bind(ship, dairyId, c.week),
+        env.DB.prepare(`INSERT INTO contract_contrib (dairy_id, week, install, name, oz) VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT(dairy_id, week, install) DO UPDATE SET oz = oz + excluded.oz`).bind(dairyId, c.week, bot.install, me, ship),
+        addXpStmt(env, dairyId, Math.round(ship * CONTRACT_XP_PER_OZ)),
+      ]);
+      log.push(`${me} shipped ${ship} oz to this week's creamery contract (${Math.min(c.oz_need, c.oz_done + ship)} / ${c.oz_need}).`);
+      const d = await env.DB.prepare("SELECT name FROM dairies WHERE id = ?").bind(dairyId).first();
+      if (c.oz_done + ship >= c.oz_need) await finishContract(env, dairyId, d?.name || "Your dairy", c.week);
+      return;
+    }
+  }
+  const take = Math.floor(Math.min(total / 3, 16 * turns));
+  if (take >= 1) {
+    log.push(`${me} delivered ${Math.round(take)} oz to another dairy: +${Math.round(take * ORDER_FUND_PER_OZ)} coins for the dairy fund.`);
+    stmts.push(env.DB.prepare("UPDATE dairy_tank SET oz = MAX(0, oz - ?) WHERE dairy_id = ? AND grade = 0").bind(take, dairyId));
+    stmts.push(env.DB.prepare(`INSERT INTO dairy_progress (dairy_id, fund, week) VALUES (?, ?, ?) ON CONFLICT(dairy_id) DO UPDATE SET fund = fund + excluded.fund`).bind(dairyId, Math.round(take * ORDER_FUND_PER_OZ), weekKey()));
+  }
+}
+
+
+// ---------------------------------------------------------------- seed: Velvet musk, the Breeding season, the lab
+
+// Velvet musk: a farmer (or the owner) puts musk on a cow or bull, from the dairy's seed tank. For an hour (two once the
+// lab finds Musk oil) every bit of farmer care on them gives half as much again. One at a time.
+const MUSK_OZ = 5, MUSK_MINUTES = 60, MUSK_OIL_MINUTES = 120;
+
+async function applyMusk(env, me, request) {
+  const b = await body(request);
+  const mem = await membership(env, me.id);
+  if (!mem || !(hasRole(mem, "farmer") || mem.is_owner)) fail(403, "Only farmers and the owner put musk on cows and bulls.");
+  if (!inOwnDairy(me, mem)) fail(400, "Go to your dairy to use its seed for musk.");
+  const toId = String(b.to || "");
+  if (toId === me.id) fail(400, "Another farmer has to put musk on you.");
+  const to = await env.DB.prepare(`SELECT install, name, role FROM memberships WHERE install = ?
+      AND (dairy_id = ? OR (install IN (SELECT id FROM installs WHERE at_dairy = ? AND last_seen >= ?)
+        AND EXISTS (SELECT 1 FROM dairies WHERE id = ? AND is_public = 1)))`)
+    .bind(toId, mem.dairy_id, mem.dairy_id, now() - ONLINE_WINDOW, mem.dairy_id).first();
+  if (!to || !(hasRole(to, "cow") || hasRole(to, "bull"))) fail(400, "Musk is for your dairy's cows and bulls (and guests visiting it).");
+  const t = now();
+  const on = await env.DB.prepare("SELECT until FROM musks WHERE install = ?").bind(to.install).first();
+  if (on && on.until > t) fail(400, `${to.name} is wearing musk for ${Math.ceil((on.until - t) / 60)} more min.`);
+  if (!(await takeSeed(env, mem.dairy_id, MUSK_OZ))) fail(400, `Musk takes ${MUSK_OZ} oz from the seed tank.`);
+  const minutes = (await labDoneOf(env, mem.dairy_id)).includes("muskoil") ? MUSK_OIL_MINUTES : MUSK_MINUTES;
+  const until = t + minutes * 60;
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO musks (install, until, by_name) VALUES (?, ?, ?) ON CONFLICT(install) DO UPDATE SET until = excluded.until, by_name = excluded.by_name")
+      .bind(to.install, until, mem.name || ""),
+    inboxStmt(env, to.install, "musk", 0, minutes, 0, `${mem.name || "A farmer"} put Velvet musk on you: farmer care gives half as much again for ${minutes} minutes.`),
+  ]);
+  return { ok: true, until, minutes, tank: Math.round((await seedTank(env, mem.dairy_id)) * 100) / 100 };
+}
+
+// The Breeding season: the first Friday to Sunday of every month (Central time). Dairies pour seed from their seed
+// tank into one meter for the whole network. The tiers it reaches give everyone milk and seed a bonus, from the moment
+// they're reached until a week after the season closes. The top dairies are the season's champions.
+// The dev server runs a season all month, so it can always be tried.
+const SEASON_TIERS = [{ oz: 100, pct: 3 }, { oz: 300, pct: 6 }, { oz: 600, pct: 10 }];
+const SEASON_BONUS_DAYS = 7, SEASON_XP_PER_OZ = 2, SEASON_TITLES = ["Season champion", "Season runner-up", "Season third"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** Unix seconds of midnight Central time on a calendar day. */
+function centralMidnight(y, m, d) {
+  for (const h of [5, 6, 7]) {
+    const t = Date.UTC(y, m - 1, d, h) / 1000;
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hourCycle: "h23", hour: "2-digit", day: "2-digit" }).formatToParts(new Date(t * 1000));
+    if (Number(parts.find(p => p.type === "hour").value) === 0 && Number(parts.find(p => p.type === "day").value) === d) return t;
+  }
+  return Date.UTC(y, m - 1, d, 6) / 1000;
+}
+
+function seasonOf(env, y, m) {
+  if (env.BOTS === "on") {
+    const opens = centralMidnight(y, m, 1);
+    const closes = m === 12 ? centralMidnight(y + 1, 1, 1) : centralMidnight(y, m + 1, 1);
+    return { id: `${y}-${String(m).padStart(2, "0")}`, name: `${MONTHS[m - 1]} breeding season (dev: all month)`, opens, closes, bonusUntil: closes + SEASON_BONUS_DAYS * 86400 };
+  }
+  const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();       // 0 Sunday .. 5 Friday
+  const fri = 1 + ((5 - first + 7) % 7);
+  const opens = centralMidnight(y, m, fri);
+  const closes = centralMidnight(y, m, fri + 3);                     // the end of Sunday
+  return { id: `${y}-${String(m).padStart(2, "0")}`, name: `${MONTHS[m - 1]} breeding season`, opens, closes, bonusUntil: closes + SEASON_BONUS_DAYS * 86400 };
+}
+
+/** The season that matters at t: this month's once it has opened, otherwise last month's (its bonus may still run). */
+function seasonAt(env, t) {
+  const [y, m] = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit" }).format(new Date(t * 1000)).split("-").map(Number);
+  const cur = seasonOf(env, y, m);
+  if (t >= cur.opens) return { cur, next: m === 12 ? seasonOf(env, y + 1, 1) : seasonOf(env, y, m + 1) };
+  return { cur: m === 1 ? seasonOf(env, y - 1, 12) : seasonOf(env, y, m - 1), next: cur };
+}
+
+async function seasonTotal(env, id) {
+  return (await env.DB.prepare("SELECT COALESCE(SUM(oz), 0) AS oz FROM season_pours WHERE season = ?").bind(id).first()).oz;
+}
+
+function seasonPct(total) {
+  let pct = 0;
+  for (const tier of SEASON_TIERS) if (total >= tier.oz) pct = tier.pct;
+  return pct;
+}
+
+/** For the heartbeat: the bonus everyone gets right now (percent) and until when. */
+async function seasonBonusOf(env, t) {
+  const { cur } = seasonAt(env, t);
+  if (t < cur.opens || t >= cur.bonusUntil) return { pct: 0, until: 0 };
+  return { pct: seasonPct(await seasonTotal(env, cur.id)), until: cur.bonusUntil };
+}
+
+async function seasonTop(env, id, mineId, n) {
+  const rows = (await env.DB.prepare(`SELECT s.dairy_id, d.name, SUM(s.oz) AS oz FROM season_pours s LEFT JOIN dairies d ON d.id = s.dairy_id
+      WHERE s.season = ? GROUP BY s.dairy_id ORDER BY oz DESC LIMIT ?`).bind(id, n).all()).results;
+  return rows.map((r, i) => ({ rank: i + 1, name: r.name || "A dairy", oz: Math.round(r.oz * 10) / 10, mine: r.dairy_id === mineId, title: SEASON_TITLES[i] || "" }));
+}
+
+async function seasonView(env, me) {
+  const t = now();
+  const { cur, next } = seasonAt(env, t);
+  const mem = await membership(env, me.id);
+  const total = await seasonTotal(env, cur.id);
+  const mine = mem ? (await env.DB.prepare("SELECT COALESCE(SUM(oz), 0) AS oz FROM season_pours WHERE season = ? AND dairy_id = ?").bind(cur.id, mem.dairy_id).first()).oz : 0;
+  const open = t >= cur.opens && t < cur.closes;
+  return {
+    id: cur.id, name: cur.name, open, opens: cur.opens, closes: cur.closes, bonusUntil: cur.bonusUntil,
+    nextName: next.name, nextOpens: next.opens,
+    total: Math.round(total * 10) / 10, tiers: SEASON_TIERS, pct: t < cur.bonusUntil && t >= cur.opens ? seasonPct(total) : 0,
+    mine: Math.round(mine * 10) / 10, tank: mem ? Math.round((await seedTank(env, mem.dairy_id)) * 100) / 100 : 0,
+    canPour: !!mem && !!(mem.is_owner || hasRole(mem, "farmer")),
+    top: await seasonTop(env, cur.id, mem?.dairy_id, 10),
+    xpPerOz: SEASON_XP_PER_OZ,
+  };
+}
+
+async function seasonPour(env, me, request) {
+  const b = await body(request);
+  const oz = Math.round(Number(b.oz) * 10) / 10;
+  if (!Number.isFinite(oz) || oz < 0.5 || oz > 1000) fail(400, "Pour 0.5 to 1,000 oz.");
+  const mem = await membership(env, me.id);
+  if (!mem || !(mem.is_owner || hasRole(mem, "farmer"))) fail(403, "Only farmers and the owner pour the dairy's seed.");
+  const t = now();
+  const { cur, next } = seasonAt(env, t);
+  if (!(t >= cur.opens && t < cur.closes)) fail(400, `The breeding season isn't open. The next one opens ${new Date(next.opens * 1000).toLocaleDateString("en-US", { timeZone: "America/Chicago", weekday: "long", month: "long", day: "numeric" })}.`);
+  if (!(await takeSeed(env, mem.dairy_id, oz))) fail(400, `The seed tank doesn't have ${oz} oz.`);
+  const xp = Math.round(oz * SEASON_XP_PER_OZ);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO season_pours (season, dairy_id, install, oz, at) VALUES (?, ?, ?, ?, ?)").bind(cur.id, mem.dairy_id, me.id, oz, t),
+    addXpStmt(env, mem.dairy_id, xp),
+  ]);
+  const total = await seasonTotal(env, cur.id);
+  return { ok: true, oz, xp, total: Math.round(total * 10) / 10, pct: seasonPct(total), tank: Math.round((await seedTank(env, mem.dairy_id)) * 100) / 100 };
+}
+
+// The Experimental lab (from farmer level 6). Farmers and the owner put seed and a catalyst (1 butter or 1 flour from the
+// dairy pantry, or 4 oz of milk from their jugs) into research. Nobody knows what they're researching: the first
+// experiment secretly draws something the dairy hasn't found yet, from what the farmer's level allows (rare finds come
+// up half as often as treats). Each experiment adds 2-5 research; at 20 it's revealed, for the whole dairy.
+const LAB_SEED_OZ = 2, LAB_MILK_OZ = 4, LAB_NEED = 20, LAB_XP = 10, LAB_LEVEL = 6;   // farmer level 6: when flour opens
+const LAB_POOL = {
+  crullers: { name: "Honey crullers", level: 6, kind: "treat", weight: 1, what: "A shelf treat: Happy +9% for 20 minutes." },
+  scones: { name: "Oat scones", level: 6, kind: "treat", weight: 1, what: "A shelf treat: Fed +9% for 20 minutes." },
+  milktea: { name: "Milk tea", level: 8, kind: "treat", weight: 1, what: "A shelf treat: Watered +8% for 20 minutes." },
+  shortbread: { name: "Shortbread", level: 10, kind: "treat", weight: 1, what: "A shelf treat: Happy +6% and Comfy +6% for 20 minutes." },
+  studhoney: { name: "Stud's honey", level: 12, kind: "treat", weight: 1, what: "A shelf treat: Fed +12% and Happy +12% for 20 minutes." },
+  creampuffs: { name: "Cream puffs", level: 16, kind: "treat", weight: 1, what: "A shelf treat: Happy +13% for 20 minutes." },
+  clovertarts: { name: "Clover tarts", level: 18, kind: "treat", weight: 1, what: "A shelf treat: Fed +10% and Watered +6% for 20 minutes." },
+  cinnamon: { name: "Cinnamon rolls", level: 20, kind: "treat", weight: 1, what: "A shelf treat: Fed +11% and Happy +8% for 20 minutes." },
+  custard: { name: "Warm custard", level: 25, kind: "treat", weight: 1, what: "A shelf treat: Comfy +10% for 20 minutes." },
+  eclairs: { name: "Velvet eclairs", level: 31, kind: "treat", weight: 1, what: "A shelf treat: Happy +16% for 20 minutes." },
+  spicedloaf: { name: "Spiced loaf", level: 35, kind: "treat", weight: 1, what: "A shelf treat: Fed +14% for 20 minutes." },
+  sorbet: { name: "Melon sorbet", level: 40, kind: "treat", weight: 1, what: "A shelf treat: Watered +14% for 20 minutes." },
+  pillowcakes: { name: "Pillow cakes", level: 45, kind: "treat", weight: 1, what: "A shelf treat: Happy +8% and Comfy +12% for 20 minutes." },
+  toffee: { name: "Honeycomb toffee", level: 51, kind: "treat", weight: 1, what: "A shelf treat: Happy +19% for 20 minutes." },
+  heartypie: { name: "Hearty pie", level: 55, kind: "treat", weight: 1, what: "A shelf treat: Fed +18% for 20 minutes." },
+  cordial: { name: "Rose cordial", level: 60, kind: "treat", weight: 1, what: "A shelf treat: Happy +8% and Watered +15% for 20 minutes." },
+  brulee: { name: "Creme brulee", level: 70, kind: "treat", weight: 1, what: "A shelf treat: Happy +10% and Comfy +15% for 20 minutes." },
+  souffle: { name: "Golden souffle", level: 76, kind: "treat", weight: 1, what: "A shelf treat: Fed +20% and Happy +20% for 20 minutes." },
+  pavlova: { name: "Starfruit pavlova", level: 85, kind: "treat", weight: 1, what: "A shelf treat: Fed +12%, Happy +12%, Comfy +12% and Watered +12% for 20 minutes." },
+  truffles: { name: "Midnight truffles", level: 92, kind: "treat", weight: 1, what: "A shelf treat: Happy +24% for 20 minutes, and a milk boost for 30 minutes." },
+  weddingcake: { name: "Velvet wedding cake", level: 100, kind: "treat", weight: 1, what: "A shelf treat: Fed +22%, Happy +22% and Comfy +12% for 20 minutes." },
+  labmash: { name: "Lab mash", level: 6, kind: "find", weight: 0.5, what: "A feed for the bin: Fed +28% for 20 minutes, more than Golden mash." },
+  muskoil: { name: "Musk oil", level: 6, kind: "find", weight: 0.5, what: "Velvet musk lasts 2 hours instead of 1." },
+  culture: { name: "Fertile culture", level: 6, kind: "find", weight: 0.5, what: "Loading a breeding stall takes 2 oz of seed instead of 3." },
+  silkbrush: { name: "Silk brushes", level: 10, kind: "find", weight: 0.5, what: "Grooming gives Happy +8% and Comfy +6% (instead of 6% and 4%)." },
+  springwater: { name: "Spring water", level: 10, kind: "find", weight: 0.5, what: "Farmers' water gives Watered +14% (instead of 10%)." },
+  bellrope: { name: "Velvet bell rope", level: 15, kind: "find", weight: 0.5, what: "The feeding bell's bonus lasts 20 minutes instead of 15." },
+  pumpoil: { name: "Pump oil", level: 20, kind: "find", weight: 0.5, what: "Each Velvet pump start runs 2\u00bd hours instead of 2." },
+};
+const LAB_CATALYSTS = ["butter", "flour", "milk"];
+
+async function labDoneOf(env, dairyId) {
+  return (await env.DB.prepare("SELECT project FROM lab_research WHERE dairy_id = ? AND points >= ?").bind(dairyId, LAB_NEED).all()).results.map(r => r.project);
+}
+
+async function breedOzOf(env, dairyId) {
+  return (await labDoneOf(env, dairyId)).includes("culture") ? 2 : BREED_STALL_OZ;
+}
+
+/** The farmer level the lab goes by (from the plugin's status; the owner without a farmer level counts as the lab's level). */
+function labLevelOf(mem) {
+  return Math.max(LAB_LEVEL, Number(safeParse(mem.status)?.farmerLevel) || 0);
+}
+
+function labFound(id) {
+  const p = LAB_POOL[id];
+  return { id, name: p?.name || id, kind: p?.kind || "find", level: p?.level || 0, what: p?.what || "" };
+}
+
+async function labView(env, me) {
+  const mem = await membership(env, me.id);
+  if (!mem) return { found: [], tank: 0 };
+  const rows = (await env.DB.prepare("SELECT project, points, tries FROM lab_research WHERE dairy_id = ? ORDER BY updated DESC").bind(mem.dairy_id).all()).results;
+  const done = rows.filter(r => r.points >= LAB_NEED).map(r => r.project);
+  const cur = rows.find(r => r.points < LAB_NEED && LAB_POOL[r.project]);
+  const lvl = labLevelOf(mem);
+  const pool = Object.entries(LAB_POOL);
+  return {
+    need: LAB_NEED, seedOz: LAB_SEED_OZ, milkOz: LAB_MILK_OZ, tank: Math.round((await seedTank(env, mem.dairy_id)) * 100) / 100,
+    canTry: !!(mem.is_owner || hasRole(mem, "farmer")),
+    current: cur ? { points: cur.points, tries: cur.tries } : null,                 // never what it is: that's the surprise
+    found: done.filter(id => LAB_POOL[id]).map(labFound),
+    left: pool.filter(([id, p]) => p.level <= lvl && !done.includes(id)).length,      // still to find at your level
+    later: pool.filter(([id, p]) => p.level > lvl && !done.includes(id)).length,      // waiting for higher farmer levels
+    total: pool.length,
+  };
+}
+
+async function labTry(env, me, request) {
+  const b = await body(request);
+  const c = LAB_CATALYSTS.indexOf(String(b.catalyst || ""));
+  if (c < 0) fail(400, "Pick a catalyst.");
+  const mem = await pantryMember(env, me, true);
+  const flvl = Number(safeParse(mem.status)?.farmerLevel) || 0;
+  if (flvl > 0 && flvl < LAB_LEVEL) fail(400, `The lab opens at farmer level ${LAB_LEVEL}, with flour.`);
+  const t = now();
+  const rows = (await env.DB.prepare("SELECT project, points FROM lab_research WHERE dairy_id = ? ORDER BY updated DESC").bind(mem.dairy_id).all()).results;
+  const done = rows.filter(r => r.points >= LAB_NEED).map(r => r.project);
+  let cur = rows.find(r => r.points < LAB_NEED && LAB_POOL[r.project]);
+  if (!cur) {
+    // Draw what this research turns out to be: anything not found yet that your farmer level allows
+    const lvl = labLevelOf(mem);
+    const open = Object.entries(LAB_POOL).filter(([id, p]) => p.level <= lvl && !done.includes(id));
+    if (open.length === 0) fail(400, "Your dairy has discovered everything your farmer level allows. Higher levels open more.");
+    let roll = Math.random() * open.reduce((a, [, p]) => a + p.weight, 0);
+    let pick = open[open.length - 1][0];
+    for (const [id, p] of open) { roll -= p.weight; if (roll <= 0) { pick = id; break; } }
+    cur = { project: pick, points: 0 };
+  }
+
+  // The catalyst first (it can be refunded), then the seed
+  const cat = LAB_CATALYSTS[c];
+  if (cat === "milk") {
+    if (!(await useCarriedOz(env, me.id, LAB_MILK_OZ))) fail(400, `Milk as a catalyst takes ${LAB_MILK_OZ} oz from your jugs. Fill them in the Kitchen.`);
+  } else {
+    const took = await env.DB.prepare("UPDATE dairy_pantry SET qty = qty - 1 WHERE dairy_id = ? AND item = ? AND qty >= 1 RETURNING qty").bind(mem.dairy_id, cat).first();
+    if (!took) fail(400, `The dairy pantry has no ${PANTRY_ITEMS[cat].toLowerCase()}. Make some in the Kitchen.`);
+  }
+  if (!(await takeSeed(env, mem.dairy_id, LAB_SEED_OZ))) {
+    if (cat === "milk") await env.DB.prepare("UPDATE carried SET oz = oz + ? WHERE install = ?").bind(LAB_MILK_OZ, me.id).run();
+    else await env.DB.prepare("UPDATE dairy_pantry SET qty = qty + 1 WHERE dairy_id = ? AND item = ?").bind(mem.dairy_id, cat).run();
+    fail(400, `Each experiment takes ${LAB_SEED_OZ} oz from the seed tank.`);
+  }
+
+  const gain = 1 + Math.floor(Math.random() * 3);   // 1-3 (2-5 earlier in 0.9.99): about 10 experiments a find
+  const points = Math.min(LAB_NEED, cur.points + gain);
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO lab_research (dairy_id, project, points, tries, updated) VALUES (?, ?, ?, 1, ?)
+      ON CONFLICT(dairy_id, project) DO UPDATE SET points = excluded.points, tries = tries + 1, updated = excluded.updated`)
+      .bind(mem.dairy_id, cur.project, points, t),
+    addXpStmt(env, mem.dairy_id, LAB_XP),
+  ]);
+  const done2 = points >= LAB_NEED;
+  return { ok: true, gain, points, done: done2, found: done2 ? labFound(cur.project) : null, tank: Math.round((await seedTank(env, mem.dairy_id)) * 100) / 100 };
+}
+
+/** The lab's finds that change how care works, as a flag on the care notice (grade 1 = the better version). */
+async function labCareFlag(env, dairyId, id) {
+  return (await labDoneOf(env, dairyId)).includes(id) ? 1 : 0;
 }

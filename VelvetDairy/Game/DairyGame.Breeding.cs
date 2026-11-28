@@ -595,7 +595,7 @@ public sealed partial class DairyGame
         if (Owned("breedpen") > 0) EarnDairyXp(BreedPenDairyXp);   // the dairy only counts it while you're in it
         AddBullXp(xp);
         var next = SeedNow;
-        Say($"You bred {cowName}. +{xp} bull xp" + (next < 100 ? $". You're getting tired: seed output {next}% for the next one (resets at midnight UTC)." : "."), 1);
+        Say($"You bred {cowName}. +{xp} bull xp" + (next < 100 ? $". You're getting tired: seed output {next}% for the next one (resets at midnight Central time)." : "."), 1);
         plugin.SaveConfig();
     }
 
@@ -618,9 +618,13 @@ public sealed partial class DairyGame
     private void AddBullXp(int amount)
     {
         var before = BullLevel;
+        var had = RewardsNow();
         F.BullXp += Boosted(amount);
-        for (var l = before + 1; l <= BullLevel; l++)
-            Say($"Bull level {l}!" + (Leveling.BullRank(l) is { } t && l % 25 == 0 ? $" You're a {t}." : ""), 1);
+        var after = BullLevel;
+        if (after == before) return;
+        var unlocks = RewardsNow().Except(had).ToList();
+        for (var l = before + 1; l <= after; l++)
+            Say($"Bull level {l}!" + (Leveling.BullRank(l) is { } t && l % 25 == 0 ? $" You're a {t}." : "") + (l == after && unlocks.Count > 0 ? " Unlocked: " + string.Join(", ", unlocks) : ""), 1);
     }
 
     // ----- Breeding stalls -----

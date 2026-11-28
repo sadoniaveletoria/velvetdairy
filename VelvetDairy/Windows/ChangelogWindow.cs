@@ -23,66 +23,53 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
-        new("0.9.98.1", "Hand milking: all of it reaches the tank", new[]
+        new("0.9.99", "The big dairy update: quotas, farmers, the feed bin, the lab and the Breeding season", new[]
+        {
+            "A new layout: six places down the side instead of nine tabs. Today (your quota as a ring with Claim, your bottles, care, how you're doing, milking and goals, plus your Cow and Bull pages), Herd (the cows and bulls with you, chores, jugs and your Farmer page), Dairy, Market (Shop, Pantry and Creamery), Dairies and Progress. Settings and the Guide are at the bottom.",
+            "Dairy > Overview shows the dairy's level, fund, tanks and the week's contract at a glance, a line of what each dairy level unlocks, and for the owner what the fund can buy next (the Velvet pump, the next feed for the bin, stalls).",
+            "The mini HUD shows how long each bonus lasts (\"Fed 46m\") and a small bar for your quota. The − in its corner folds it down to a small pill (your quota ring and milk); the + opens it again. Once your quota is met, the HUD and the pill show your bonus speed (\"Bonus +71%\") instead. While you're being milked, your bottles card on Today turns into the milking.",
+            "Pay works like a dairy now: you're paid for reaching your daily quota, not per ounce. A farmer or the owner types it in for each cow (1 to 50 oz of milk a day) and bull (0.1 to 8.5 oz of seed): more pays more. Claim it in Goals. Your grade, wearables and the dairy's level raise it. Daily goals pay 20 each and 40 for all four; \"Give 10 oz\" is now \"Spend 30 minutes in a dairy\".",
+            "Bulls have their own bull quota in seed, much smaller than a cow's (someone who's both has both, set and paid separately). Farmers have no quota: they earn by delivering milk, hand milking and baking. Quotas belong to each dairy you're in.",
+            "Creamery customer orders and visitor orders are gone. Instead, farmers drop milk off at any other dairy they visit (Creamery > Deliveries), no order needed: it goes into that dairy's tank, the Grand Creamery pays the farmer, and the farmer's own dairy fund gets 2 coins an oz. How much you can deliver to other dairies a day grows with your farmer level (30 oz at level 1, plus 5 a level). You can make 10 deliveries a day and drop off at each dairy once a day; filling a buy order counts as a delivery too.",
+            "Hand milking has no daily limit for farmers any more.",
+            "The daily reset is midnight Central time now (it was midnight UTC): quotas, goals, being tired and breeding output.",
+            "Upgrades are free: bottles, bedding, troughs, bells, wearables and bull perks come with your level (Shop > Level rewards). Farmers still buy bigger farmer tanks (200 to 7,500; the biggest at farmer level 40).",
+            "Smaller bottles, so getting milked stays part of every session: 8 oz to start, growing 2 oz at levels 5, 12, 20 and 40 (up to a 16 oz Velvet churn), with a 2nd bottle at level 10 and a 3rd (the most) at 30. Well cared for, they fill in about 45 minutes to 2½ hours. Seed vials stay a tenth of a bottle. Milk you already had over the new size stays until you're milked.",
+            "Slower at the top: dairy levels need more XP the higher they go (level 20 now takes about 135,000 XP instead of 50,000), so big busy dairies don't race to 20 while small ones still move. No dairy loses a level it already has. The Experimental lab is slower too: 1 to 3 research an experiment, about 10 experiments a find.",
+            "Small dairies can keep up: the weekly contract is sized to your dairy (120 oz for each cow or bull who played that week, plus 30 a dairy level), contracts pay 6 fund coins an oz instead of 4, the feed bin costs less (Sweet grain 1,500, Honey oats 4,000, Velvet blend 9,000, Golden mash 20,000) and the Velvet pump costs 1,000 instead of 2,500.",
+            "Farmer XP rebalanced (farmers were leveling about twice as fast as cows): grooming 10, feeding from the bin or the shelf 5, watering 5, cleaning a stall 15, butter 6 and flour 3. Everything else (hand milking, jugs, baking treats, drop-offs, contracts, goals, the lab and musk) is the same, so a quiet dairy still has plenty of ways to level.",
+            "Cooling mist (level 24) now works for bulls too: full seed vials keep 96 hours before they spoil.",
+            "New uses for seed. Velvet musk (Herd Care > Musk, 5 oz from the seed tank): for an hour, every bit of farmer care on that cow or bull gives half as much again.",
+            "The Breeding season (Market > Creamery > Breeding season): the first Friday to Sunday of every month, dairies pour seed into one meter for the whole network. At 100, 300 and 600 oz everyone's milk and seed is +3%, +6% and +10% until a week after it closes; the top three dairies get season titles on the Dairies list.",
+            "The Experimental lab (Kitchen > Experimental lab, from farmer level 6): seed and a catalyst (butter, flour or milk) go into research, and nobody knows what it is until it's found. It's drawn at random from what your farmer level allows: 21 new shelf treats from level 6 to 100 (the first to give Comfy and Watered too, up to a Velvet wedding cake) or 7 rare finds: Lab mash, Musk oil, Fertile culture, Silk brushes (better grooming), Spring water (better water), Velvet bell rope (the bell lasts 20 min) and Pump oil (the pump runs 2½ hours). Finds are the whole dairy's.",
+            "Shop, Pantry, Creamery, Dairies and Progress get the same summary tiles as Dairy > Overview: your coins, level and next reward, bottles, quotas, grade, drop-offs left, goals and more, at a glance.",
+            "Bigger care bonuses, so a cow her farmers look after is fast: feed bin +8% (wheat grain) up to +25% (golden mash), farmer water +10% (the trough +6%), resting +6% (+10% with Plush bedding), grooming Happy +6% and Comfy +4%, baked treats Happy +10% to +18%, Contented +15%.",
+            "Simpler bonuses: Fed, Watered, Comfy and Happy each last 20 minutes from when you get them, the same everywhere. You can't get the same bonus on top of one that's going (it's greyed out); only a bigger one takes over, with a fresh 20 minutes. The feeding bell always adds: its bonus goes on top of the bar you pick, for 15 minutes. Farmers can water the herd now (Watered +5%), and grooming gives a little Happy and a little Comfy. How you're doing shows your speed, those four and every other bonus you have with its %. Level rewards that made bars last longer now add a little % instead.",
+            "Treats you buy yourself now give their own milk bonus for 10 minutes (20 for the better ones) and don't touch your bars: time on Happy comes from farmers grooming you, their baked treats and the feeding bell, which fills a bar right up. Playing alone off the network, treats still fill your bars.",
+            "Farmers feed you now: your Fed bar comes from the dairy's feed bin (Herd Care > Feed), free and unlimited. The owner unlocks better feed with the fund (Dairy > Feed & pump). You still drink, rest and have treats yourself, but a farmer's baked treats are better than the ones you buy.",
+            "New: the Velvet pump (dairy level 5, 1,000 from the fund): everyone's milk and seed +15% for 2 hours. Home pasture: +10% when you're milked in your own dairy.",
+            "New in the Shop: Pump drops (+25% milk and seed for 30 min), Udder balm (your next 3 hand milkings give 20% more; no longer an upgrade), Second wind tonic (tire 2 hours later today, for everyone) and Churn oil (farmers' jugs fill twice as fast for an hour).",
+            "Filling jugs takes time: 1 oz a second, staying in the dairy.",
+            "Your quota shows on the mini HUD under your milk. The owner can feed from the feed bin too. Feed isn't eaten from your pantry on the network any more (no Eat button); playing alone off the network you still feed yourself.",
+            "Dozing and falling asleep now only look at real key, mouse or controller input. A Corruption scene (which moves and emotes you, and posts emote lines as you) no longer keeps you awake while you're away. Support info says what last counted as you being there.",
+            "Bulls: seed comes in faster at the lower grades (15% of milk speed at Grade C) and gives less xp per oz (breedings make up the rest).",
+            "Dairy fund prices: new stalls 500, 2,000, 4,500, 8,000..., stall tiers 300, 1,000 and 2,500.",
+            "No daily pay limit. The only brake is getting tired after 12 hours of milk a day.",
+            "Metric: the contract's Ship button and the seed market's Buy and Sell buttons show litres and millilitres too.",
+            "Hand milking: the farmer now sees the cow's or bull's milk going down every few seconds while milking them.",
+            "Breeding stalls: the owner can switch any stall to breeding (Dairy > Stalls > Make it breed). Farmers and the owner load it (3 oz from the seed tank each, up to 5, +8 farmer xp); a cow who sits in it for 5 minutes is bred, with the same bonus as a scene but no pregnancy (that's only from a Corruption scene). Stall markers: green for milking, orange for breeding.",
+            "The seed market (Creamery > Seed market): owners sell spare seed from the seed tank (coins go to the dairy fund) and buy other dairies' seed with the fund. Bulls fill the seed tank when they're milked.",
+            "Milk and seed come in slower, and each ounce gives more xp to match. Each level makes you 2% faster (up to level 50). Grade makes you faster to milk and raises your pay, but no longer adds to the amount collected.",
+            "Breed counters on your Stats: as a cow, how many times a bull has bred you; as a bull, how many cows you've bred.",
+            "A farmer who isn't also a cow or bull no longer gets Fed, Watered, Comfy or Happy (those only speed up milk and seed).",
+            "Herd Care only lists the cows and bulls in your dairy right now, while you're there too. Members shows \"In another dairy\" for someone in a different one.",
+            "With \"Only while I'm in a dairy\" on, the HUD only shows in a dairy. Cows who are also bulls: while you're milked and the milk runs out, the HUD's numbers switch to your seed.",
+            "Buy orders: type how much milk you want, up to 400 oz.",
+            "Fixes: hand milking sometimes not starting, cleaning stalls showing the wrong state, warnings stacking up, and Dairy details showing an old \"there now\" count.",
+        }),
+        new("0.9.88.1", "Hand milking: all of it reaches the tank", new[]
         {
             "Fixed big milkings losing milk on the way to the dairy tank: anything over 120 oz in one go (a hand milking can be 700 oz) was dropped, so only 120 oz arrived. Now it goes in over the next few heartbeats. Seed had the same problem over 24 oz.",
-        }),
-        new("0.9.98", "Hand milking fix", new[]
-        {
-            "Fixed hand milking sometimes not starting: since 0.9.90 a cow's plugin could miss that a farmer had pressed Milk on her, while it was checking every few seconds.",
-        }),
-        new("0.9.97", "Rebalance: slower milk and seed", new[]
-        {
-            "# Milk and seed come in slower",
-            "Milk (and a bull's seed) comes in a little over half as fast as before, so a full bottle means more. Each ounce gives more xp to match, so levels take about as long as before.",
-            "Each level makes you 2% faster instead of 4% (up to level 50: about twice a new cow, not three times).",
-            "Grade raises the price per ounce and how fast you're milked, but no longer adds to the amount collected (it was paying grade twice). Your stall's tier still adds to the amount.",
-            "Daily pay: the first 1,500 coins a day are paid in full (was 3,000), then half up to 4,000 (was 8,000), then a tenth. Seed keeps its own separate count with the same limits.",
-            "Up to 4 bottles (and seed vials) instead of 6, so they still fill up in a play session or two. If you had a 5th or 6th, its coins come back (3,500 and 6,000) and any milk in it stays until you're milked.",
-            "This is a first pass: tell us how it feels.",
-        }),
-        new("0.9.96", "Top-up minutes, seed pay", new[]
-        {
-            "Seed now pays 5 times milk's price per ounce (it was 10), including a farmer's share for hand milking seed.",
-            "Seed has its own daily earnings limit, separate from milk: a big seed milking no longer puts your milk pay at half. The Pay page shows both.",
-            "Food, drinks, treats and Comfy say how much time they add as your bar will show it: +60 minutes in your dairy (where bars drain half as fast), +30 elsewhere. They said +30 everywhere before.",
-        }),
-        new("0.9.95", "Small fixes", new[]
-        {
-            "The HUD's milking line says \"(bonus)\" when your stall or grade makes what's collected more than what was taken out of you.",
-            "Dairy details: refreshing it also updates that dairy's \"N there now\" in the Dairies list (it could show an old count).",
-        }),
-        new("0.9.94", "Seed numbers on the HUD", new[]
-        {
-            "Cows who are also bulls: while you're being milked and the milk runs out, the HUD's numbers switch to your seed (in blue) as it empties, then back to milk.",
-        }),
-        new("0.9.93", "Farmers don't need care, breed counters", new[]
-        {
-            "Breed counters on your Stats: as a cow, how many times a bull has bred you; as a bull, how many cows you've bred. They count scene breedings, from this update on.",
-            "A farmer who isn't also a cow or bull no longer gets Fed, Watered, Comfy or Happy: sitting doesn't start \"Getting comfy\", food and drinks are hidden from their Shop and Care, and the HUD's need bars are gone. (Those bonuses only speed up milk and seed.)",
-        }),
-        new("0.9.92", "Bigger buy orders", new[]
-        {
-            "Buy orders: type how much milk you want (up to 400 oz, the biggest farmer tank) instead of a slider that stopped at 64 oz.",
-        }),
-        new("0.9.91", "Who's in the dairy", new[]
-        {
-            "Herd Care only lists cows and bulls who are in your dairy right now, and only while you're there too: someone online but in a different dairy (or out in the world) doesn't show up.",
-            "\"In the dairy\" (Members) now means this dairy: someone visiting a different dairy shows as \"In another dairy\".",
-        }),
-        new("0.9.90", "HUD only in a dairy", new[]
-        {
-            "With \"Only while I'm in a dairy\" on, the HUD now only shows in a dairy (yours or one you're visiting), even when you're full or being milked somewhere else.",
-            "Cleaning stalls: a stall you just cleaned no longer goes back to \"Not cleaned lately\" with a working Clean button, and a stall someone else cleaned greys out as soon as you try it.",
-            "The same warning no longer stacks up when you press a button several times.",
-        }),
-        new("0.9.89", "Breeding stalls and the seed market", new[]
-        {
-            "Breeding stalls: the owner can switch any stall to breeding (Dairy > Stalls > Make it breed). It stops milking; a cow who sits in it for 5 minutes is bred, with the same bonus as a scene. A stall doesn't get you pregnant: that's only from a Corruption scene.",
-            "Farmers and the owner load breeding stalls (Load 1: 3 oz from the seed tank each, up to 5 loaded, +8 farmer xp). Cows can only use loaded breedings, so the seed tank is never emptied by accident. The owner can unload a stall to put the seed back.",
-            "Bulls fill the seed tank when they're milked. No bull? Buy seed from other dairies.",
-            "Stall markers: green for a milking stall, orange for a breeding stall.",
-            "The seed market (Creamery > Seed market): owners sell their spare seed from the seed tank (coins go to the dairy fund as it sells) and buy other dairies' seed from the dairy fund.",
         }),
         new("0.9.88", "Kitchen fixes", new[]
         {

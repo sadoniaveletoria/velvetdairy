@@ -30,7 +30,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
 
-    private const string Command = "/milkers";
+    private const string Command = Channel.Command;
 
     public Configuration Config { get; }
     public DairyGame Game { get; private set; }
@@ -392,6 +392,8 @@ public sealed class Plugin : IDalamudPlugin
 
         var r = Integrity.Check(Config.Farm, key, out var save);
         Config.Farm = save;
+        // The dev channel never asks for backups, and its network is how it plays: undo an earlier "play without backups"
+        if (Channel.Dev && Config.Farm.BackupOptOut && !Config.Farm.NetEnabled) Config.Farm.NetEnabled = true;
         FreshSave = fresh;
         LastCheck = r;
         Reload(key);
@@ -412,7 +414,7 @@ public sealed class Plugin : IDalamudPlugin
     /// play without the network. Existing players do it once too. Dev builds don't upload, so they skip it.
     /// </summary>
     public bool BackupSetupNeeded =>
-        !PluginInterface.IsDev && Config.ActiveKey != null && Config.Farm.Confirmed18 && !Config.Farm.BackupReady && !Config.Farm.BackupOptOut;
+        !PluginInterface.IsDev && !Channel.Dev && Config.ActiveKey != null && Config.Farm.Confirmed18 && !Config.Farm.BackupReady && !Config.Farm.BackupOptOut;
 
     private bool setupShown;
 
@@ -628,7 +630,8 @@ public sealed class Plugin : IDalamudPlugin
             var text = sender.GetType().GetProperty("TextValue")?.GetValue(sender) as string
                        ?? sender.GetType().GetMethod("ExtractText", System.Type.EmptyTypes)?.Invoke(sender, null) as string
                        ?? sender.ToString() ?? "";
-            if (text.Contains(me, System.StringComparison.Ordinal)) Game.Touch();
+            // Only when the game can't tell us about real input: otherwise a Corruption scene's emote lines (sent as you) kept you awake
+            if (text.Contains(me, System.StringComparison.Ordinal) && !Game.HasInputTimer) Game.Touch("a chat message from you");
         }
         catch
         {
