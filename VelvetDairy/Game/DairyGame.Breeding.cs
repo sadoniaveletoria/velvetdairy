@@ -515,6 +515,7 @@ public sealed partial class DairyGame
         F.BredUntilUtc = DateTime.UtcNow.AddMinutes(BredMinutesNow + (stud ? 15 : 0));
         F.BredStrength = Math.Clamp(seed / 100f, 0.2f, 1f) * (stud ? 1.5f : 1f);
         F.BredBy = bullName;
+        F.Stats.TimesBred++;
         Say($"{bullName} bred you: +{BredBonusNow * 100:0.#}% milk for {BredMinutesNow + (stud ? 15 : 0)} minutes{(stud ? " (they had a Stud draught)" : "")}{(seed < 100 ? $" (their breeding output is at {seed}% today)" : "")}.", 1);
         plugin.SaveConfig();
     }
@@ -586,6 +587,7 @@ public sealed partial class DairyGame
         }
 
         bredThemThisScene = true;
+        F.Stats.CowsBred++;
         F.StudTonic = false;
         var output = SeedFor(F.DayBreeds);
         F.DayBreeds++;
@@ -593,7 +595,7 @@ public sealed partial class DairyGame
         if (Owned("breedpen") > 0) EarnDairyXp(BreedPenDairyXp);   // the dairy only counts it while you're in it
         AddBullXp(xp);
         var next = SeedNow;
-        Say($"You bred {cowName}. +{xp} bull xp" + (next < 100 ? $". You're getting tired: seed output {next}% for the next one (resets at midnight UTC)." : "."), 1);
+        Say($"You bred {cowName}. +{xp} bull xp" + (next < 100 ? $". You're getting tired: seed output {next}% for the next one (resets at midnight Central time)." : "."), 1);
         plugin.SaveConfig();
     }
 
@@ -616,8 +618,144 @@ public sealed partial class DairyGame
     private void AddBullXp(int amount)
     {
         var before = BullLevel;
+        var had = RewardsNow();
         F.BullXp += Boosted(amount);
-        for (var l = before + 1; l <= BullLevel; l++)
-            Say($"Bull level {l}!" + (Leveling.BullRank(l) is { } t && l % 25 == 0 ? $" You're a {t}." : ""), 1);
+        var after = BullLevel;
+        if (after == before) return;
+        var unlocks = RewardsNow().Except(had).ToList();
+        for (var l = before + 1; l <= after; l++)
+            Say($"Bull level {l}!" + (Leveling.BullRank(l) is { } t && l % 25 == 0 ? $" You're a {t}." : "") + (l == after && unlocks.Count > 0 ? " Unlocked: " + string.Join(", ", unlocks) : ""), 1);
+    }
+
+    // ----- Breeding stalls -----
+    // A stall the owner switched to breeding. A cow sits in it for 5 minutes and is bred: the same bred bonus as a
+    // scene, but no pregnancy (that only comes from Corruption). It uses 3 oz from the dairy's seed tank.
+
+    public const int BreedStallMinutes = 5;
+    public const float BreedStallSeedOz = 3f;
+    public const int BreedStallMaxLoaded = 5;
+    public const int BreedStallLoadXp = 8;
+    private Stall? breedSitAt;
+    private DateTime breedSitStart;
+    private bool breedAsking;
+    private string breedWarnedFor = "";
+
+    /// <summary>Sitting in a breeding stall, waiting for it to finish.</summary>
+    public bool OnBreedStall => breedSitAt != null;
+
+    public TimeSpan BreedStallLeft
+    {
+        get
+        {
+            if (breedSitAt == null) return TimeSpan.Zero;
+            var left = TimeSpan.FromMinutes(BreedStallMinutes) - (DateTime.UtcNow - breedSitStart);
+            return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+        }
+    }
+
+    public float BreedStallProgress => breedSitAt == null ? 0f : Math.Clamp((float)((DateTime.UtcNow - breedSitStart).TotalMinutes / BreedStallMinutes), 0f, 1f);
+
+    /// <summary>Why this cow can't use a breeding stall right now, or null.</summary>
+    public string? BreedStallProblem()
+    {
+        if (!Networked) return "Breeding stalls need the Eorzea Milkers Network.";
+        if (!IsCow) return "Breeding stalls are for cows.";
+        if (Blocked() is { } blocked) return blocked;
+        if (BreedCooldownLeft > TimeSpan.Zero) return $"You were bred recently: you can be bred again in {Wait(BreedCooldownLeft)}.";
+        if (Where.AtStall is { Breed: true, Loaded: <= 0 }) return "This breeding stall has no breedings loaded. Ask a farmer or the owner to load it.";
+        return null;
+    }
+
+    /// <summary>Why a farmer or the owner can't load this breeding stall now, or null.</summary>
+    public string? LoadStallProblem(Stall s)
+    {
+        if (!Networked || !s.Breed) return "Only breeding stalls are loaded.";
+        if (!CanCarry) return "Farmers and the owner load breeding stalls.";
+        if (!Where.InDairy || Where.Guest) return "Be in your dairy to load it.";
+        if (s.Loaded >= BreedStallMaxLoaded) return $"It's full: {BreedStallMaxLoaded} breedings loaded.";
+        var seed = Net.Progress?.Tank?.Seed ?? 0;
+        if (seed < BreedStallSeedOz - 0.05f) return $"The seed tank has {Units.Oz(seed, "0.#")}; a breeding needs {Units.Oz(BreedStallSeedOz)}. It needs a bull, or seed from the Seed market.";
+        return null;
+    }
+
+    /// <summary>A farmer or the owner loads one breeding (3 oz from the seed tank) into a breeding stall.</summary>
+    public void LoadBreedingStall(Stall s)
+    {
+        if (LoadStallProblem(s) is { } why)
+        {
+            Fail(why);
+            return;
+        }
+
+        Net.LoadBreedingStall(s.Id, r =>
+        {
+            s.Loaded = r.Loaded;
+            AddFarmerXp(BreedStallLoadXp);
+            Say($"Loaded {s.Name}: {r.Loaded} breeding{(r.Loaded == 1 ? "" : "s")} ready. The seed tank has {Units.Oz(r.Tank, "0.#")} left. +{BreedStallLoadXp} farmer xp.", 1);
+        }, e => Fail(e));
+    }
+
+    public void UnloadBreedingStall(Stall s) =>
+        Net.UnloadBreedingStall(s.Id, r =>
+        {
+            s.Loaded = 0;
+            Say($"Unloaded {s.Name}: {Units.Oz(r.Returned, "0.#")} of seed went back into the tank.", 1);
+        }, e => Fail(e));
+
+    private void BreedStallUpdate()
+    {
+        var st = Where.AtStall;
+        if (st == null || !st.Breed || !Where.Seated)
+        {
+            if (breedSitAt != null && !breedAsking)
+            {
+                Say("You got up before the breeding stall finished.", 2);
+                breedSitAt = null;
+            }
+
+            if (st == null) breedWarnedFor = "";
+            return;
+        }
+
+        if (breedAsking) return;
+        if (breedSitAt != st)
+        {
+            if (BreedStallProblem() is { } why)
+            {
+                // Said once per sit, not every frame
+                if (breedWarnedFor != st.Id) Fail(why);
+                breedWarnedFor = st.Id;
+                breedSitAt = null;
+                return;
+            }
+
+            breedSitAt = st;
+            breedSitStart = DateTime.UtcNow;
+            breedWarnedFor = st.Id;
+            Say($"You settle into {st.Name}. Stay seated for {BreedStallMinutes} minutes to be bred.", 0);
+            return;
+        }
+
+        if (DateTime.UtcNow - breedSitStart < TimeSpan.FromMinutes(BreedStallMinutes)) return;
+        breedAsking = true;
+        Net.BreedAtStall(st.Id, r =>
+        {
+            breedAsking = false;
+            breedSitAt = null;
+            F.BredAtUtc = DateTime.UtcNow;
+            F.BredUntilUtc = DateTime.UtcNow.AddMinutes(BredMinutesNow);
+            F.BredStrength = 1f;
+            F.BredBy = r.Bull.Length > 0 ? $"{r.Bull} (breeding stall)" : "the breeding stall";
+            st.Loaded = r.Loaded;
+            Diag.Info("breed", $"Bred at breeding stall {st.Name} ({r.Oz} oz seed, {r.Loaded} breedings left in it)");
+            Say($"The breeding stall bred you{(r.Bull.Length > 0 ? $" with {r.Bull}'s seed" : "")}: +{BredBonusNow * 100:0.#}% milk for {BredMinutesNow} minutes. " +
+                "(A stall doesn't get you pregnant: that's only from a scene.)", 1);
+            plugin.SaveConfig();
+        }, e =>
+        {
+            breedAsking = false;
+            breedSitAt = null;
+            Fail(e);
+        });
     }
 }

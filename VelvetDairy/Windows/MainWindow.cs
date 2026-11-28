@@ -35,7 +35,6 @@ public sealed partial class MainWindow : Window
 
     public const int TabBarn = 0, TabRoles = 1, TabPantry = 2, TabShop = 3, TabCreamery = 4, TabDairy = 5, TabDairies = 6, TabProgress = 7, TabSettings = 8;
 
-    private static readonly string[] Tabs = { "Barn", "Roles", "Pantry", "Shop", "Creamery", "Dairy", "Dairies", "Progress", "Settings" };
     private int tab;
     private bool ticked18;
     private bool tickedNoBackup;
@@ -91,7 +90,7 @@ public sealed partial class MainWindow : Window
     public static readonly Vector4 SeedTint = new(0.88f, 0.90f, 0.95f, 1f);
 
     public MainWindow(Plugin plugin, Art art, Fonts fonts)
-        : base("Eorzea Milkers##VelvetDairyMain", ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse)
+        : base("Eorzea Milkers" + Channel.TitleSuffix + "##VelvetDairyMain", ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse)
     {
         this.plugin = plugin;
         this.art = art;
@@ -227,18 +226,7 @@ public sealed partial class MainWindow : Window
         else if (plugin.BackupSetupNeeded) DrawBackupSetup(bodyMin, bodyMax);
         else
         {
-            switch (tab)
-            {
-                case TabBarn: DrawBarn(bodyMin, bodyMax); break;
-                case TabPantry: DrawPantry(bodyMin, bodyMax); break;
-                case TabShop: DrawShop(bodyMin, bodyMax); break;
-                case TabCreamery: DrawCreamery(bodyMin, bodyMax); break;
-                case TabDairy: DrawDairy(bodyMin, bodyMax); break;
-                case TabDairies: DrawNetwork(bodyMin, bodyMax); break;
-                case TabRoles: DrawRoles(bodyMin, bodyMax); break;
-                case TabProgress: DrawProgress(bodyMin, bodyMax); break;
-                default: DrawSettings(bodyMin, bodyMax); break;
-            }
+            DrawPage(bodyMin, bodyMax);
         }
 
         DrawToasts(ImGui.GetForegroundDrawList(), winMin, winMax);
@@ -360,42 +348,12 @@ public sealed partial class MainWindow : Window
         return h;
     }
 
-    /// <summary>Icons for the sidebar, in the same order as <see cref="Tabs"/>.</summary>
-    private static readonly string[] TabIcons = { "bucket", "ribbon", "hay", "coin", "cheese", "milk", "bell", "starclover", "gear" };
-
     private const float SideW = 150f;
 
-    /// <summary>
-    /// The tabs down the left side, each with its icon, and at the bottom the plugins Eorzea Milkers works with
-    /// (a green dot and the name when it's installed). Hover a plugin for what it's for; click a missing one to copy its repository link.
-    /// </summary>
-    private void DrawSidebar(ImDrawListPtr dl, Vector2 o, float h)
+    /// <summary>The plugins Eorzea Milkers works with, at the bottom of the sidebar (a green dot and the name when installed), and the version.
+    /// Hover a plugin for what it's for; click a missing one to copy its repository link.</summary>
+    private void DrawCompanions(ImDrawListPtr dl, Vector2 o, float h, float y)
     {
-        dl.AddRectFilled(o, o + new Vector2(SideW, h), Ui.U(Theme.Paper, 0.9f));
-        dl.AddLine(o + new Vector2(SideW, 0), o + new Vector2(SideW, h), Ui.U(Theme.RoseDeep, 0.22f), 1f);
-
-        const float rowH = 40f;
-        var y = o.Y + 12;
-        for (var i = 0; i < Tabs.Length; i++)
-        {
-            var min = new Vector2(o.X + 10, y);
-            var size = new Vector2(SideW - 20, rowH);
-            ImGui.SetCursorScreenPos(min);
-            if (ImGui.InvisibleButton($"##tab{i}", size)) tab = i;
-            var hovered = ImGui.IsItemHovered();
-            var sel = tab == i;
-            if (sel)
-            {
-                dl.AddRectFilled(min, min + size, Ui.U(Theme.Rose, 0.38f), 8);
-                dl.AddRectFilled(min, min + new Vector2(3, size.Y), Ui.U(Theme.RoseDeep), 2);
-            }
-            else if (hovered) dl.AddRectFilled(min, min + size, Ui.U(Theme.Rose, 0.16f), 8);
-
-            Ui.Icon(dl, TabIcons[i], min + new Vector2(20, size.Y / 2), 13, sel || hovered ? 1f : 0.8f);
-            Ui.Text(dl, fonts.Label, Tabs[i].ToUpperInvariant(), min + new Vector2(40, size.Y / 2), sel ? Theme.Ink : hovered ? Theme.RoseDeep : Theme.InkSoft, 0f, 0.5f);
-            y += rowH + 3;
-        }
-
         // The helper plugins, at the bottom
         var all = plugin.Companions.All(G.Now);
         var lineH = Ui.Measure(fonts.Small, "Ag").Y + 3;
@@ -555,9 +513,9 @@ public sealed partial class MainWindow : Window
         ImGui.SetCursorScreenPos(new Vector2(tx, p.Y + 6));
         ImGui.BeginGroup();
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + textW);
-        using (fonts.For(fonts.Row, title)!.Push()) ImGui.TextColored(titleColor, title);
+        using (fonts.For(fonts.Row, title)!.Push()) TextLine(titleColor, title);
         foreach (var l in lines)
-            if (l.Text.Length > 0) ImGui.TextColored(l.Color, Units.Text(l.Text));
+            if (l.Text.Length > 0) TextLine(l.Color, Units.Text(l.Text));
         ImGui.PopTextWrapPos();
         ImGui.EndGroup();
         var textBottom = ImGui.GetItemRectMax().Y + 2;
@@ -679,8 +637,8 @@ public sealed partial class MainWindow : Window
         var pmin = c - new Vector2(w / 2, h / 2);
         Panel("##gate", pmin, pmin + new Vector2(w, h), "Adults only", width =>
         {
-            Ui.Wrapped("Eorzea Milkers is an adult roleplay game. You play the cow: keep yourself fed and comfortable inside your dairy, " +
-                       "get milked in your dairy's stalls or by a farmer you trust, and get paid for every ounce.", Theme.Ink, width);
+            Ui.Wrapped("Eorzea Milkers is an adult roleplay dairy game. Play a cow or a bull who gets milked at stalls or by a farmer you trust, " +
+                       "a farmer who cares for the herd and delivers the milk, or the owner who runs the dairy. Reach your daily quota to get paid.", Theme.Ink, width);
             Gap(10);
             Ui.Wrapped("Everything happens in this window and your own chat log. Nothing is ever said in public chat, and nothing moves your character for you.", Theme.InkSoft, width);
             Gap(14);
@@ -733,24 +691,24 @@ public sealed partial class MainWindow : Window
                 net.BackupNow();
             }
 
-            ImGui.TextColored(backedUp ? Theme.SageDeep : Theme.Ink,
+            TextLine(backedUp ? Theme.SageDeep : Theme.Ink,
                 backedUp ? "1. Backed up." : net.Active ? "1. Backing up your save..." : "1. Connecting to the network...");
             if (!backedUp && net.BackupNote.Length > 0) Ui.Wrapped(net.BackupNote, Theme.Warn, width);
             Gap(8);
 
             // 2. The recovery code
             var code = net.RecoveryCode();
-            ImGui.TextColored(Theme.Ink, "2. Your recovery code. Screenshot it or write it down: with it, any new install gets everything back.");
+            TextLine(Theme.Ink, "2. Your recovery code. Screenshot it or write it down: with it, any new install gets everything back.");
             Ui.Wrapped(code, Theme.RoseDeep, width);
             if (Ui.Button("##setupcopy", "Copy", new Vector2(80, 26), "cream", code.Length > 0)) ImGui.SetClipboardText(code);
             ImGui.SameLine();
-            ImGui.TextColored(Theme.InkSoft, "Keep it private: anyone with it can sign in as you.");
+            TextLine(Theme.InkSoft, "Keep it private: anyone with it can sign in as you.");
             Gap(8);
 
             // 3. Prove it was saved
             var tail = new string(code.Where(char.IsLetterOrDigit).ToArray());
             tail = tail.Length >= 5 ? tail[^5..] : tail;
-            ImGui.TextColored(Theme.Ink, "3. To show you saved it, type its last 5 characters:");
+            TextLine(Theme.Ink, "3. To show you saved it, type its last 5 characters:");
             ImGui.SetNextItemWidth(120);
             ImGui.InputText("##setuptail", ref typedCode, 12);
             var typed = new string(typedCode.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
@@ -758,7 +716,7 @@ public sealed partial class MainWindow : Window
             if (typed.Length >= 5 && !match)
             {
                 ImGui.SameLine();
-                ImGui.TextColored(Theme.Warn, "That doesn't match.");
+                TextLine(Theme.Warn, "That doesn't match.");
             }
 
             Gap(10);
@@ -772,7 +730,7 @@ public sealed partial class MainWindow : Window
             }
 
             ImGui.SameLine();
-            ImGui.TextColored(Theme.InkSoft, "Lost the code later? #restore-save in the Discord.");
+            TextLine(Theme.InkSoft, "Lost the code later? #restore-save in the Discord.");
             DrawNoBackupChoice(width);
         });
     }
@@ -782,7 +740,7 @@ public sealed partial class MainWindow : Window
         Gap(14);
         ImGui.Separator();
         Gap(4);
-        ImGui.TextColored(Theme.InkSoft, "Rather play without the network?");
+        TextLine(Theme.InkSoft, "Rather play without the network?");
         ImGui.Checkbox("I understand that if I lose my save, it can't be recovered##setupnobackup", ref tickedNoBackup);
         ImGui.SameLine();
         if (Ui.Button("##setupoptout", "Play without backups", new Vector2(180, 26), "cream", tickedNoBackup,
@@ -799,36 +757,6 @@ public sealed partial class MainWindow : Window
     // =====================================================================
     // Barn
     // =====================================================================
-
-    private void DrawBarn(Vector2 min, Vector2 max)
-    {
-        // Not a cow? The barn is your work instead: the herd, the stalls, your tank and your goals
-        if (!G.Producer && G.Networked && (G.IsFarmer || F.NetMember?.IsOwner == true))
-        {
-            DrawFarmBarn(min, max);
-            return;
-        }
-
-        var blocked = G.Blocked();
-        // Top: your bottle and how you're doing. Then Care as one slim row. Milking along the bottom.
-        // The space between Care and Milking is left open for now.
-        var milkH = G.Active != null || !G.AutoStall ? 200f : 112f;
-        const float careH = 122f, gap = 14f;
-        var topH = Math.Min(max.Y - min.Y - milkH - careH - gap * 2, 480f);
-        var topMax = new Vector2(max.X, min.Y + topH);
-        const float leftW = 270f;
-
-        DrawBottleCard(min, new Vector2(min.X + leftW, topMax.Y));
-        Panel("##needs", new Vector2(min.X + leftW + gap, min.Y), topMax, "How you're doing", DrawNeeds);
-        DrawCareRow(new Vector2(min.X, topMax.Y + gap), new Vector2(max.X, topMax.Y + gap + careH));
-        Panel("##milking", new Vector2(min.X, max.Y - milkH), max, G.Active != null ? "Milking now" : "Milking", DrawMilking, true);
-
-        if (blocked != null && blocked != "Not logged in.")
-        {
-            var dl = ImGui.GetWindowDrawList();
-            dl.AddText(min + new Vector2(28, -4), Ui.U(Theme.Warn), blocked);
-        }
-    }
 
     private void DrawFarmBarn(Vector2 min, Vector2 max)
     {
@@ -909,7 +837,7 @@ public sealed partial class MainWindow : Window
         if (ImGui.IsMouseHoveringRect(sealC - new Vector2(28, 28), sealC + new Vector2(28, 28)) && seedOnly)
             ImGui.SetTooltip(SeedGradeTip());
         else if (ImGui.IsMouseHoveringRect(sealC - new Vector2(28, 28), sealC + new Vector2(28, 28)))
-            ImGui.SetTooltip($"Grade {Grades.Name(grade)} ({Grades.All[grade].Blurb}) if you're milked now.\nHigher grades pay more, milk faster and give more milk.\nYour grade comes from your milk quality, and stays up as long as you're milked every few days." +
+            ImGui.SetTooltip($"Grade {Grades.Name(grade)} ({Grades.All[grade].Blurb}) if you're milked now.\nHigher grades raise your quota pay and milk you faster.\nYour grade comes from your milk quality, and stays up as long as you're milked every few days." +
                 (G.GradeSlip > 0 ? $"\nSlipped {G.GradeSlip} grade{(G.GradeSlip > 1 ? "s" : "")}: it's been a while since you were milked. Get milked to bring it back." : "") +
                 (cow.Taint > 0 ? "\nOff taste from dumped milk: one grade lower until it wears off." : "") +
                 "\nHand milking makes up one lost grade." + GradeCapNote());
@@ -1003,6 +931,19 @@ public sealed partial class MainWindow : Window
     {
         var dl = ImGui.GetWindowDrawList();
         var cow = F.Cow;
+
+        // Your speed: every bonus together, with the breakdown when you hover it
+        var seedOnly = !G.ProducesMilk && G.ProducesSeed;
+        var speed = G.SpeedBonus(seedOnly);
+        var sp = ImGui.GetCursorScreenPos();
+        var big = $"{(speed >= 0 ? "+" : "")}{speed * 100:0}%";
+        var bs = Ui.Text(dl, fonts.Heading, big, sp, speed >= 0 ? Theme.SageDeep : Theme.RoseDeep);
+        Ui.Text(dl, fonts.Small, seedOnly ? "seed speed" : "milk speed", sp + new Vector2(bs.X + 8, bs.Y - Ui.Measure(fonts.Small, "Ag").Y - 2), Theme.InkSoft);
+        ImGui.Dummy(new Vector2(width, bs.Y + 4));
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(Units.Text("Everything speeding you up (or slowing you down) right now:\n" + string.Join("\n",
+                G.RateParts(true, seedOnly).Where(p => !p.Name.StartsWith("Seed (", StringComparison.Ordinal))
+                    .Select(p => $"{p.Name}: {(p.Multiplier >= 1 ? "+" : "")}{(p.Multiplier - 1) * 100:0}%"))));
         var status = StatusLine();
         if (status.Length > 0)
         {
@@ -1014,16 +955,16 @@ public sealed partial class MainWindow : Window
         var y = p.Y;
         var rows = new (string Icon, string Label, float Value, float Bonus, Vector4 Color, string Tip)[]
         {
-            ("hay", "Fed", cow.Hunger, cow.FedBonus, Theme.HoneyDeep, "Eat feed from your pantry. Better food gives a bigger bonus (wheat grain +4% up to Golden mash +15%)."),
-            ("water", "Watered", cow.Thirst, cow.WaterBonus, Theme.BlueDeep, "Drink at the trough (free, +4%) or have a Mineral block (+8%)."),
-            ("cushion", "Comfy", cow.Comfort, cow.ComfortBonus, Theme.RoseDeep, "Sit in your dairy 10 min for +30 min of Comfy (up to 1 h). It doesn't drain while you sit."),
-            ("clover", "Happy", cow.Mood, cow.HappyBonus, Theme.SageDeep, "Have a treat: clover, salt lick, cream clover or a quality treat."),
+            ("hay", "Fed", cow.Hunger, cow.FedBonus, Theme.HoneyDeep, "Your farmers feed you from the dairy's feed bin (Herd Care > Feed). Better feed gives a bigger bonus: wheat grain +8% up to golden mash +25%, as the owner unlocks it."),
+            ("water", "Watered", cow.Thirst, cow.WaterBonus, Theme.BlueDeep, $"Drink at the trough (free, +{Catalog.TroughBonus * 100:0}%), or a farmer brings you fresh water (+{Catalog.FarmerWater * 100:0}%)."),
+            ("cushion", "Comfy", cow.Comfort, cow.ComfortBonus, Theme.RoseDeep, $"Sit in your dairy 10 minutes for {Catalog.NeedMinutes:0} minutes of Comfy. It doesn't run down while you sit."),
+            ("clover", "Happy", cow.Mood, cow.HappyBonus, Theme.SageDeep, "A farmer grooming you (it gives a little Comfy too) or feeding you a baked treat, or the feeding bell. (Treats you buy give their own milk bonus instead, listed below.)"),
         };
 
         foreach (var r in rows)
         {
-            var left = r.Value / 100f * Catalog.NeedMinutes / (G.Where.InDairy ? Catalog.InDairyDrain : 1f);   // lasts twice as long in a dairy
-            var text = r.Value > 0 && r.Bonus > 0 ? $"+{r.Bonus * 100:0}% · {(left >= 1 ? $"{left:0}m" : "<1m")}" : "plain";
+            var left = r.Value / 100f * Catalog.NeedMinutes;   // each bonus lasts 30 minutes; the bar is how much of that is left
+            var text = r.Value > 0 && r.Bonus > 0 ? $"+{(r.Bonus + G.PerkBonus(r.Label)) * 100:0}% · {(left >= 1 ? $"{left:0}m" : "<1m")}" : "plain";
             // Comfy while sitting for it: how much longer until it's yours
             if (r.Label == "Comfy" && G.RestSettleLeft > TimeSpan.Zero)
                 text = $"sit {Math.Max(1, (int)Math.Ceiling(G.RestSettleLeft.TotalMinutes))}m more";
@@ -1034,6 +975,32 @@ public sealed partial class MainWindow : Window
         }
 
         ImGui.SetCursorScreenPos(new Vector2(p.X, y + 2));
+
+        // Every other bonus you have right now, with its %
+        var others = G.RateParts(true, seedOnly).Where(x => !x.Name.StartsWith("Seed (", StringComparison.Ordinal)
+                                                          && x.Name is not ("Fed" or "Watered" or "Comfy" or "Happy")).ToList();
+        if (others.Count > 0)
+        {
+            SubHeading("Other bonuses", width);
+            foreach (var o in others)
+            {
+                var pct = $"{(o.Multiplier >= 1 ? "+" : "")}{(o.Multiplier - 1) * 100:0}%";
+                var rowY = ImGui.GetCursorScreenPos();
+                Ui.Text(dl, fonts.Small, o.Name, rowY, o.Multiplier >= 1 ? Theme.Ink : Theme.RoseDeep);
+                var pw = Ui.Measure(fonts.Small, pct).X;
+                Ui.Text(dl, fonts.Small, pct, rowY + new Vector2(width - pw, 0), o.Multiplier >= 1 ? Theme.SageDeep : Theme.RoseDeep);
+                ImGui.Dummy(new Vector2(width, Ui.Measure(fonts.Small, "Ag").Y + 4));
+            }
+
+            Gap(4);
+        }
+
+        if (G.MuskOn)
+        {
+            Ui.Wrapped($"Wearing Velvet musk ({DairyGame.Wait(G.MuskLeft)} left): farmer care on you gives half as much again.", Theme.RoseDeep, width);
+            Gap(4);
+        }
+
         var notes = new List<(string, Vector4)>();
         var where = G.Where;
         if (G.Paused) notes.Add(("The game is paused (Developer settings).", Theme.InkSoft));
@@ -1075,7 +1042,7 @@ public sealed partial class MainWindow : Window
 
         if (cow.Taint > 0)
             notes.Add(("Your milk tastes off after the dump (one grade lower). Care tasks, milkings and creamery deliveries wear it off.", Theme.RoseDeep));
-        if (notes.Count == 0) notes.Add((G.Contented ? "Contented! Every bonus is going." : "Each use adds 30 minutes to a bar (up to an hour), then it drains as the bonus wears off. Bars wait while you're asleep or away, and running out never hurts.", Theme.SageDeep));
+        if (notes.Count == 0) notes.Add((G.Contented ? "Contented! Every bonus is going." : "Each bonus lasts 20 minutes. The same one can't go on top while it's going; a bigger one takes over. The feeding bell always adds on top, for 15 minutes. They wait while you're asleep or away, and running out never hurts.", Theme.SageDeep));
         foreach (var (t, c) in notes) Ui.Wrapped(t, c, width);
     }
 
@@ -1090,19 +1057,30 @@ public sealed partial class MainWindow : Window
         var problem = G.CareProblem();
         if (problem != null)
         {
-            var pw = Ui.Measure(fonts.Small, problem).X;
-            Ui.Text(dl, fonts.Small, FitText(problem, width * 0.6f), new Vector2(inMin.X + width - Math.Min(pw, width * 0.6f), inMin.Y + 1), Theme.RoseDeep);
+            // The first sentence, in full (the rest when you hover it)
+            var first = problem.Contains(". ") ? problem[..(problem.IndexOf(". ", StringComparison.Ordinal) + 1)] : problem;
+            var lines = WrapText(first, width * 0.62f);
+            var lh = Ui.Measure(fonts.Small, "Ag").Y;
+            for (var li = 0; li < lines.Count; li++)
+            {
+                var lw = Ui.Measure(fonts.Small, lines[li]).X;
+                Ui.Text(dl, fonts.Small, lines[li], new Vector2(inMin.X + width - lw, inMin.Y + 1 - (lines.Count - 1) * lh + li * lh), Theme.RoseDeep);
+            }
+
+            if (ImGui.IsMouseHoveringRect(new Vector2(inMin.X + width * 0.38f, inMin.Y - lh * lines.Count), new Vector2(inMin.X + width, inMin.Y + lh)))
+                ImGui.SetTooltip(problem);
         }
 
         var ok = problem == null;
         var cells = new List<(string Id, string Icon, string Title, string Sub, string Btn, string Color, bool Enabled, string? Tip, Action Act)>();
         var wcd = G.DrinkWait;
-        var wetFull = G.NeedFull(F.Cow.Thirst);
-        cells.Add(("##drink", "water", "Drink", wetFull ? "Watered is over an hour" : wcd > TimeSpan.Zero ? $"Ready in {DairyGame.Wait(wcd)}" : $"Free · Watered +{Catalog.TroughBonus * 100:0}%",
-            "Drink", "blue", ok && wcd <= TimeSpan.Zero && !wetFull, problem ?? (wetFull ? "Your Watered bar is over an hour. Drink again once it's under." : $"Free. Watered +{Catalog.TroughBonus * 100:0}%, +30 minutes."), () => G.Drink()));
+        var wetFull = !G.CanTakeBonus("Watered", Catalog.TroughBonus);
+        cells.Add(("##drink", "water", "Drink", wetFull ? "Watered bonus going" : wcd > TimeSpan.Zero ? $"Ready in {DairyGame.Wait(wcd)}" : $"Free · Watered +{Catalog.TroughBonus * 100:0}%",
+            "Drink", "blue", ok && wcd <= TimeSpan.Zero && !wetFull, problem ?? (wetFull ? "Your Watered bonus is going. Drink again once it runs out (a bigger one, like a farmer's fresh water, can still take over)." : $"Free. Watered +{Catalog.TroughBonus * 100:0}% for {G.FillMinutesNow} minutes."), () => G.Drink()));
         foreach (var item in Catalog.Feed)
         {
             if (!G.FeedUnlocked(item) || F.HiddenFeed!.Contains(item.Id)) continue;
+            if (G.Networked && Catalog.IsBinFeed(item.Id)) continue;   // farmers feed you from the feed bin (wheat grain is for the kitchen)
             var have = G.Count(item.Id);
             if (have <= 0) continue;
             var wait = item.HoldDays > 0 ? TimeSpan.Zero : G.FeedWait(item);
@@ -1115,16 +1093,16 @@ public sealed partial class MainWindow : Window
             var tip = problem ?? full ?? (qualityHeld ? $"Quality treats share a {Grades.QualityTreatHours:0}-hour cooldown." :
                 waiting ? $"Eating, drinking and treats each wait {Catalog.NeedCooldownMinutes:0} minutes between uses." : upOnly ?? $"{item.Desc}\n{Effects(item)}");
             var id = item.Id;
-            cells.Add(($"##feed{id}", item.Icon, item.Name, full != null ? $"{have} left · bar over an hour" : waiting ? $"{have} left · ready in {DairyGame.Wait(wait)}"
+            cells.Add(($"##feed{id}", item.Icon, item.Name, full != null ? $"{have} left · bonus going" : waiting ? $"{have} left · ready in {DairyGame.Wait(wait)}"
                     : upOnly != null ? $"{have} left · bonus only, no time" : $"{have} left · {Effects(item, true)}",
                 "Eat", "honey", ok && !waiting, tip, () => G.UseFeed(id)));
         }
 
         // Nothing to eat: the last card points at the Shop
         if (cells.Count == 1)
-            cells.Add(("##careshop", "hay", "Pantry empty", "Buy feed in the Shop", "Shop", "cream", true, "Buy feed and treats.", () => tab = TabShop));
+            cells.Add(("##careshop", "clover", "No treats", G.Networked ? "Buy treats in the Shop" : "Buy feed in the Shop", "Shop", "cream", true, G.Networked ? "Buy treats and tonics. Farmers feed you from the dairy's feed bin." : "Buy feed and treats.", () => tab = TabShop));
 
-        const float cellGap = 10f, cellH = 58f;
+        const float cellGap = 10f, cellH = 56f;
         var fits = Math.Clamp((int)((width + cellGap) / (230 + cellGap)), 2, 6);
         var more = cells.Count > fits ? cells.Count - (fits - 1) : 0;
         var perRow = more > 0 ? fits : Math.Min(fits, Math.Max(cells.Count, 3));   // at least three across, so a short row doesn't stretch
@@ -1149,9 +1127,13 @@ public sealed partial class MainWindow : Window
                 var tw = c1.X - (bw > 0 ? bw + 18 : 12) - (c0.X + 46);
                 var titleH = Ui.Measure(fonts.Label, "A").Y;
                 var subH = Ui.Measure(fonts.Small, "Ag").Y;
-                var ty = midY - (titleH + subH + 2) / 2;
-                Ui.Text(dl, fonts.Label, FitText(c.Title.ToUpperInvariant(), tw, fonts.Label), new Vector2(c0.X + 46, ty), Theme.Ink);
-                Ui.Text(dl, fonts.Small, FitText(c.Sub, tw), new Vector2(c0.X + 46, ty + titleH + 2), Theme.InkSoft);
+                var subLines = WrapText(c.Sub, tw);
+                var shownLines = Math.Min(2, subLines.Count);
+                var ty = midY - (titleH + subH * shownLines + 2) / 2;
+                Ui.Text(dl, fonts.Label, c.Title.ToUpperInvariant(), new Vector2(c0.X + 46, ty), Theme.Ink);
+                for (var li = 0; li < shownLines; li++)
+                    Ui.Text(dl, fonts.Small, li == 1 && subLines.Count > 2 ? string.Join(" ", subLines.Skip(1)) : subLines[li], new Vector2(c0.X + 46, ty + titleH + 2 + li * subH), Theme.InkSoft);
+                if (ImGui.IsMouseHoveringRect(c0, new Vector2(c1.X - (bw > 0 ? bw + 14 : 0), c1.Y))) ImGui.SetTooltip($"{c.Title}: {c.Sub}");
             }
             else
             {
@@ -1167,6 +1149,50 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>Shortens text with "..." to fit a width.</summary>
+    /// <summary>A line of coloured text that wraps at the panel's edge instead of running off it.</summary>
+    private static void TextLine(Vector4 color, string text)
+    {
+        ImGui.PushTextWrapPos(0f);
+        ImGui.TextColored(color, text);
+        ImGui.PopTextWrapPos();
+    }
+
+    /// <summary>Splits text into lines that fit the width (whole words; a word longer than the width gets its own line).</summary>
+    private List<string> WrapText(string text, float width, Dalamud.Interface.ManagedFontAtlas.IFontHandle? font = null)
+    {
+        font ??= fonts.Small;
+        var lines = new List<string>();
+        var line = "";
+        foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var test = line.Length == 0 ? word : line + " " + word;
+            if (line.Length > 0 && width > 10 && Ui.Measure(font, test).X > width)
+            {
+                lines.Add(line);
+                line = word;
+            }
+            else line = test;
+        }
+
+        if (line.Length > 0) lines.Add(line);
+        return lines;
+    }
+
+    /// <summary>Draws text wrapped to the width, line under line. Returns the height used.</summary>
+    private float TextWrapped(ImDrawListPtr dl, Dalamud.Interface.ManagedFontAtlas.IFontHandle? font, string text, Vector2 pos, float width, Vector4 color)
+    {
+        font ??= fonts.Small;
+        var lineH = Ui.Measure(font, "Ag").Y + 1;
+        var y = 0f;
+        foreach (var l in WrapText(text, width, font))
+        {
+            Ui.Text(dl, font, l, pos + new Vector2(0, y), color);
+            y += lineH;
+        }
+
+        return y;
+    }
+
     private string FitText(string text, float width, Dalamud.Interface.ManagedFontAtlas.IFontHandle? font = null)
     {
         font ??= fonts.Small;
@@ -1186,14 +1212,15 @@ public sealed partial class MainWindow : Window
 
         var ok = problem == null;
         var wcd = G.DrinkWait;
-        if (Row("##drink", "water", "Drink", G.NeedFull(F.Cow.Thirst) ? "Watered is over an hour" : wcd > TimeSpan.Zero ? $"Ready in {DairyGame.Wait(wcd)}" : $"Free · Watered +{Catalog.TroughBonus * 100:0}%, +30m", "Drink", "blue",
-                ok && wcd <= TimeSpan.Zero && !G.NeedFull(F.Cow.Thirst), problem, width))
+        if (Row("##drink", "water", "Drink", !G.CanTakeBonus("Watered", Catalog.TroughBonus) ? "Watered bonus going" : wcd > TimeSpan.Zero ? $"Ready in {DairyGame.Wait(wcd)}" : $"Free · Watered +{Catalog.TroughBonus * 100:0}% for {G.FillMinutesNow}m", "Drink", "blue",
+                ok && wcd <= TimeSpan.Zero && G.CanTakeBonus("Watered", Catalog.TroughBonus), problem, width))
             G.Drink();
 
         var shown = 0;
         foreach (var item in Catalog.Feed)
         {
             if (!G.FeedUnlocked(item) || F.HiddenFeed!.Contains(item.Id)) continue;
+            if (G.Networked && Catalog.IsBinFeed(item.Id)) continue;   // farmers feed you from the feed bin
             var have = G.Count(item.Id);
             if (have <= 0) continue;   // Care only lists what you have right now (the Pantry can show the rest)
             shown++;
@@ -1206,13 +1233,13 @@ public sealed partial class MainWindow : Window
             var waiting = wait > TimeSpan.Zero || full != null;
             var tip = problem ?? full ?? (have <= 0 ? "Buy more in the Shop." : qualityHeld ? $"Quality treats share a {Grades.QualityTreatHours:0}-hour cooldown." :
                 waiting ? $"Eating, drinking and treats each wait {Catalog.NeedCooldownMinutes:0} minutes between uses." : upOnly ?? item.Desc);
-            var sub = full != null ? $"{have} left · bar over an hour" : waiting ? $"{have} left · ready in {DairyGame.Wait(wait)}"
+            var sub = full != null ? $"{have} left · bonus going" : waiting ? $"{have} left · ready in {DairyGame.Wait(wait)}"
                 : upOnly != null ? $"{have} left · {upOnly}" : $"{have} left · {Effects(item)}";
             if (Row($"##feed{item.Id}", item.Icon, item.Name, sub, "Eat", "honey", ok && have > 0 && !waiting, tip, width))
                 G.UseFeed(item.Id);
         }
 
-        if (shown == 0) Ui.Wrapped("Your pantry is empty. Buy feed in the Shop.", Theme.InkSoft, width);
+        if (shown == 0) Ui.Wrapped(G.Networked ? "No treats in your pantry. Buy them in the Shop (farmers feed you from the dairy's feed bin)." : "Your pantry is empty. Buy feed in the Shop.", Theme.InkSoft, width);
         Gap(4);
         if (ImGui.SmallButton("Open pantry##carepantry")) tab = TabPantry;
         ImGui.SameLine();
@@ -1252,23 +1279,36 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>What a food or treat does; short leaves out the extras (for the small Care cards; the tooltip has it all).</summary>
-    private static string Effects(FeedItem f, bool short_ = false)
+    private string Effects(FeedItem f, bool short_ = false, bool fedByFarmer = false)
     {
+        // On the network a treat you buy is its own milk bonus for a while; your bars come from farmers, the bell, drinking and resting
+        var ownBonus = G.InNetDairy && !fedByFarmer && !Catalog.IsBinFeed(f.Id) && (f.Water != 0 || f.Happy != 0);
         if (short_)
         {
+            if (ownBonus) return $"milk +{Math.Max(f.Water, f.Happy) * 100:0}% {Catalog.TreatMinutes(f)}m";
             var main = f.Fed != 0 ? $"Fed +{f.Fed * 100:0}%" : f.Water != 0 ? $"Watered +{f.Water * 100:0}%" : f.Happy != 0 ? $"Happy +{f.Happy * 100:0}%"
-                : f.Quality != 0 ? $"+{f.Quality:0} quality" : f.HoldDays != 0 ? $"holds grade {f.HoldDays}d" : f.BoostMinutes != 0 ? $"boost {f.BoostMinutes}m" : "";
+                : f.Quality != 0 ? $"+{f.Quality:0} quality" : f.HoldDays != 0 ? $"holds grade {f.HoldDays}d" : f.BoostMinutes != 0 ? $"boost {f.BoostMinutes}m"
+                : f.DropsMinutes != 0 ? $"+{Catalog.DropsBonus * 100:0}% {f.DropsMinutes}m" : f.BalmMilkings != 0 ? $"+{Catalog.BalmBonus * 100:0}% x{f.BalmMilkings}"
+                : f.OilMinutes != 0 ? $"jugs x2 {f.OilMinutes}m" : f.RestHours != 0 ? $"tired {f.RestHours}h later" : "";
             return main;
         }
 
         var parts = new List<string>();
-        if (f.Fed != 0) parts.Add($"Fed +{f.Fed * 100:0}%");
-        if (f.Water != 0) parts.Add($"Watered +{f.Water * 100:0}%");
-        if (f.Happy != 0) parts.Add($"Happy +{f.Happy * 100:0}%");
-        if (f.Fed != 0 || f.Water != 0 || f.Happy != 0) parts.Add("+30m");
-        if (f.BoostMinutes != 0) parts.Add($"boost {f.BoostMinutes}m");
+        if (ownBonus) parts.Add($"milk +{Math.Max(f.Water, f.Happy) * 100:0}% for {Catalog.TreatMinutes(f)}m (your bars aren't touched)");
+        else
+        {
+            if (f.Fed != 0) parts.Add($"Fed +{f.Fed * 100:0}%");
+            if (f.Water != 0) parts.Add($"Watered +{f.Water * 100:0}%");
+            if (f.Happy != 0) parts.Add($"Happy +{f.Happy * 100:0}%");
+            if (f.Fed != 0 || f.Water != 0 || f.Happy != 0) parts.Add($"for {G.FillMinutesNow}m");
+        }
+        if (f.BoostMinutes != 0 && !ownBonus) parts.Add($"milk +{Catalog.TreatBonus * 100:0}% for {f.BoostMinutes}m (not on top of another boost)");
         if (f.HoldDays != 0) parts.Add($"no grade slip for {f.HoldDays} days");
         if (f.Quality != 0) parts.Add($"+{f.Quality:0} milk quality");
+        if (f.DropsMinutes != 0) parts.Add($"milk and seed +{Catalog.DropsBonus * 100:0}% for {f.DropsMinutes}m");
+        if (f.BalmMilkings != 0) parts.Add($"next {f.BalmMilkings} hand milkings +{Catalog.BalmBonus * 100:0}%");
+        if (f.OilMinutes != 0) parts.Add($"jugs fill twice as fast for {f.OilMinutes}m");
+        if (f.RestHours != 0) parts.Add($"tired {f.RestHours} hours later today");
         return string.Join(", ", parts);
     }
 
@@ -1302,7 +1342,7 @@ public sealed partial class MainWindow : Window
         var how = !G.Where.InDairy ? "Not being milked. Go to your dairy to get milked."
             : G.Stalls.Count == 0 ? "Not being milked. Your dairy has no stalls yet; a farmer can still hand milk you."
             : "Not being milked. Sit on a stall, or have a farmer stand close and press Milk on you.";
-        ImGui.TextColored(Theme.InkSoft, how);
+        Ui.Wrapped(how, Theme.InkSoft, width);
         var buttons = new List<Btn>();
         var starts = new List<Action>();
         if (!G.AutoStall)
@@ -1324,90 +1364,219 @@ public sealed partial class MainWindow : Window
 
     private void DrawCreamery(Vector2 min, Vector2 max)
     {
-        var labels = G.CanCarry ? new[] { "Your pay", "Customer orders", "Deliveries" } : new[] { "Your pay" };
-        var top = SubTabs("creamery", labels, min, max.X - min.X);
+        // The seed market is for every member (owners buy and sell; others can see it)
+        var labels = new List<string> { "Your pay" };
+        if (G.CanCarry && G.Networked) labels.Add("Deliveries");
+        if (G.Networked && F.NetMember != null) labels.Add("Seed market");
+        if (G.Networked) labels.Add("Breeding season");
+        min.Y = DrawTiles(min, max.X, CreameryTiles());
+        var top = SubTabs("creamery", labels.ToArray(), min, max.X - min.X);
         var (cmin, cmax) = Column(top, max, 760);
-        switch (G.CanCarry ? Sub("creamery") : 0)
+        var pick = labels[Math.Clamp(Sub("creamery"), 0, labels.Count - 1)];
+        switch (pick)
         {
-            case 0: Panel("##pay", cmin, cmax, "Your pay", DrawPay); return;
-            case 1: Panel("##orders", cmin, cmax, "Creamery orders", DrawOrders, true); return;
-            default: Panel("##netorders", cmin, cmax, "Deliveries to other dairies", DrawNetOrders, true); return;
+            case "Deliveries": Panel("##netorders", cmin, cmax, "Deliveries to other dairies", DrawNetOrders, true); return;
+            case "Seed market": Panel("##seedmarket", cmin, cmax, "Seed market", DrawSeedMarket, true); return;
+            case "Breeding season": Panel("##season", cmin, cmax, "Breeding season", DrawSeason, true); return;
+            default: Panel("##pay", cmin, cmax, "Your pay", DrawPay); return;
         }
     }
 
-    /// <summary>What the dairy pays per oz, by grade, the moment you're milked.</summary>
+    /// <summary>
+    /// The Breeding season: the first Friday to Sunday of every month, dairies pour seed into one meter for the whole
+    /// network. Its tiers give everyone milk and seed a bonus until a week after it closes.
+    /// </summary>
+    private void DrawSeason(float width)
+    {
+        G.Net.RefreshSeason();
+        var s = G.Net.Season;
+        if (s == null)
+        {
+            TextLine(G.Net.SeasonError != null ? Theme.Warn : Theme.InkSoft, G.Net.SeasonError != null ? $"Couldn't load the season: {G.Net.SeasonError} (trying again)" : "Loading...");
+            return;
+        }
+
+        var now = DairyGame.UnixNow;
+        using (fonts.For(fonts.Heading, s.Name)!.Push()) TextLine(Theme.Ink, s.Name);
+        Ui.Wrapped(s.Open ? $"Open now, until {DayClock.Show(s.Closes)} (Central time)."
+            : now < s.Opens ? $"Opens {DayClock.Show(s.Opens)} (Central time)."
+            : $"Closed. The next one, {s.NextName}, opens {DayClock.Show(s.NextOpens)} (Central time).", s.Open ? Theme.SageDeep : Theme.InkSoft, width);
+        Gap(6);
+
+        // The network's meter, with its tiers marked
+        var top = s.Tiers.Count > 0 ? s.Tiers[^1].Oz : 1;
+        TextLine(Theme.Ink, $"{Units.Oz(s.Total, "0.#")} poured by every dairy" + (s.Pct > 0 ? $" · everyone's milk and seed +{s.Pct}%" : ""));
+        var dl = ImGui.GetWindowDrawList();
+        var p = ImGui.GetCursorScreenPos();
+        Ui.Bar(dl, p + new Vector2(0, 6), p + new Vector2(width, 16), Math.Clamp(s.Total / top, 0, 1), Theme.BlueDeep);
+        foreach (var t in s.Tiers)
+        {
+            var x = p.X + width * Math.Clamp(t.Oz / top, 0, 1);
+            dl.AddLine(new Vector2(x, p.Y + 2), new Vector2(x, p.Y + 20), Ui.U(s.Total >= t.Oz ? Theme.SageDeep : Theme.StoneDeep), 2f);
+        }
+
+        ImGui.Dummy(new Vector2(width, 24));
+        foreach (var t in s.Tiers)
+            TextLine(s.Total >= t.Oz ? Theme.SageDeep : Theme.InkSoft, $"{Units.Oz(t.Oz, "0")}: +{t.Pct}% milk and seed for everyone" + (s.Total >= t.Oz ? "  · reached" : ""));
+        if (s.Pct > 0 && s.BonusUntil > now) TextLine(Theme.InkSoft, $"The bonus lasts until {DayClock.Show(s.BonusUntil)}.");
+
+        SubHeading("Your dairy", width);
+        TextLine(Theme.Ink, $"Poured this season: {Units.Oz(s.Mine, "0.#")} · seed tank: {Units.Oz(s.Tank, "0.#")}");
+        if (s.CanPour && s.Open)
+        {
+            var amounts = new[] { 1f, 5f, 10f, (float)Math.Floor(s.Tank * 10) / 10 };
+            foreach (var (oz, i) in amounts.Select((a, i) => (a, i)))
+            {
+                if (i == 3 && (oz < 0.5f || oz <= 10f)) continue;
+                if (i > 0) ImGui.SameLine();
+                var label = i == 3 ? $"Pour all ({Units.Oz(oz, "0.#")})" : $"Pour {Units.Oz(oz, "0")}";
+                var ok = s.Tank >= oz;
+                if (!ok) ImGui.BeginDisabled();
+                if (ImGui.Button($"{label}##pour{i}")) G.SeasonPour(oz);
+                if (!ok) ImGui.EndDisabled();
+            }
+
+            TextLine(Theme.InkSoft, $"Each oz gives your dairy {s.XpPerOz} dairy xp, and you 1 farmer xp.");
+        }
+        else if (!s.CanPour) Ui.Wrapped("Farmers and the owner pour the dairy's seed.", Theme.InkSoft, width);
+
+        SubHeading(s.Open || now < s.Closes ? "Top dairies" : "This season's champions", width);
+        if (s.Top.Count == 0) Ui.Wrapped("No seed poured yet.", Theme.InkSoft, width);
+        foreach (var r in s.Top)
+            TextLine(r.Mine ? Theme.RoseDeep : r.Rank <= 3 ? Theme.HoneyDeep : Theme.Ink,
+                $"{r.Rank}. {r.Name} · {Units.Oz(r.Oz, "0.#")}" + (r.Rank <= 3 && !string.IsNullOrEmpty(r.Title) ? $" · {r.Title}" : ""));
+
+        Gap(6);
+        Ui.Wrapped("Every month, the first Friday to Sunday (Central time). Pour seed from your dairy's seed tank into the meter for the whole network. " +
+                   "Each tier it reaches gives everyone milk and seed a bonus, from then until a week after the season closes. " +
+                   "When it closes, the top three dairies carry Season champion, runner-up and third on the Dairies list until the next one.", Theme.InkSoft, width);
+    }
+
+    /// <summary>How you're paid since 0.9.99: your daily quota and daily goals (milking itself doesn't pay).</summary>
     private void DrawPay(float width)
     {
-        Ui.Wrapped("You don't sell milk yourself: the dairy pays you for every ounce the moment you're milked, at a stall or by a farmer's hand. " +
-                   "The milk goes into the dairy's tank, and farmers and the owner deliver it to customers.", Theme.InkSoft, width);
-        Gap(8);
+        Ui.Wrapped("You're paid for reaching your daily quota, not per ounce. A farmer or the owner sets its size; reach it and claim it in Goals once a day. "
+                   + "Your milk goes into the dairy's tank, and farmers deliver it to other dairies and the Grand Creamery (which pays them and the dairy fund).", Theme.InkSoft, width);
+        Gap(6);
+        void QuotaLine(string title, float have, float need, string fmt, string what, int coins)
+        {
+            SubHeading(title, width);
+            Ui.Wrapped($"{Units.Oz(have, fmt)} / {Units.Oz(need, fmt)} {what} today · pays {coins:N0} coins", have >= need - 0.0001f ? Theme.SageDeep : Theme.Ink, width);
+            var cur0 = ImGui.GetCursorScreenPos();
+            Ui.Bar(ImGui.GetWindowDrawList(), cur0 + new Vector2(0, 4), cur0 + new Vector2(Math.Min(width, 360), 12), need > 0 ? Math.Clamp(have / need, 0, 1) : 0, Theme.HoneyDeep);
+            ImGui.Dummy(new Vector2(width, 16));
+        }
+
+        if (G.ProducesMilk) QuotaLine("Your cow quota", F.DayOz, G.CowQuotaNeed, "0.#", "of milk", G.CowQuotaCoins);
+        if (G.ProducesSeed) QuotaLine("Your bull quota", F.DaySeedOz, G.BullQuotaNeed, "0.##", "of seed", G.BullQuotaCoins);
+
+        if (G.IsFarmer)
+        {
+            SubHeading("Farmers", width);
+            Ui.Wrapped("Farmers don't make anything, so they have no quota: they earn by delivering milk. Drop it off at other dairies (the Grand Creamery pays you, and your dairy fund gets 2 coins an oz), "
+                       + "fill other dairies' buy orders, and hand milk the herd (25% of what the milk is worth). Farmer goals pay too.", Theme.InkSoft, width);
+        }
+
+        Gap(4);
+        SubHeading("How much", width);
+        Ui.Wrapped($"A farmer or the owner types your quota in: {Catalog.QuotaMinOz} to {Catalog.QuotaMaxOz} oz of milk a day for a cow ({Catalog.QuotaDefaultOz} until they set it), "
+                   + $"{Catalog.QuotaMinSeed:0.#} to {Catalog.QuotaMaxSeed:0.#} oz of seed for a bull ({Catalog.QuotaDefaultSeed:0} until they set it). "
+                   + $"It pays {Catalog.QuotaCoinsPerOz:0} coins an oz of milk ({Catalog.QuotaCoinsPerSeedOz:0} an oz of seed) at Grade C, more at better grades.", Theme.InkSoft, width);
+        Gap(4);
+        SubHeading("Your grade raises it", width);
         var cur = G.CurrentGrade;
         for (var g = Grades.Count - 1; g >= 0; g--)
         {
             var grade = g;
             ListRow(c => Ui.Seal(ImGui.GetWindowDrawList(), c, 22, Grades.Name(grade), Theme.GradeColor(grade)),
                 $"Grade {Grades.Name(g)} · {Grades.All[g].Blurb}" + (g == cur ? "  ·  yours now" : ""), g == cur ? Theme.RoseDeep : Theme.Ink,
-                new[] { new Line(Units.PerOz(G.PayRate(g)) + (g > 0 ? $" · milks {Catalog.GradeBoost[g] * 100:0}% faster, {Catalog.GradeBoost[g] * 100:0}% more milk" : ""), Theme.HoneyDeep) }, Array.Empty<Btn>(), width);
+                new[] { new Line($"Quota pays x{Catalog.QuotaGradeMult[g]:0.##}" + (g > 0 ? $" · you're milked {Catalog.GradeBoost[g] * 100:0}% faster" : ""), Theme.HoneyDeep) }, Array.Empty<Btn>(), width);
         }
 
         Gap(4);
         var bonus = (G.DairyPayBonus - 1) * 100;
-        ImGui.TextColored(Theme.InkSoft, $"Dairy level bonus: +{bonus:0}% · your looks bonus: +{(G.PriceBonus - 1) * 100:0}%");
-        if (G.Networked) ImGui.TextColored(Theme.InkSoft, "Each dairy level raises pay by 2%. Hand milking also pays your farmer a share (not taken from you).");
-        ImGui.TextColored(Theme.InkSoft, $"Milk given today: {Units.Oz(F.DayOz, "0.#")}" + (F.DayOz >= Catalog.DailyPaidOz ? $" · paid for {Units.Oz(Catalog.DailyPaidOz, "N0")} (the most a day); more still gives xp" : ""));
-        var rate = Catalog.TaperRate(F.DayEarned);
-        ImGui.TextColored(rate < 1f ? Theme.HoneyDeep : Theme.InkSoft,
-            rate >= 1f ? $"Earned today: {F.DayEarned:N0} · full pay until {Catalog.FullEarnings:N0}"
-                : rate >= 0.5f ? $"Earned today: {F.DayEarned:N0} · pay is at half until {Catalog.HalfEarnings:N0}, then a tenth"
-                : $"Earned today: {F.DayEarned:N0} · pay is at a tenth until the daily reset");
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip($"Everything the game pays you in a day (milking, hand milking shares, orders, goals, awards) counts together.\n" +
-                             $"The first {Catalog.FullEarnings:N0} coins are paid in full, then half up to {Catalog.HalfEarnings:N0}, then a tenth.\n" +
-                             "XP is never reduced, and coins from other players (shelf sales, buy orders) aren't counted. Resets with the daily reset.");
+        TextLine(Theme.InkSoft, $"Dairy level bonus: +{bonus:0}% · your looks bonus: +{(G.PriceBonus - 1) * 100:0}% (both raise your quota pay)");
+        TextLine(Theme.InkSoft, $"Milk given today: {Units.Oz(F.DayOz, "0.#")}");
+        TextLine(Theme.InkSoft, $"Earned today: {F.DayEarned:N0}" + (G.ProducesSeed ? $" · seed: {F.DaySeedEarned:N0}" : ""));
+        TextLine(G.Tired ? Theme.HoneyDeep : Theme.InkSoft, G.Tired
+            ? $"Tired: after {G.TiredHours} hours of milk today, milk comes in at half speed until the daily reset (midnight Central time)."
+            : $"No daily limit on pay. After {G.TiredHours} hours of milk in a day you get tired: milk comes in at half speed until the daily reset (midnight Central time).");
     }
 
     /// <summary>One line on what you carry, with a button to the Kitchen where jugs are filled.</summary>
     internal void JugsNote(float width)
     {
-        ImGui.TextColored(Theme.Ink, $"Your jugs: {Units.Num(G.Carried, "0.#")} / {Units.Num(G.MaxCarry)} {Units.Unit}");
+        TextLine(Theme.Ink, $"Your jugs: {Units.Num(G.Carried, "0.#")} / {Units.Num(G.MaxCarry)} {Units.Unit}");
         ImGui.SameLine();
         if (ImGui.SmallButton("Fill jugs##jugsnote")) plugin.Kitchen.IsOpen = true;
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("Jugs are filled from the dairy tank at the top of the Kitchen window."));
         Gap(4);
     }
 
-    private void DrawOrders(float width)
+    // Summary tiles for the Market and Progress pages (the same look as Dairy > Overview)
+    private static Tile LevelTile(string title, int xp, Vector4 color)
     {
-        var orders = F.Orders!;
-        JugsNote(width);
-        if (orders.Count == 0) Ui.Wrapped("No orders right now.", Theme.InkSoft, width);
+        var (lvl, into, need) = Leveling.FromXp(xp);
+        return new Tile(title, $"{lvl}", need == 0 ? "Max level" : $"{into:N0} / {need:N0} xp to {lvl + 1}", need == 0 ? 1 : (float)into / need, color);
+    }
 
-        foreach (var o in orders.ToList())
+    private Tile CoinsTile() => new("Coins", $"{F.Coins:N0}", "to spend in the Shop", -1, Theme.HoneyDeep);
+
+    private Tile[] ShopTiles()
+    {
+        var list = new List<Tile> { CoinsTile() };
+        if (G.ProducesMilk || G.ProducesSeed)
         {
-            var have = G.Carried;
-            var can = G.CanFill(o);
-            var clicked = ListRow(Ico("bottle"), o.Customer, Theme.Ink,
-                new[]
-                {
-                    new Line($"{Units.Oz(o.Oz)} of milk", Theme.InkSoft),
-                    new Line($"Pays {o.Coins} coins · {o.Xp} xp", Theme.HoneyDeep),
-                    new Line($"You have {Units.Num(Math.Min(have, o.Oz), "0")} of {Units.Num(o.Oz)} {Units.Unit}", can ? Theme.SageDeep : Theme.InkSoft),
-                },
-                new[]
-                {
-                    new Btn($"##decl{o.Id}", "Pass", "cream", true, "Turn it down. A new order comes in 20 minutes."),
-                    new Btn($"##fill{o.Id}", "Deliver", "sage", can, can ? null : "Not enough milk of that grade yet."),
-                }, width, have / o.Oz, can ? Theme.SageDeep : Theme.BlueDeep);
-            if (clicked == 0) G.Decline(o);
-            else if (clicked == 1) G.Fill(o);
+            // The next level that unlocks something for you
+            var lvl = G.ProducesMilk ? G.Level : G.BullLevel;
+            var next = "";
+            var at = 0;
+            for (var l = lvl + 1; l <= Leveling.MaxLevel && at == 0; l++)
+                if (G.CowUnlocksAt(l).FirstOrDefault() is { } n) { next = n; at = l; }
+            list.Add(new(G.ProducesMilk ? "Cow level" : "Bull level", $"{lvl}", at > 0 ? $"Next reward at {at}: {next}" : "Every reward is yours", -1, Theme.RoseDeep));
+            var milk = G.ProducesMilk ? F.Cow.Milk : F.Cow.Seed;
+            var cap = G.ProducesMilk ? G.Capacity : G.SeedCapacity;
+            list.Add(new(G.ProducesMilk ? "Bottles" : "Vials", $"{G.BottleCount} x {Units.Oz(G.ProducesMilk ? G.BottleSize : G.VialSize, G.ProducesMilk ? "0" : "0.#")}",
+                G.ProducesMilk ? $"{G.BottleName}s · {Units.Oz(milk, "0.#")} in them now" : $"{Units.Oz(milk, "0.##")} of seed in them now", cap > 0 ? milk / cap : 0, Theme.BlueDeep));
         }
 
-        if (orders.Count < 3)
+        if (G.CanCarry)
+            list.Add(new("Farmer tank", Units.Oz(G.MaxCarry, "0"), $"{Units.Oz(G.Carried, "0.#")} in your jugs", G.MaxCarry > 0 ? G.Carried / G.MaxCarry : 0, Theme.SageDeep));
+        return list.ToArray();
+    }
+
+    private Tile[] CreameryTiles()
+    {
+        var list = new List<Tile>();
+        if (G.ProducesMilk)
+            list.Add(new("Cow quota", $"{Units.Num(F.DayOz, "0.#")} / {Units.Num(G.CowQuotaNeed, "0.#")}", $"milk today · pays {G.CowQuotaCoins:N0}",
+                G.CowQuotaNeed > 0 ? F.DayOz / G.CowQuotaNeed : 0, Theme.HoneyDeep));
+        if (G.ProducesSeed)
+            list.Add(new("Bull quota", $"{Units.Num(F.DaySeedOz, "0.##")} / {Units.Num(G.BullQuotaNeed, "0.##")}", $"seed today · pays {G.BullQuotaCoins:N0}",
+                G.BullQuotaNeed > 0 ? F.DaySeedOz / G.BullQuotaNeed : 0, Theme.HoneyDeep));
+        if (G.ProducesMilk || G.ProducesSeed)
         {
-            var wait = F.NextOrderUtc - DateTime.UtcNow;
-            ImGui.TextColored(Theme.InkSoft, wait.TotalSeconds > 0 ? $"Next order in {Mins(wait)}." : "A new order is on its way.");
+            var g = G.ProducesMilk ? G.CurrentGrade : G.SeedGrade;
+            list.Add(new("Grade", Grades.Name(g), $"quota pays x{Catalog.QuotaGradeMult[g]:0.##}", -1, Theme.GradeColor(g)));
         }
 
+        if (G.CanCarry && G.Networked)
+            list.Add(new("Drop-offs left", Units.Oz(G.DeliverLeft, "0"), $"{Math.Max(0, Catalog.DeliveriesPerDay - F.DayDeliveries)} of {Catalog.DeliveriesPerDay} deliveries left", -1, Theme.SageDeep));
+        list.Add(new("Earned today", $"{F.DayEarned:N0}", "coins", -1, Theme.HoneyDeep));
+        return list.ToArray();
+    }
+
+    private Tile[] ProgressTiles()
+    {
+        var list = new List<Tile>();
+        if (G.ProducesMilk) list.Add(LevelTile("Cow level", F.Xp, Theme.RoseDeep));
+        if (G.ProducesSeed) list.Add(LevelTile("Bull level", F.BullXp, Theme.BlueDeep));
+        if (G.IsFarmer) list.Add(LevelTile("Farmer level", F.FarmerXp, Theme.SageDeep));
+        var goals = G.Goals();
+        var done = goals.Count(x => x.Have >= x.Need - 0.0001f);
+        list.Add(new("Goals today", $"{done} / {goals.Count}", done == goals.Count && goals.Count > 0 ? "all done: claim them on Today" : "resets at midnight Central time",
+            goals.Count > 0 ? (float)done / goals.Count : 0, Theme.HoneyDeep));
+        return list.ToArray();
     }
 
     // =====================================================================
@@ -1416,7 +1585,8 @@ public sealed partial class MainWindow : Window
 
     private void DrawShop(Vector2 min, Vector2 max)
     {
-        var sub = SubTabs("shop", G.CanCarry ? new[] { "Feed & treats", "Upgrades", "Bottles", "Farmer tank" } : new[] { "Feed & treats", "Upgrades", "Bottles" }, min, max.X - min.X);
+        min.Y = DrawTiles(min, max.X, ShopTiles());
+        var sub = SubTabs("shop", G.CanCarry ? new[] { "Feed & treats", "Level rewards", "Farmer tank" } : new[] { "Feed & treats", "Level rewards" }, min, max.X - min.X);
         var mid = (min.X + max.X) / 2;
         switch (Sub("shop"))
         {
@@ -1425,11 +1595,7 @@ public sealed partial class MainWindow : Window
                 Panel("##treatshop", new Vector2(mid + 7, sub.Y), max, "Quality treats", w => DrawFeedShop(w, true), true);
                 break;
             case 1:
-                Panel("##upgrades", sub, new Vector2(mid - 7, max.Y), "Comfort and care", w => DrawUpgradeShop(w, false));
-                Panel("##looks", new Vector2(mid + 7, sub.Y), max, "Things to wear", w => DrawUpgradeShop(w, true), true);
-                break;
-            case 2:
-                Panel("##bottleshop", sub, new Vector2(mid - 7, max.Y), "Bottles", DrawBottleShop);
+                Panel("##rewards", sub, new Vector2(mid - 7, max.Y), "Rewards by level", DrawLevelRewards);
                 Panel("##bottlenow", new Vector2(mid + 7, sub.Y), max, "Your bottles now", DrawBottleSummary, true);
                 break;
             default:
@@ -1443,7 +1609,7 @@ public sealed partial class MainWindow : Window
 
     private void DrawFarmerTankShop(float width)
     {
-        Ui.Wrapped("Farmers and owners carry milk from the dairy tank to customers, other dairies and the Grand Creamery. A bigger tank carries more per trip. New sizes unlock with your farmer level.",
+        Ui.Wrapped("Farmers and owners carry milk from the dairy tank to other dairies and the Grand Creamery. A bigger tank carries more per trip. New sizes unlock with your farmer level.",
             Theme.InkSoft, width);
         Gap(6);
         UpgradeRow(Catalog.Upgrades.First(u => u.Id == "farmtank"), width);
@@ -1453,19 +1619,19 @@ public sealed partial class MainWindow : Window
         for (var i = 0; i < Catalog.FarmerTankSizes.Length; i++)
         {
             var owned = i <= G.FarmerTankTier;
-            ImGui.TextColored(owned ? Theme.SageDeep : Theme.InkSoft,
+            TextLine(owned ? Theme.SageDeep : Theme.InkSoft,
                 $"{Catalog.FarmerTankNames[i]} · {Units.Oz(Catalog.FarmerTankSizes[i])}" + (i == 0 ? " · everyone starts with it" : $" · farmer level {tank.Unlocks[i - 1]}, {tank.Prices[i - 1]:N0} coins"));
         }
     }
 
     private void DrawFarmerTankSummary(float width)
     {
-        ImGui.TextColored(Theme.Ink, $"{G.FarmerTankName} · holds {Units.Oz(G.MaxCarry)}");
-        ImGui.TextColored(Theme.InkSoft, $"Carrying {Units.Oz(G.Carried, "0.#")} · farmer level {G.FarmerLevel}");
+        TextLine(Theme.Ink, $"{G.FarmerTankName} · holds {Units.Oz(G.MaxCarry)}");
+        TextLine(Theme.InkSoft, $"Carrying {Units.Oz(G.Carried, "0.#")} · farmer level {G.FarmerLevel}");
         var cur = ImGui.GetCursorScreenPos();
         Ui.Bar(ImGui.GetWindowDrawList(), cur + new Vector2(0, 6), cur + new Vector2(Math.Min(width, 360), 14), G.MaxCarry > 0 ? Math.Clamp(G.Carried / G.MaxCarry, 0, 1) : 0, Theme.BlueDeep);
         ImGui.Dummy(new Vector2(width, 20));
-        Ui.Wrapped("Fill it at your dairy (Roles > Farmer > Kitchen). Farmer xp comes from hand milking, grooming, cleaning stalls, baking, filling jugs, deliveries and contracts.", Theme.InkSoft, width);
+        Ui.Wrapped("Fill it at your dairy (Herd > Kitchen). Farmer xp comes from hand milking, grooming, cleaning stalls, baking, filling jugs, deliveries and contracts.", Theme.InkSoft, width);
     }
 
     private void DrawBottleShop(float width)
@@ -1477,10 +1643,10 @@ public sealed partial class MainWindow : Window
 
     private void DrawBottleSummary(float width)
     {
-        ImGui.TextColored(Theme.Ink, $"{G.BottleCount} × {G.BottleName} ({Units.Oz(G.BottleSize, "0")})");
-        ImGui.TextColored(Theme.InkSoft, $"Holds {Units.Oz(G.Capacity, "0")} in all");
+        TextLine(Theme.Ink, $"{G.BottleCount} × {G.BottleName} ({Units.Oz(G.BottleSize, "0")})");
+        TextLine(Theme.InkSoft, $"Holds {Units.Oz(G.Capacity, "0")} in all");
         var rate = G.ProductionPerMinute();
-        if (rate > 0) ImGui.TextColored(Theme.InkSoft, $"Fills from empty in about {DairyGame.Wait(TimeSpan.FromMinutes(G.Capacity / rate))} at your current speed");
+        if (rate > 0) TextLine(Theme.InkSoft, $"Fills from empty in about {DairyGame.Wait(TimeSpan.FromMinutes(G.Capacity / rate))} at your current speed");
         Gap(6);
         var cur = ImGui.GetCursorScreenPos();
         var bh = 150f;
@@ -1564,6 +1730,25 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>Cow, bull and shared upgrades: free rewards at their level since 0.9.99 (only farmer tanks are bought).</summary>
+    private void DrawLevelRewards(float width)
+    {
+        Ui.Wrapped("These come free as you level: no coins needed. Coins go on food, treats, tonics and your dairy's fund.", Theme.InkSoft, width);
+        Gap(4);
+        var rows = new List<(int Level, Upgrade U, int Step)>();
+        foreach (var u in Catalog.Upgrades.Where(u => u.LevelReward && (!u.Bull || G.IsBull) && (!u.Cow || G.IsCow)))
+            for (var i = 0; i < u.Unlocks.Length; i++) rows.Add((u.Unlocks[i], u, i));
+        foreach (var (lvl, u, step) in rows.OrderBy(r => r.Level).ThenBy(r => r.U.Bull))
+        {
+            var have = G.Owned(u.Id) > step;
+            var name = u.Name + (u.MaxLevel > 1 ? $" {step + 1}" : "");
+            var who = u.Bull ? "Bull level" : "Level";
+            ListRow(Ico(u.Icon, have ? 1f : 0.5f), name, have ? Theme.Ink : Theme.InkSoft,
+                new[] { new Line(have ? $"Yours · {who.ToLowerInvariant()} {lvl}" : $"{who} {lvl}", have ? Theme.SageDeep : Theme.InkSoft), new Line(u.Desc, Theme.InkSoft) },
+                Array.Empty<Btn>(), width);
+        }
+    }
+
     private void DrawUpgradeShop(float width, bool looks)
     {
         var list = Catalog.Upgrades.Where(u => u.Cosmetic == looks && !BottleUpgrades.Contains(u.Id) && !(u.Id == "stallkit" && G.Networked) && (!u.Bull || G.IsBull) && (!u.Cow || G.IsCow)).ToList();
@@ -1610,7 +1795,7 @@ public sealed partial class MainWindow : Window
         if (G.Networked && !G.IsOwner) return;
         var prog = G.Networked ? G.Net.Progress : null;
         SubHeading(G.Networked ? "Dairy stalls (paid from the fund)" : "Your stalls", width);
-        if (prog != null) ImGui.TextColored(Theme.HoneyDeep, $"Dairy fund: {prog.Fund:N0} coins · best tier at level {prog.Level}: {Catalog.StallTierNames[prog.MaxTier]}");
+        if (prog != null) TextLine(Theme.HoneyDeep, $"Dairy fund: {prog.Fund:N0} coins · best tier at level {prog.Level}: {Catalog.StallTierNames[prog.MaxTier]}");
         if (G.Stalls.Count == 0) Ui.Wrapped("No stalls yet. Set one up on the Dairy tab.", Theme.InkSoft, width);
         foreach (var s in G.Stalls.ToList())
         {
@@ -1664,9 +1849,9 @@ public sealed partial class MainWindow : Window
         }
         else
         {
-            ImGui.TextColored(Theme.Ink, $"{d.Name}");
-            ImGui.TextColored(Theme.InkSoft, $"{Housing.Describe(d.Ward, d.Plot)}{(d.WorldName.Length > 0 ? " · " + d.WorldName : "")}");
-            ImGui.TextColored(G.Where.InDairy ? Theme.SageDeep : Theme.RoseDeep, G.Where.Why);
+            TextLine(Theme.Ink, $"{d.Name}");
+            TextLine(Theme.InkSoft, $"{Housing.Describe(d.Ward, d.Plot)}{(d.WorldName.Length > 0 ? " · " + d.WorldName : "")}");
+            TextLine(G.Where.InDairy ? Theme.SageDeep : Theme.RoseDeep, G.Where.Why);
         }
 
         Gap(6);
@@ -1705,6 +1890,15 @@ public sealed partial class MainWindow : Window
                 : "Your dairy's stalls. Sit on one to get milked.", Theme.InkSoft, width);
         }
         else Ui.Wrapped($"A stall is a seat in your dairy: a chair, bench or bed. Sit on it and press Add. You can have {G.MaxStalls}.", Theme.InkSoft, width);
+        if (G.Networked)
+        {
+            Gap(4);
+            var seed = G.Net.Progress?.Tank?.Seed ?? 0;
+            Ui.Wrapped($"Breeding stalls: the owner switches a stall to breeding, and farmers or the owner load it with breedings ({Units.Oz(DairyGame.BreedStallSeedOz)} " +
+                       $"of seed each, up to {DairyGame.BreedStallMaxLoaded}). A cow who sits in it for {DairyGame.BreedStallMinutes} minutes uses one and is bred (the same bonus as a scene, " +
+                       $"no pregnancy). The seed tank has {Units.Oz(seed, "0.#")} now: bulls fill it, or buy seed on Market > Creamery > Seed market.", seed < DairyGame.BreedStallSeedOz ? Theme.RoseDeep : Theme.InkSoft, width);
+        }
+
         Gap(6);
         foreach (var s in G.Stalls.ToList())
         {
@@ -1717,16 +1911,40 @@ public sealed partial class MainWindow : Window
                 var mp = G.MoveStallProblem(s);
                 buttons.Add(new Btn($"##mvstall{s.Id}", "Move here", "blue", mp == null, mp ?? "Move this stall to the seat you're sitting on. It keeps its name and tier."));
                 buttons.Add(new Btn($"##rmstall{s.Id}", "Remove", "cream", true, "Forget this stall."));
+                if (G.Networked)
+                    buttons.Add(new Btn($"##brstall{s.Id}", s.Breed ? "Make it milk" : "Make it breed", s.Breed ? "cream" : "rose", true,
+                        s.Breed ? "Switch it back to a milking stall." : $"Switch it to a breeding stall: it stops milking, and a cow who sits in it for {DairyGame.BreedStallMinutes} minutes is bred, using {Units.Oz(DairyGame.BreedStallSeedOz)} of the dairy's seed."));
             }
 
-            var clicked = ListRow(Ico("bucket"), s.Name + (here ? "  ·  you're here" : ""), inArea ? Theme.Ink : Theme.InkSoft,
+            // Farmers and the owner load breeding stalls (and the owner can empty one)
+            var loadAt = -1;
+            var unloadAt = -1;
+            if (G.Networked && s.Breed && G.CanCarry)
+            {
+                var lp = G.LoadStallProblem(s);
+                loadAt = buttons.Count;
+                buttons.Add(new Btn($"##ldstall{s.Id}", "Load 1", "sage", lp == null,
+                    lp ?? $"Load one breeding: {Units.Oz(DairyGame.BreedStallSeedOz)} from the seed tank. Cows can only use loaded breedings (up to {DairyGame.BreedStallMaxLoaded}). +{DairyGame.BreedStallLoadXp} farmer xp."));
+                if (G.IsOwner && s.Loaded > 0)
+                {
+                    unloadAt = buttons.Count;
+                    buttons.Add(new Btn($"##ulstall{s.Id}", "Unload", "cream", true, "Put its loaded seed back into the tank."));
+                }
+            }
+
+            var clicked = ListRow(Ico(s.Breed ? "ribbon" : "bucket"), s.Name + (s.Breed ? "  ·  breeding stall" : "") + (here ? "  ·  you're here" : ""), inArea ? Theme.Ink : Theme.InkSoft,
                 new[]
                 {
-                    new Line($"{Catalog.StallTierNames[s.Tier]} · milked you {s.Sessions} time(s)", Theme.InkSoft),
+                    new Line(s.Breed ? $"{s.Loaded} of {DairyGame.BreedStallMaxLoaded} breedings loaded · a cow sits {DairyGame.BreedStallMinutes} min · doesn't milk"
+                                     : $"{Catalog.StallTierNames[s.Tier]} · milked you {s.Sessions} time(s)", s.Breed ? (s.Loaded > 0 ? Theme.RoseDeep : Theme.Warn) : Theme.InkSoft),
                     new Line(inArea ? "" : "Outside the dairy's area: it won't work until you move it.", Theme.RoseDeep),
                 }, buttons, width);
-            if (clicked == 0) G.MoveStall(s);
+            if (clicked >= 0 && clicked == loadAt) G.LoadBreedingStall(s);
+            else if (clicked >= 0 && clicked == unloadAt) G.UnloadBreedingStall(s);
+            else if (!owner) { }
+            else if (clicked == 0) G.MoveStall(s);
             else if (clicked == 1) G.RemoveStall(s);
+            else if (clicked == 2) G.Net.SetBreedingStall(s.Id, !s.Breed, () => G.Notify(s.Breed ? $"{s.Name} milks again." : $"{s.Name} is a breeding stall now.", 0), e => G.Notify(e, 2));
         }
 
         if (G.Networked && !G.IsOwner) return;
@@ -1799,7 +2017,7 @@ public sealed partial class MainWindow : Window
         foreach (var e in F.HandEmotes!)
         {
             var id = Emotes.Find(e);
-            ImGui.TextColored(id == 0 ? Theme.Warn : Theme.Ink, id == 0 ? $"{e}  (the game has no such emote)" : $"{e}  ·  {Emotes.Name(id)}");
+            TextLine(id == 0 ? Theme.Warn : Theme.Ink, id == 0 ? $"{e}  (the game has no such emote)" : $"{e}  ·  {Emotes.Name(id)}");
             ImGui.SameLine(width - 70);
             if (ImGui.SmallButton($"Remove##em{e}")) remove = e;
         }
@@ -1831,6 +2049,7 @@ public sealed partial class MainWindow : Window
     private void DrawProgress(Vector2 min, Vector2 max)
     {
         // Your levels down the left; Today and Awards wide on the right, one above the other, so their text fits on a line
+        min.Y = DrawTiles(min, max.X, ProgressTiles());
         var leftW = Math.Clamp((max.X - min.X) * 0.34f, 300f, 400f);
         Panel("##level", min, new Vector2(min.X + leftW, max.Y), "Your levels", DrawLevelsSummary);
         var midY = min.Y + (max.Y - min.Y) * 0.5f;
@@ -1846,7 +2065,7 @@ public sealed partial class MainWindow : Window
         var p = ImGui.GetCursorScreenPos();
         Ui.Bar(ImGui.GetWindowDrawList(), p + new Vector2(0, 4), p + new Vector2(width, 12), need == 0 ? 1 : (float)into / need, color);
         ImGui.Dummy(new Vector2(width, 16));
-        ImGui.TextColored(Theme.InkSoft, need == 0 ? "Max level" : $"{into} / {need} xp");
+        TextLine(Theme.InkSoft, need == 0 ? "Max level" : $"{into} / {need} xp");
         Ui.Wrapped(about, Theme.InkSoft, width);
     }
 
@@ -1862,27 +2081,27 @@ public sealed partial class MainWindow : Window
         ImGui.SetCursorScreenPos(p);
         ImGui.Dummy(new Vector2(width, 96));
         var nextRank = Leveling.NextRank(lvl);
-        if (nextRank != null) ImGui.TextColored(Theme.InkSoft, $"Next rank: {nextRank}");
+        if (nextRank != null) TextLine(Theme.InkSoft, $"Next rank: {nextRank}");
 
         SubHeading("Coming up", width);
         var shown = 0;
         for (var l = lvl + 1; l <= Leveling.MaxLevel && shown < 5; l++)
         {
-            var u = Leveling.UnlocksAt(l, G.Networked).ToList();
+            var u = G.CowUnlocksAt(l).ToList();
             if (u.Count == 0) continue;
-            ImGui.TextColored(Theme.Ink, $"Lv {l}");
+            TextLine(Theme.Ink, $"Lv {l}");
             ImGui.SameLine(56);
             Ui.Wrapped(string.Join(", ", u), Theme.InkSoft, width - 56);
             shown++;
         }
 
-        if (shown == 0) ImGui.TextColored(Theme.InkSoft, "Everything is unlocked.");
+        if (shown == 0) TextLine(Theme.InkSoft, "Everything is unlocked.");
 
         SubHeading("How to earn cow xp", width);
-        Ui.Wrapped($"+1 xp for every {Units.Oz(0.2)} of milk you make (more at better grades), a bonus when you're emptied at a stall or by hand, daily goals and care.", Theme.InkSoft, width);
+        Ui.Wrapped($"+1 xp for every {Units.Oz(Leveling.OzPerXpTick, "0.##")} of milk you make (more at better grades), a bonus when you're emptied at a stall or by hand, and daily goals.", Theme.InkSoft, width);
     }
 
-    /// <summary>Progress tab: every role's level at a glance (details on the Roles tab), plus totals.</summary>
+    /// <summary>Progress: every role's level at a glance (details on your role pages (Today > Cow, Today > Bull, Herd > Farmer)), plus totals.</summary>
     private void DrawLevelsSummary(float width)
     {
         DrawRoleLevel("Cow level", F.Xp, Theme.RoseDeep, Leveling.Rank(G.Level), width);
@@ -1893,15 +2112,15 @@ public sealed partial class MainWindow : Window
         DrawRoleLevel("Bull level", F.BullXp, Theme.HoneyDeep,
             Leveling.BullRank(G.BullLevel) is { } bt ? $"{bt} · titles at 25, 50, 75 and 100" : "Bull items unlock in the Shop as you level. Titles at 25, 50, 75 and 100.", width);
         Gap(4);
-        if (ImGui.SmallButton("Details on the Roles tab##toroles")) tab = TabRoles;
+        if (ImGui.SmallButton("Role details##toroles")) tab = TabRoles;
 
         SubHeading("Totals", width);
         var st = F.Stats;
         void Stat(string k, string v)
         {
-            ImGui.TextColored(Theme.InkSoft, k);
+            TextLine(Theme.InkSoft, k);
             ImGui.SameLine(width * 0.6f);
-            ImGui.TextColored(Theme.Ink, v);
+            TextLine(Theme.Ink, v);
         }
 
         Stat("Milk given", $"{Units.Oz(st.TotalOz, "N0")}");
@@ -1914,16 +2133,19 @@ public sealed partial class MainWindow : Window
         Stat("Coins earned", $"{st.CoinsEarned:N0}");
         Stat("Care tasks", $"{st.CareTasks}");
         Stat("Milk dumped", st.TimesDumped == 0 ? "never" : $"{st.TimesDumped} time(s), {Units.Oz(st.OzDumped, "0")}");
+        // Breeding: as a cow, how often a bull bred you; as a bull, how many cows you've bred (scenes only)
+        if (G.IsCow || st.TimesBred > 0) Stat("Times bred by a bull", $"{st.TimesBred}");
+        if (G.IsBull || st.CowsBred > 0) Stat("Cows bred", $"{st.CowsBred}");
         if (F.EditsCaught > 0) Stat("Save edits undone", $"{F.EditsCaught}");
     }
 
     private void DrawDaily(float width)
     {
         var dl = ImGui.GetWindowDrawList();
-        ImGui.TextColored(Theme.InkSoft, $"New goals in {Mins(G.UntilReset)}.");
+        TextLine(Theme.InkSoft, $"New goals in {Mins(G.UntilReset)}.");
         Gap(4);
         var goals = G.Goals();
-        if (goals.Count == 0) Ui.Wrapped("Take a role (Roles tab) to get daily goals.", Theme.InkSoft, width);
+        if (goals.Count == 0) Ui.Wrapped("Take a role (Today > Cow or Bull) to get daily goals.", Theme.InkSoft, width);
         foreach (var farmer in new[] { false, true })
         {
             var set = goals.Where(x => x.Farmer == farmer).ToList();
@@ -1933,14 +2155,16 @@ public sealed partial class MainWindow : Window
             {
                 var done = g.Have >= g.Need;
                 var claimed = G.Claimed(g);
-                var tip = claimed ? null : done ? $"+{DairyGame.GoalCoins} coins, +{DairyGame.GoalXp} {(g.Farmer ? "farmer" : "cow")} xp" : "Not done yet.";
-                if (ListRow(null, g.Name, claimed ? Theme.InkSoft : Theme.Ink, new[] { new Line($"{Math.Min(g.Have, g.Need):0} / {g.Need:0}", Theme.InkSoft) },
+                var coins = g.Coins > 0 ? g.Coins : DairyGame.GoalCoins;
+                var tip = claimed ? null : done ? $"+{coins} coins, +{DairyGame.GoalXp} {(g.Farmer ? "farmer" : "cow")} xp" : $"Not done yet. Pays {coins} coins.";
+                var fmt = g.Need < 5 && g.Need != Math.Floor(g.Need) ? "0.##" : "0";
+                if (ListRow(null, g.Name, claimed ? Theme.InkSoft : Theme.Ink, new[] { new Line($"{Math.Min(g.Have, g.Need).ToString(fmt)} / {g.Need.ToString(fmt)} · {coins} coins", g.Coins > 0 ? Theme.HoneyDeep : Theme.InkSoft) },
                         new[] { new Btn($"##claim{g.Bit}", claimed ? "Claimed" : "Claim", "sage", done && !claimed, tip) }, width,
                         g.Have / g.Need, done ? Theme.SageDeep : Theme.BlueDeep) == 0)
                     G.Claim(g);
             }
 
-            Ui.Wrapped($"Finish all four {(farmer ? "farmer" : "cow")} goals for {DairyGame.AllGoalsCoins} bonus coins.", Theme.InkSoft, width);
+            Ui.Wrapped($"Finish the four {(farmer ? "farmer" : "cow")} goals above the quota for {DairyGame.AllGoalsCoins} bonus coins. The quota is your main pay: a farmer or the owner sets its size.", Theme.InkSoft, width);
         }
 
         SubHeading("Recent", width);
@@ -1949,7 +2173,7 @@ public sealed partial class MainWindow : Window
 
     private void DrawAwards(float width)
     {
-        ImGui.TextColored(Theme.InkSoft, $"{F.Awards.Count} of {Awards.All.Count} · 25 coins each");
+        TextLine(Theme.InkSoft, $"{F.Awards.Count} of {Awards.All.Count} · 25 coins each");
         Gap(6);
         foreach (var a in Awards.All)
         {
@@ -1980,7 +2204,7 @@ public sealed partial class MainWindow : Window
             b = F.HudOnlyInDairy;
             if (ImGui.Checkbox("Only while I'm in a dairy", ref b)) { F.HudOnlyInDairy = b; changed = true; }
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(Units.Text("Hides the HUD everywhere else: it shows in your dairy, in a dairy you're visiting, and while you're being milked or in a breeding scene."));
+                ImGui.SetTooltip(Units.Text("Hides the HUD everywhere else: it only shows in your dairy or a dairy you're visiting, even when you're full or being milked somewhere else."));
             ImGui.Unindent();
         }
         b = F.LockHud;
@@ -1993,7 +2217,7 @@ public sealed partial class MainWindow : Window
             ImGui.SetTooltip(Units.Text("Shares only what the network needs: a random id for this install, your dairy's listing, your character name with the dairy you join, and a backup of your save (never your network key or developer phrase)."));
 
         // Who can scan you (target you and press Scan): your milk, bonuses, breeding and pregnancy
-        ImGui.TextColored(Theme.Ink, "Who can scan me:");
+        TextLine(Theme.Ink, "Who can scan me:");
         foreach (var (key, label) in new[] { ("anyone", "Anyone"), ("dairy", "My dairy only"), ("nobody", "Nobody") })
         {
             ImGui.SameLine();
@@ -2005,12 +2229,12 @@ public sealed partial class MainWindow : Window
 
         b = F.ShowStallMarkers;
         if (ImGui.Checkbox("Show stall markers (only you see them)", ref b)) { F.ShowStallMarkers = b; changed = true; }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("A small green dot above each of your dairy's stalls while you're in the dairy, so you can see which seats milk you."));
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("A small dot above each of your dairy's stalls while you're in the dairy: green for a stall that milks you, orange for a breeding stall."));
         if (F.ShowStallMarkers)
         {
             var here = G.StallsHere().Count();
             ImGui.Indent();
-            ImGui.TextColored(Theme.InkSoft, !G.AtHome ? "Markers show once you're in your dairy."
+            TextLine(Theme.InkSoft, !G.AtHome ? "Markers show once you're in your dairy."
                 : here > 0 ? $"Marking {here} stall{(here == 1 ? "" : "s")} here{(G.InPrivatePlace ? " (private place)" : "")}."
                 : G.Stalls.Count == 0 ? "Your dairy has no stalls yet." : $"None of your {G.Stalls.Count} stall(s) are in this part of the dairy.");
             ImGui.Unindent();
@@ -2034,7 +2258,7 @@ public sealed partial class MainWindow : Window
                              "They replace the built-in sounds (the loop plays over and over while a stall milks you).\n" +
                              plugin.Sounds.CustomDir);
         ImGui.SameLine();
-        ImGui.TextColored(Theme.InkSoft, string.Join("  ", Sounds.Names.Select(n => $"{n}: {(plugin.Sounds.IsCustom(n) ? "yours" : "built-in")}")));
+        TextLine(Theme.InkSoft, string.Join("  ", Sounds.Names.Select(n => $"{n}: {(plugin.Sounds.IsCustom(n) ? "yours" : "built-in")}")));
         foreach (var n in Sounds.Names)
         {
             if (ImGui.SmallButton($"Play {n.Replace('_', ' ')}##snd{n}")) plugin.Sounds.Play(n + ".wav");
@@ -2119,10 +2343,10 @@ public sealed partial class MainWindow : Window
         // The Grand Creamery: where weekly contracts are delivered, for everyone
         ImGui.Spacing();
         Ui.Wrapped("Grand Creameries: weekly contract delivery points, up to 3 (one per Grand Company).", Theme.Ink, width);
-        ImGui.TextColored(Theme.InkSoft, "Name");
+        TextLine(Theme.InkSoft, "Name");
         ImGui.SetNextItemWidth(Math.Min(260, width));
         ImGui.InputTextWithHint("##creameryname", "The Grand Creamery", ref creameryName, 40);
-        ImGui.TextColored(Theme.InkSoft, "Radius");
+        TextLine(Theme.InkSoft, "Radius");
         ImGui.SetNextItemWidth(Math.Min(260, width));
         ImGui.SliderFloat("##creameryradius", ref creameryRadius, 3f, 30f, "%.0f yalms");
         for (var slot = 0; slot < 3; slot++)
@@ -2139,12 +2363,12 @@ public sealed partial class MainWindow : Window
             }
         }
 
-        if (G.Creameries.Count == 0) ImGui.TextColored(Theme.InkSoft, "None set: contracts ship from each dairy.");
+        if (G.Creameries.Count == 0) TextLine(Theme.InkSoft, "None set: contracts ship from each dairy.");
         ImGui.Spacing();
 
         var sleepy = F.DevCanSleep;
         if (ImGui.Checkbox("Let me doze and fall asleep (anti-AFK test)", ref sleepy)) { F.DevCanSleep = sleepy; changed = true; }
-        ImGui.TextColored(Theme.InkSoft, $"Idle {(int)G.IdleSeconds}s · {G.Wake} · milk-making today {F.DayAwakeMinutes / 60f:0.0} h");
+        TextLine(Theme.InkSoft, $"Idle {(int)G.IdleSeconds}s · {G.Wake} · milk-making today {F.DayAwakeMinutes / 60f:0.0} h");
         var range = F.HandRange;
         ImGui.SetNextItemWidth(200);
         if (ImGui.SliderFloat("Farmhand range (default 3 y)", ref range, 1f, 8f, "%.1f")) { F.HandRange = range; changed = true; }
@@ -2153,7 +2377,7 @@ public sealed partial class MainWindow : Window
         var srv = F.NetServerOverride;
         ImGui.SetNextItemWidth(320);
         if (ImGui.InputText("Test network server (blank = live)", ref srv, 200)) { F.NetServerOverride = srv; changed = true; }
-        ImGui.TextColored(Theme.InkSoft, $"Network: {G.Net.Status}  ·  {G.Net.Api ?? "no address"}");
+        TextLine(Theme.InkSoft, $"Network: {G.Net.Status}  ·  {G.Net.Api ?? "no address"}");
         if (ImGui.Button("Reset rules to defaults"))
         {
             F.Paused = false;
@@ -2176,17 +2400,17 @@ public sealed partial class MainWindow : Window
         var w = G.Where;
         var me = Plugin.ObjectTable.LocalPlayer;
         var (ward, plot) = Housing.Current();
-        ImGui.TextColored(Theme.Ink, $"In a house: {(w.InHouse ? Housing.Describe(ward, plot) : "no")}   Territory {Plugin.ClientState.TerritoryType}");
-        ImGui.TextColored(Theme.Ink, $"In your dairy: {(w.InDairy ? "yes" : "no")}  ·  {w.Why}");
-        ImGui.TextColored(Theme.Ink, $"Seated: {(w.Seated ? "yes" : "no")} (mode {Emotes.Mode(me)})  ·  Stall: {w.AtStall?.Name ?? "none"}");
-        ImGui.TextColored(Theme.Ink, $"Your emote: {Emotes.Name(Emotes.Current(me))}");
-        if (me != null) ImGui.TextColored(Theme.Ink, $"Position: {me.Position.X:0.0}, {me.Position.Y:0.0}, {me.Position.Z:0.0}");
+        TextLine(Theme.Ink, $"In a house: {(w.InHouse ? Housing.Describe(ward, plot) : "no")}   Territory {Plugin.ClientState.TerritoryType}");
+        TextLine(Theme.Ink, $"In your dairy: {(w.InDairy ? "yes" : "no")}  ·  {w.Why}");
+        TextLine(Theme.Ink, $"Seated: {(w.Seated ? "yes" : "no")} (mode {Emotes.Mode(me)})  ·  Stall: {w.AtStall?.Name ?? "none"}");
+        TextLine(Theme.Ink, $"Your emote: {Emotes.Name(Emotes.Current(me))}");
+        if (me != null) TextLine(Theme.Ink, $"Position: {me.Position.X:0.0}, {me.Position.Y:0.0}, {me.Position.Z:0.0}");
 
         SubHeading("How to play", width);
         Ui.Wrapped("1. Join a dairy (Dairies tab, ask the owner for an invite) or start your own on the Dairy tab.\n" +
-                   "2. Cows: milk fills up over time, faster with Fed, Watered, Comfy and Happy (Barn > Care).\n" +
+                   "2. Cows: milk fills up over time, faster with Fed, Watered, Comfy and Happy (Today > Care).\n" +
                    "3. Get milked on one of your dairy's stalls, or by a farmer pressing Milk on you. You're paid by your grade.\n" +
-                   "4. Farmers: Herd Care is on the HUD and the Kitchen is on Roles > Farmer. Fill jugs in the Kitchen, then deliver on the Creamery tab.\n" +
+                   "4. Farmers: Herd Care is on the HUD and the Kitchen is on Herd > Farmer. Fill jugs in the Kitchen, then deliver on Market > Creamery.\n" +
                    "5. Spend coins in the Shop. The full guide is the ? at the top, or /milkers guide.", Theme.Ink, width);
 
         SubHeading("Having trouble?", width);

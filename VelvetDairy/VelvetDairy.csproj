@@ -1,12 +1,19 @@
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
 
   <PropertyGroup>
-    <Version>0.9.88.1</Version>
+    <Version>0.9.99</Version>
     <Description>Eorzea Milkers: an 18+ dairy life game for FFXIV. Be the cow, the farmer or the owner.</Description>
     <PackageProjectUrl>https://github.com/sadoniaveletoria/velvetdairy</PackageProjectUrl>
     <IsPackable>false</IsPackable>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- The private dev channel builds a separate plugin (dotnet build -p:DevChannel=true): its own name, save, command and
+       server, so it never touches live or testing. -->
+  <PropertyGroup Condition="'$(DevChannel)' == 'true'">
+    <AssemblyName>EorzeaMilkersDev</AssemblyName>
+    <DefineConstants>$(DefineConstants);DEVCHANNEL</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>

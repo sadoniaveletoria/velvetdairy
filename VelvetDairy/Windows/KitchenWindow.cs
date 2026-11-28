@@ -72,6 +72,19 @@ public sealed class KitchenWindow : Window
         ImGui.PushStyleColor(ImGuiCol.PlotHistogram, Theme.BlueDeep);
         ImGui.ProgressBar(frac, new Vector2(Math.Min(ImGui.GetContentRegionAvail().X, 260), 8), "");
         ImGui.PopStyleColor();
+        if (G.FillingJugs)
+        {
+            // Filling takes time: a bar for it, and a Stop button
+            ImGui.TextColored(Theme.BlueDeep, $"Filling {Units.Oz(G.FillingOz)}... {G.FillProgress * 100:0}%");
+            ImGui.PushStyleColor(ImGuiCol.PlotHistogram, Theme.SageDeep);
+            ImGui.ProgressBar(G.FillProgress, new Vector2(Math.Min(ImGui.GetContentRegionAvail().X, 260), 8), "");
+            ImGui.PopStyleColor();
+            SameLineIfFits(80);
+            if (Ui.Button("##kjugstop", "Stop", new Vector2(80, 24), "rose", true, "Stop filling (nothing is taken).")) G.CancelFill();
+            ImGui.Spacing();
+            return;
+        }
+
         // The buttons follow the bar while they fit, and wrap to the next line in a narrow window
         var w8 = Units.Metric ? 104f : 84f;
         var w32 = Units.Metric ? 104f : 90f;
@@ -84,7 +97,7 @@ public sealed class KitchenWindow : Window
         SameLineIfFits(80);
         var up = G.FillUpOz;
         var pUp = up < 1 ? (G.Carried >= G.MaxCarry - 0.5f ? "Your jugs are full." : "The dairy tank is empty.") : G.TakeJugProblem(up);
-        if (Ui.Button("##kjugup", "Fill up", new Vector2(80, 24), "blue", pUp == null, pUp ?? $"Take {Units.Oz(up)}")) G.TakeJug(up);
+        if (Ui.Button("##kjugup", "Fill up", new Vector2(80, 24), "blue", pUp == null, pUp ?? $"Take {Units.Oz(up)} ({DairyGame.Wait(TimeSpan.FromSeconds(up / G.JugFillRate))})")) G.TakeJug(up);
         ImGui.Spacing();
     }
 
@@ -138,14 +151,17 @@ public sealed class KitchenWindow : Window
         var q = search.Trim();
         foreach (var group in new[] { "Ingredients", "Treats" })
         {
-            var recipes = Catalog.Recipes.Where(r => Group(r) == group && (q.Length == 0 || r.Name.Contains(q, StringComparison.OrdinalIgnoreCase))).ToList();
+            // Lab treats only show once your dairy has found them: what's still out there is a surprise
+            var recipes = Catalog.Recipes.Where(r => Group(r) == group && (!Catalog.IsLabTreat(r.Id) || G.LabFound(r.Id))
+                                                     && (q.Length == 0 || r.Name.Contains(q, StringComparison.OrdinalIgnoreCase))).ToList();
             if (recipes.Count == 0) continue;
             ImGui.TextColored(Theme.RoseDeep, group.ToUpperInvariant());
             foreach (var r in recipes)
             {
                 if (selected.Length == 0) selected = r.Id;
                 var ready = G.MakeProblem(r) == null;
-                var locked = G.FarmerLevel < r.FarmerLevel;
+                // A lab treat you've found can be baked whatever your level (the level is only when it can be drawn)
+                var locked = G.FarmerLevel < r.FarmerLevel && !Catalog.IsLabTreat(r.Id);
                 var dl = ImGui.GetWindowDrawList();
                 var p = ImGui.GetCursorScreenPos();
                 var h = ImGui.GetTextLineHeight();
@@ -168,10 +184,84 @@ public sealed class KitchenWindow : Window
 
             ImGui.Spacing();
         }
+
+        // The Experimental lab: seed + a catalyst, for discoveries only your dairy has
+        if (G.Networked && F.NetMember != null && (q.Length == 0 || "experimental lab".Contains(q, StringComparison.OrdinalIgnoreCase)))
+        {
+            ImGui.TextColored(Theme.RoseDeep, "LAB");
+            var found = G.Net.Lab?.Found.Count ?? G.Net.Progress?.Lab?.Count ?? 0;
+            var labLocked = G.FarmerLevel < Catalog.LabLevel;
+            if (labLocked) ImGui.PushStyleColor(ImGuiCol.Text, Theme.InkSoft with { W = 0.6f });
+            if (ImGui.Selectable(labLocked ? $"Experimental lab (farmer level {Catalog.LabLevel})##klab" : $"Experimental lab ({found} found)##klab", selected == "lab")) selected = "lab";
+            if (labLocked) ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text(labLocked ? $"Opens at farmer level {Catalog.LabLevel}, when you can make flour." : "Seed from the seed tank and a catalyst, for discoveries only your dairy has."));
+        }
+    }
+
+    private int labCatalyst;
+
+    /// <summary>
+    /// The Experimental lab: seed and a catalyst go into research, and nobody knows what it is until it's found. The
+    /// first experiment secretly draws a treat or a rare find the dairy doesn't have yet, from what your farmer level allows.
+    /// </summary>
+    private void DrawLab(float width)
+    {
+        G.Net.RefreshLab();
+        var lab = G.Net.Lab;
+        ImGui.TextColored(Theme.Ink, "Experimental lab");
+        Ui.Wrapped($"Each experiment takes {Units.Oz(lab?.SeedOz ?? 2, "0")} of seed from the dairy's seed tank and a catalyst: 1 butter or 1 flour from the dairy pantry, " +
+                   $"or {Units.Oz(lab?.MilkOz ?? 4, "0")} of milk from your jugs. Nobody knows what you're researching until it's found: a new treat for the Kitchen, " +
+                   "or a rare find that makes something in the dairy better. Higher farmer levels open rarer, stronger ones. What's found is the whole dairy's.", Theme.InkSoft, width);
+        if (lab == null)
+        {
+            ImGui.TextColored(G.Net.LabError != null ? Theme.Warn : Theme.InkSoft, G.Net.LabError != null ? $"Couldn't load the lab: {G.Net.LabError} (trying again)" : "Loading...");
+            return;
+        }
+
+        ImGui.Spacing();
+        ImGui.TextColored(Theme.BlueDeep, $"Seed tank: {Units.Oz(lab.Tank, "0.#")}");
+        ImGui.TextColored(Theme.Ink, lab.Current is { } c ? $"Researching: something unknown · {c.Points} / {lab.Need}" : "No research going: your next experiment starts something new.");
+        ImGui.PushStyleColor(ImGuiCol.PlotHistogram, Theme.HoneyDeep);
+        ImGui.ProgressBar(Math.Clamp((lab.Current?.Points ?? 0) / (float)Math.Max(1, lab.Need), 0, 1), new Vector2(Math.Min(width, 320), 10), "");
+        ImGui.PopStyleColor();
+        Ui.Wrapped(lab.Left > 0 ? $"{lab.Left} still to find at your farmer level" + (lab.Later > 0 ? $", and {lab.Later} more at higher levels." : ".")
+            : lab.Later > 0 ? $"Your dairy has found everything your farmer level allows. {lab.Later} more open at higher levels." : "Your dairy has found everything!", Theme.InkSoft, width);
+
+        ImGui.Spacing();
+        ImGui.TextColored(Theme.Ink, "Catalyst");
+        for (var i = 0; i < Catalog.LabCatalysts.Length; i++)
+        {
+            var cat = Catalog.LabCatalysts[i];
+            var have = cat == "milk" ? $"{Units.Oz(G.Carried, "0")} in your jugs" : $"{G.Net.DairyPantry.GetValueOrDefault(cat)} in the pantry";
+            var nice = char.ToUpperInvariant(cat[0]) + cat[1..];
+            if (i > 0) ImGui.SameLine();
+            if (ImGui.RadioButton($"{nice} ({have})##lc{i}", labCatalyst == i)) labCatalyst = i;
+        }
+
+        ImGui.Spacing();
+        var why = lab.Left == 0 && lab.Current == null ? "Nothing left to find at your farmer level." : G.LabProblem(Catalog.LabCatalysts[labCatalyst]);
+        if (Ui.Button("##labtry", "Experiment", new Vector2(140, 28), "rose", why == null, why ?? $"+1 to 3 research, +{Catalog.LabXp} farmer xp, and some dairy xp."))
+            G.LabTry(Catalog.LabCatalysts[labCatalyst]);
+
+        if (lab.Found.Count == 0) return;
+        ImGui.Spacing();
+        ImGui.Separator();
+        ImGui.TextColored(Theme.RoseDeep, $"FOUND ({lab.Found.Count} of {lab.Total})");
+        foreach (var f in lab.Found.OrderBy(x => x.Level))
+        {
+            ImGui.TextColored(Theme.Ink, f.Name + (f.Kind == "treat" ? " · a Kitchen recipe" : ""));
+            Ui.Wrapped(f.What, Theme.InkSoft, width);
+        }
     }
 
     private void DrawRecipe(float width)
     {
+        if (selected == "lab")
+        {
+            DrawLab(width);
+            return;
+        }
+
         var r = Catalog.RecipeById(selected) ?? Catalog.Recipes.FirstOrDefault();
         if (r == null) return;
         if (r.ToShelf) G.Net.RefreshShelf();   // for the shelf price (at most every 30 seconds)
@@ -253,7 +343,7 @@ public sealed class KitchenWindow : Window
             if (f.Fed > 0) parts.Add($"Fed +{f.Fed * 100:0}% milk speed");
             if (f.Water > 0) parts.Add($"Watered +{f.Water * 100:0}%");
             if (f.Happy > 0) parts.Add($"Happy +{f.Happy * 100:0}% milk speed");
-            if (parts.Count > 0) lines.Add($"For cows: {string.Join(", ", parts)}, filling half the bar (30 minutes).");
+            if (parts.Count > 0) lines.Add($"For cows: {string.Join(", ", parts)}, for {G.FillMinutesNow} minutes (a bigger bonus they already have is kept).");
             if (f.BoostMinutes > 0) lines.Add($"Milk boost: +{Catalog.TreatBonus * 100:0}% milk for {f.BoostMinutes} minutes.");
             if (f.Quality > 0) lines.Add($"Milk quality +{f.Quality:0}.");
             if (r.ToShelf)

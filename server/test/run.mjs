@@ -45,7 +45,7 @@ const beat = (p, extra = {}) => call(p, "POST", "/v1/heartbeat", { charHash: p.h
 let passed = 0;
 async function test(name, fn) {
   try { await fn(); passed++; console.log("ok  ", name); }
-  catch (e) { console.log("FAIL", name, "\n   ", e.message); process.exitCode = 1; }
+  catch (e) { console.log("FAIL", name, "\n   ", e.message, (e.stack || "").split("\n").find(l => l.includes("run.mjs:")) || ""); process.exitCode = 1; }
 }
 
 const alice = player("Alice Cow"), bob = player("Bob Hand"), carl = player("Carl Bull"), dana = player("Dana Visitor"), erin = player("Erin Owner");
@@ -246,16 +246,16 @@ await test("only the owner sets up stalls, everyone sees them", async () => {
   assert.equal((await call(bob, "POST", "/v1/stalls", { x: 1, y: 2, z: 3 })).status, 403);
   const r = await call(alice, "POST", "/v1/stalls", { name: "Stall 1", x: 1.5, y: 0, z: -3.25 });
   assert.equal(r.status, 200, "the first stall is free");
-  assert.equal((await call(alice, "POST", "/v1/stalls", { x: 2, y: 0, z: 0 })).status, 400, "the second costs 250 from the fund");
+  assert.equal((await call(alice, "POST", "/v1/stalls", { x: 2, y: 0, z: 0 })).status, 400, "the second costs 500 from the fund");
   const stalls = (await call(carl, "GET", "/v1/dairy/mine")).data.stalls;
   assert.equal(stalls.length, 1);
   assert.equal(stalls[0].z, -3.25);
   assert.equal((await call(alice, "POST", `/v1/stalls/${r.data.id}/tier`, { tier: 2 })).status, 400, "the fund is empty");
-  assert.equal((await call(carl, "POST", "/v1/dairy/fund", { coins: 500 })).status, 200, "any member can donate");
+  assert.equal((await call(carl, "POST", "/v1/dairy/fund", { coins: 1000 })).status, 200, "any member can donate");
   assert.equal((await call(alice, "POST", `/v1/stalls/${r.data.id}/tier`, { tier: 2 })).status, 200);
   assert.equal((await call(alice, "POST", `/v1/stalls/${r.data.id}/tier`, { tier: 3 })).status, 400, "tier 3 needs level 5");
   assert.equal((await call(alice, "POST", "/v1/stalls", { name: "Stall 2", x: 2, y: 0, z: 0 })).status, 200);
-  assert.equal((await call(alice, "POST", "/v1/stalls", { x: 3, y: 0, z: 0 })).status, 400, "the third costs 1,000 (not level-limited any more)");
+  assert.equal((await call(alice, "POST", "/v1/stalls", { x: 3, y: 0, z: 0 })).status, 400, "the third costs 2,000 (not level-limited any more)");
   // The owner moves a stall to a new seat; it keeps its tier
   assert.equal((await call(bob, "PUT", `/v1/stalls/${r.data.id}`, { x: 9, y: 0, z: 9 })).status, 403, "only the owner moves stalls");
   assert.equal((await call(alice, "PUT", `/v1/stalls/${r.data.id}`, { x: 9, y: 1, z: 9 })).status, 200);
@@ -263,10 +263,10 @@ await test("only the owner sets up stalls, everyone sees them", async () => {
   assert.equal(moved.x, 9);
   assert.equal(moved.tier, 2);
   const p = (await call(bob, "GET", "/v1/dairy/mine")).data.progress;
-  assert.equal(p.fund, 500 - 150 - 250);
+  assert.equal(p.fund, 1000 - 300 - 500);
   assert.equal(p.level, 1);
   assert.equal(p.stallSlots, 16, "no level limit, only the cap");
-  assert.deepEqual(p.donors, [{ name: "Carl Bull", coins: 500 }]);
+  assert.deepEqual(p.donors, [{ name: "Carl Bull", coins: 1000 }]);
 });
 
 await test("dairy XP: only in the dairy, capped per member per day", async () => {
@@ -328,17 +328,17 @@ await test("dairy XP: only in the dairy, capped per member per day", async () =>
   assert.equal(st2.total, 8.5, "the milk tank doesn't change");
   assert.equal(st2.seedPumpers[0].name, "Carl Bull");
   assert.ok(st2.pumpers.every(x => x.name !== "Carl Bull"));
-  // A bull's hand milking pays the farmer a share at ten times the price per oz
+  // A bull's hand milking pays the farmer a share at five times the price per oz
   const sp = await call(carl, "POST", "/v1/handpay", { farmer: "Bob Hand", world: "Gilgamesh", oz: 1, grade: 0, seed: true });
-  assert.equal(sp.data.coins, Math.round(1 * 6 * 10 * 1.02 * 0.25));
+  assert.equal(sp.data.coins, Math.round(1 * 6 * 5 * 1.02 * 0.25));
   assert.equal((await call(alice, "POST", "/v1/handpay", { farmer: "Bob Hand", world: "Gilgamesh", oz: 1, grade: 0, seed: true })).status, 400, "cows don't report seed");
   await call(bob, "POST", "/v1/inbox/claim");
   await beat(carl);
 
   // Weekly contract: sized by level; shipped from carried jugs (at the Grand Creamery once it's set); pays once
   let c = (await call(alice, "GET", "/v1/dairy/mine")).data.progress.contract;
-  assert.equal(c.ozNeed, 1500, "sized when first seen (level 1)");
-  assert.equal(c.rewardFund, 6000);
+  assert.equal(c.ozNeed, 250, "sized to the dairy when first seen: 2 cows/bulls x 120 oz at level 1, to the nearest 50");
+  assert.equal(c.rewardFund, 1500);
   // The rest of this test ships a small contract to the end
   sqlite.exec("UPDATE contracts SET oz_need = 200, reward_xp = 300, reward_fund = 800");
   assert.equal(c.minGrade, 0);
@@ -945,6 +945,370 @@ await test("Discord walkthrough: verify on the Lodestone, then paste the restore
   assert.equal((await beat(self)).status, 401);
   assert.equal((await beat({ ...self, key: newKey })).status, 200);
   assert.equal((await call({ ...self, key: newKey }, "POST", "/v1/rekey", { newKey: "nope" })).status, 400);
+});
+
+await test("breeding stalls use the seed tank, and dairies sell spare seed to each other", async () => {
+  const hana = player("Hana Breeder"), ivo = player("Ivo Buyer");
+  await beat(hana);
+  await beat(ivo);
+  const H1 = "4440001112221", H2 = "4440001112222";
+  assert.equal((await call(hana, "PUT", "/v1/dairy", dairyBody({ houseId: H1, name: "Hana Hollow", ownerName: "Hana Breeder", ward: 21, plot: 7 }))).status, 200);
+  assert.equal((await call(ivo, "PUT", "/v1/dairy", dairyBody({ houseId: H2, name: "Ivo Acres", ownerName: "Ivo Buyer", ward: 22, plot: 8 }))).status, 200);
+  const dh = (await beat(hana)).data.membership.dairyId, di = (await beat(ivo)).data.membership.dairyId;
+  const stall = (await call(hana, "POST", "/v1/stalls", { name: "Breeding pen", x: 1, y: 0, z: 1 })).data.id;
+  assert.ok(stall);
+
+  // Only the owner switches it; then it shows as a breeding stall
+  assert.equal((await call(ivo, "POST", `/v1/stalls/${stall}/breeding`, { on: true })).status, 404);
+  assert.equal((await call(hana, "POST", `/v1/stalls/${stall}/breeding`, { on: true })).data.breed, true);
+  const listed = (await call(hana, "GET", "/v1/dairy/mine")).data.stalls.find(x => x.id === stall);
+  assert.equal(listed.breed, true);
+
+  // Sitting in it: needs to be there, and seed in the tank
+  assert.equal((await call(hana, "POST", `/v1/stalls/${stall}/breed`)).status, 400, "not in the dairy");
+  await beat(hana, { houseId: H1 });
+  // Not loaded: a cow can't use it
+  const empty = await call(hana, "POST", `/v1/stalls/${stall}/breed`);
+  assert.equal(empty.status, 400);
+  assert.match(empty.data.error, /no breedings loaded/);
+  // Loading takes 3 oz from the seed tank each
+  const noSeed = await call(hana, "POST", `/v1/stalls/${stall}/load`);
+  assert.match(noSeed.data.error, /seed tank/);
+  sqlite.prepare("INSERT INTO dairy_tank (dairy_id, grade, oz) VALUES (?, -1, 13) ON CONFLICT(dairy_id, grade) DO UPDATE SET oz = 13").run(dh);
+  let l = (await call(hana, "POST", `/v1/stalls/${stall}/load`)).data;
+  assert.equal(l.loaded, 1);
+  assert.equal(l.tank, 10);
+  l = (await call(hana, "POST", `/v1/stalls/${stall}/load`)).data;
+  assert.equal(l.loaded, 2);
+  assert.equal(l.tank, 7);
+  assert.equal((await call(ivo, "POST", `/v1/stalls/${stall}/load`)).status, 403, "only that dairy's farmers and owner");
+  assert.equal((await call(hana, "GET", "/v1/dairy/mine")).data.stalls.find(x => x.id === stall).loaded, 2);
+
+  const bred = (await call(hana, "POST", `/v1/stalls/${stall}/breed`)).data;
+  assert.equal(bred.ok, true);
+  assert.equal(bred.loaded, 1);
+  assert.equal((await call(hana, "POST", `/v1/stalls/${stall}/breed`)).status, 429, "20 minutes between breedings");
+  // Unloading puts the rest back in the tank
+  assert.equal((await call(hana, "POST", `/v1/stalls/${stall}/unload`)).data.tank, 10);
+  // Five at most
+  for (let i = 0; i < 3; i++) await call(hana, "POST", `/v1/stalls/${stall}/load`);
+  sqlite.prepare("UPDATE dairy_tank SET oz = 30 WHERE dairy_id = ? AND grade = -1").run(dh);
+  await call(hana, "POST", `/v1/stalls/${stall}/load`);
+  await call(hana, "POST", `/v1/stalls/${stall}/load`);
+  assert.match((await call(hana, "POST", `/v1/stalls/${stall}/load`)).data.error, /full/);
+  // Back to milking: its loaded seed goes back too, and it can't breed
+  assert.equal((await call(hana, "POST", `/v1/stalls/${stall}/breeding`, { on: false })).data.breed, false);
+  assert.equal((await call(hana, "GET", "/v1/seed/market")).data.tank, 39);
+  sqlite.prepare("UPDATE dairy_tank SET oz = 7 WHERE dairy_id = ? AND grade = -1").run(dh);
+  assert.equal((await call(hana, "POST", `/v1/stalls/${stall}/breed`)).status, 404);
+
+  // Selling spare seed: it leaves the tank while it's listed
+  assert.equal((await call(hana, "POST", "/v1/seed/sell", { oz: 50, price: 40 })).status, 400, "not that much in the tank");
+  const sale = (await call(hana, "POST", "/v1/seed/sell", { oz: 5, price: 40 })).data.id;
+  assert.equal((await call(hana, "GET", "/v1/seed/market")).data.tank, 2);
+  const market = (await call(ivo, "GET", "/v1/seed/market")).data;
+  const row = market.sales.find(x => x.id === sale);
+  assert.equal(row.dairy, "Hana Hollow");
+  assert.equal(row.price, 40);
+  assert.equal((await call(hana, "GET", "/v1/seed/market")).data.sales.some(x => x.id === sale), false, "not your own in the list");
+
+  // Buying from the dairy fund, into the seller's fund
+  assert.equal((await call(ivo, "POST", `/v1/seed/sales/${sale}/buy`, { oz: 2 })).status, 400, "no coins in the fund");
+  sqlite.prepare("INSERT INTO dairy_progress (dairy_id, fund, week) VALUES (?, 500, 'w') ON CONFLICT(dairy_id) DO UPDATE SET fund = 500").run(di);
+  const fundBefore = sqlite.prepare("SELECT fund FROM dairy_progress WHERE dairy_id = ?").get(dh)?.fund || 0;
+  const bought = (await call(ivo, "POST", `/v1/seed/sales/${sale}/buy`, { oz: 2 })).data;
+  assert.equal(bought.cost, 80);
+  assert.equal(bought.tank, 2);
+  assert.equal(sqlite.prepare("SELECT fund FROM dairy_progress WHERE dairy_id = ?").get(di).fund, 420);
+  assert.equal(sqlite.prepare("SELECT fund FROM dairy_progress WHERE dairy_id = ?").get(dh).fund, fundBefore + 80);
+  assert.equal((await call(hana, "POST", `/v1/seed/sales/${sale}/buy`, { oz: 1 })).status, 400, "not your own");
+  assert.equal((await call(ivo, "POST", `/v1/seed/sales/${sale}/buy`, { oz: 4 })).status, 400, "only 3 left");
+
+  // Taking it down: the rest goes back into the seed tank
+  assert.equal((await call(ivo, "POST", `/v1/seed/sales/${sale}/close`)).status, 404, "not theirs");
+  assert.equal((await call(hana, "POST", `/v1/seed/sales/${sale}/close`)).data.returned, 3);
+  assert.equal((await call(hana, "GET", "/v1/seed/market")).data.tank, 5);
+});
+
+await test("quotas, the feed bin, the Velvet pump and order fund pay", async () => {
+  const alice = player("Olive Owner"), bob = player("Fran Farmer"), carl = player("Bert Bull");
+  const H = "5550001112221";
+  for (const x of [alice, bob, carl]) await beat(x);
+  const made = await call(alice, "PUT", "/v1/dairy", dairyBody({ houseId: H, name: "Quota Farm", ownerName: "Olive Owner", ward: 23, plot: 9 }));
+  assert.equal(made.status, 200, JSON.stringify(made.data));
+  for (const [who, role, name] of [[bob, "farmer", "Fran Farmer"], [carl, "bull", "Bert Bull"]]) {
+    const inv = await call(alice, "POST", "/v1/invites", { toHash: who.hash, toName: name, role });
+    assert.equal(inv.status, 200, JSON.stringify(inv.data));
+    const acc = await call(who, "POST", `/v1/invites/${inv.data.id}/accept`, { charHash: who.hash, name, worldName: "Gilgamesh" });
+    assert.equal(acc.status, 200, JSON.stringify(acc.data));
+  }
+  for (const x of [alice, bob, carl]) await beat(x, { houseId: H, awake: true });
+  const mine = (await call(alice, "GET", "/v1/dairy/mine")).data;
+  const did = mine.dairy.id;
+  assert.equal(mine.members.find(m => m.id === carl.id).bullQuotaOz ?? null, null, "the default until someone sets it");
+  // Quotas: farmers set cows' and bulls', the owner anyone's; typed in
+  assert.equal((await call(carl, "PUT", `/v1/members/${alice.id}/quota`, { oz: 20 })).status, 403, "bulls can't set quotas");
+  assert.equal((await call(bob, "PUT", `/v1/members/${carl.id}/quota`, { oz: 20 })).status, 400, "a bull has no cow quota");
+  assert.equal((await call(alice, "PUT", `/v1/members/${bob.id}/quota`, { oz: 20 })).status, 400, "farmers have no quota");
+  assert.equal((await call(bob, "PUT", `/v1/members/${carl.id}/quota`, { oz: 9, bull: true })).status, 400, "8.5 oz of seed at most");
+  assert.equal((await call(bob, "PUT", `/v1/members/${carl.id}/quota`, { oz: 2.46, bull: true })).status, 200, "a farmer sets a bull's");
+  const q = (await call(carl, "GET", "/v1/dairy/mine")).data.members;
+  assert.equal(q.find(m => m.id === carl.id).bullQuotaOz, 2.5, "to a tenth of an oz");
+  assert.equal(q.find(m => m.id === carl.id).quotaOz ?? null, null, "the cow quota is separate");
+  // Feed bin: wheat from the start; better feed needs dairy level and the fund
+  let p = (await call(alice, "GET", "/v1/dairy/mine")).data.progress;
+  assert.deepEqual(p.feedBin, ["hay"]);
+  assert.equal((await call(bob, "POST", "/v1/dairy/feedbin/grain")).status, 403, "only the owner unlocks feed");
+  assert.equal((await call(alice, "POST", "/v1/dairy/feedbin/grain")).status, 400, "needs dairy level 3");
+  sqlite.prepare("INSERT INTO dairy_progress (dairy_id, xp, fund, week) VALUES (?, 20000, 6000, 'w') ON CONFLICT(dairy_id) DO UPDATE SET xp = 20000, fund = 6000").run(did);
+  assert.equal((await call(alice, "POST", "/v1/dairy/feedbin/grain")).status, 200);
+  assert.equal((await call(alice, "POST", "/v1/dairy/feedbin/grain")).status, 400, "already there");
+  assert.equal((await call(alice, "GET", "/v1/dairy/mine")).data.progress.fund, 4500, "Sweet grain costs 1,500");
+  await call(carl, "POST", "/v1/inbox/claim");
+  assert.equal((await call(carl, "POST", "/v1/feedbin/feed", { item: "grain", to: alice.id })).status, 403, "only farmers (and the owner) feed");
+  assert.equal((await call(bob, "POST", "/v1/feedbin/feed", { item: "goldenmash", to: carl.id })).status, 400, "not unlocked");
+  assert.equal((await call(bob, "POST", "/v1/feedbin/feed", { item: "grain", to: carl.id })).status, 200);
+  assert.equal((await call(bob, "POST", "/v1/feedbin/feed", { item: "hay", to: carl.id })).status, 400, "once every 15 minutes");
+  const fed = (await call(carl, "POST", "/v1/inbox/claim")).data.items.find(i => i.kind === "binfed");
+  assert.equal(fed.grade, 1, "which feed it was");
+  // The Velvet pump
+  assert.equal((await call(bob, "POST", "/v1/dairy/pump")).status, 403, "the owner runs it");
+  assert.equal((await call(alice, "POST", "/v1/dairy/pump")).status, 200);
+  p = (await call(alice, "GET", "/v1/dairy/mine")).data.progress;
+  assert.equal(p.fund, 3500, "the pump costs 1,000");
+  assert.ok(p.pumpUntil > Date.now() / 1000 + 7000);
+  sqlite.prepare("UPDATE dairy_progress SET fund = 500 WHERE dairy_id = ?").run(did);
+  assert.match((await call(alice, "POST", "/v1/dairy/pump")).data.error, /1,000 coins/, "not enough in the fund");
+  sqlite.prepare("UPDATE dairy_progress SET fund = 1500 WHERE dairy_id = ?").run(did);
+  // An order delivered pays the fund 2 coins an oz (only milk actually carried)
+  sqlite.prepare("INSERT INTO carried (install, oz) VALUES (?, 20) ON CONFLICT(install) DO UPDATE SET oz = 20").run(bob.id);
+  const used = (await call(bob, "POST", "/v1/carry/use", { oz: 30, order: true })).data;
+  assert.equal(used.fund, 40, "20 oz carried, 2 coins an oz");
+  assert.equal((await call(alice, "GET", "/v1/dairy/mine")).data.progress.fund, 1540);
+});
+
+await test("farmers drop milk off at any other dairy, capped a day by farmer level", async () => {
+  const owner = player("Dot Dropoff"), fred = player("Fred Ferry"), host = player("Hal Host");
+  const HA = "6660001112221", HB = "6660001112222";
+  for (const x of [owner, fred, host]) await beat(x);
+  assert.equal((await call(owner, "PUT", "/v1/dairy", dairyBody({ houseId: HA, name: "Ferry Farm", ownerName: "Dot Dropoff", ward: 21, plot: 3, roles: [] }))).status, 200);
+  assert.equal((await call(host, "PUT", "/v1/dairy", dairyBody({ houseId: HB, name: "Far Pasture", isPublic: true, ownerName: "Hal Host", ward: 21, plot: 4, roles: ["cow"] }))).status, 200);
+  const inv = await call(owner, "POST", "/v1/invites", { toHash: fred.hash, toName: "Fred Ferry", role: "farmer" });
+  assert.equal((await call(fred, "POST", `/v1/invites/${inv.data.id}/accept`, { charHash: fred.hash, name: "Fred Ferry", worldName: "Gilgamesh" })).status, 200);
+  sqlite.prepare("INSERT INTO carried (install, oz) VALUES (?, 100) ON CONFLICT(install) DO UPDATE SET oz = 100").run(fred.id);
+  // Not at home
+  await beat(fred, { houseId: HA, awake: true });
+  assert.equal((await call(fred, "POST", "/v1/deliver", { oz: 10, grade: 0, level: 1 })).status, 400, "not your own dairy");
+  await beat(fred, { houseId: HB, awake: true });
+  const r = await call(fred, "POST", "/v1/deliver", { oz: 20, grade: 2, level: 1 });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.coins, 50, "20 oz x 10 (Grade A) x 0.25");
+  assert.equal(r.data.fund, 40);
+  assert.equal(r.data.left, 10, "level 1: 30 oz a day");
+  assert.equal((await call(fred, "POST", "/v1/deliver", { oz: 20, grade: 0, level: 1 })).status, 400, "over the level 1 cap");
+  const again = await call(fred, "POST", "/v1/deliver", { oz: 20, grade: 0, level: 10 });
+  assert.equal(again.status, 400, "once per dairy a day");
+  assert.ok(/already delivered/.test(again.data.error || JSON.stringify(again.data)));
+  assert.equal(r.data.deliveriesLeft, 9);
+  assert.equal((await call(host, "GET", "/v1/dairy/mine")).data.progress.tank.total, 20, "the milk went into their tank");
+  assert.equal((await call(owner, "GET", "/v1/dairy/mine")).data.progress.fund, 40, "2 coins an oz to the farmer's own dairy");
+  // Ten a day in all
+  for (let i = 0; i < 9; i++) sqlite.prepare("INSERT INTO deliveries (install, day, target) VALUES (?, ?, ?)").run(fred.id, r.data.day || new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(new Date()), `x${i}`);
+  const host2 = player("Ida Inn");
+  await beat(host2);
+  assert.equal((await call(host2, "PUT", "/v1/dairy", dairyBody({ houseId: "6660001112223", name: "Inn Pasture", isPublic: true, ownerName: "Ida Inn", ward: 21, plot: 5, roles: [] }))).status, 200);
+  await beat(fred, { houseId: "6660001112223", awake: true });
+  const eleventh = await call(fred, "POST", "/v1/deliver", { oz: 5, grade: 0, level: 10 });
+  assert.equal(eleventh.status, 400, "10 deliveries a day");
+  assert.equal((await call(owner, "POST", "/v1/deliver", { oz: 5, grade: 0, level: 1 })).status, 400, "the owner isn't standing in another dairy");
+});
+
+await test("dev server test bots: an owner adds a cow, a farmer and a bull, and milks the bots", async () => {
+  const owner = player("Tess Tester");
+  await beat(owner);
+  const H = "7770004445556";
+  const made = await call(owner, "PUT", "/v1/dairy", dairyBody({ houseId: H, name: "Bot Barn", ownerName: "Tess Tester", ward: 27, plot: 13, district: "Goblet", districtKind: 9, roles: ["farmer"] }));
+  assert.equal(made.status, 200, JSON.stringify(made.data));
+  await beat(owner, { houseId: H, awake: true });
+  assert.equal((await call(owner, "POST", "/v1/dev/bots", { on: true })).status, 404, "not on the live server");
+  env.BOTS = "on";
+  try {
+    assert.equal((await call(owner, "POST", "/v1/dev/bots", { on: true })).data.bots, 3);
+    let mine = (await call(owner, "GET", "/v1/dairy/mine")).data;
+    const bots = mine.members.filter(m => m.status?.bot);
+    assert.deepEqual(bots.map(b => b.name).sort(), ["Brutus Bot", "Daisy Bot", "Hank Bot"]);
+    assert.ok(bots.every(b => b.online && b.here), "online and in the dairy");
+    const daisy = bots.find(b => b.name === "Daisy Bot");
+    assert.ok(daisy.status.milk > 0);
+    const r = await call(owner, "POST", `/v1/dev/bots/${daisy.id}/milk`);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.ok(r.data.oz > 0 && r.data.coins > 0);
+    assert.equal((await call(owner, "POST", `/v1/dev/bots/${daisy.id}/milk`)).status, 400, "empty now");
+    assert.ok((await call(owner, "GET", "/v1/dairy/mine")).data.progress.tank.total > 0, "her milk is in the tank");
+    // The farmer (owner) can care for the bots like anyone
+    const brutus = bots.find(b => b.name === "Brutus Bot");
+    const g = await call(owner, "POST", "/v1/groom", { cow: brutus.id });
+    assert.equal(g.status, 200, "groom a bot: " + JSON.stringify(g.data));
+    const f = await call(owner, "POST", "/v1/feedbin/feed", { item: "hay", to: brutus.id });
+    assert.equal(f.status, 200, "feed a bot: " + JSON.stringify(f.data));
+    const w = await call(owner, "POST", "/v1/feedbin/feed", { item: "water", to: brutus.id });
+    assert.equal(w.status, 200, "water a bot: " + JSON.stringify(w.data));
+    // Removing them takes them out of the dairy
+    assert.equal((await call(owner, "POST", "/v1/dev/bots", { on: false })).data.bots, 0);
+    mine = (await call(owner, "GET", "/v1/dairy/mine")).data;
+    assert.equal(mine.members.filter(m => m.status?.bot).length, 0);
+  } finally { delete env.BOTS; }
+});
+
+await test("dev server test dairy: a bot-run public dairy you visit as a guest", async () => {
+  const tess = player("Tess Visitor");
+  await beat(tess, { name: "Tess Visitor", worldName: "Gilgamesh" });
+  const area = { territory: 135, world: 40, house: "", x: 300, y: 10, z: 300, width: 16, length: 12, height: 6, rot: 0, mapId: 16, zone: "Lower La Noscea" };
+  assert.equal((await call(tess, "POST", "/v1/dev/testdairy", { on: true, area })).status, 404, "not on the live server");
+  env.BOTS = "on";
+  try {
+    const made = await call(tess, "POST", "/v1/dev/testdairy", { on: true, area, worldName: "Gilgamesh", dcName: "Aether" });
+    assert.equal(made.status, 200, JSON.stringify(made.data));
+    assert.equal((await call(tess, "POST", "/v1/dev/testdairy/stall", { x: 301, y: 10, z: 301 })).status, 200);
+    const listed = (await call(tess, "GET", "/v1/dairies")).data.dairies.find(d => d.id === made.data.id);
+    assert.ok(listed && listed.name === "Test Pasture (dev)" && !listed.mine, "listed, and not hers");
+    const r = (await beat(tess, { pos: { territory: 135, world: 40, house: "", x: 302, y: 10, z: 299 }, awake: true })).data;
+    assert.equal(r.here?.guest, true, JSON.stringify(r.here));
+    assert.equal(r.here.stalls.length, 1);
+    assert.ok(r.here.farmers.some(f => f.name === "Clyde Bot"), "the bot farmer is on");
+    // Making it again moves it (one per tester, same dairy, old stalls cleared); removing it takes everything away
+    const again = await call(tess, "POST", "/v1/dev/testdairy", { on: true, area: { ...area, x: 400 } });
+    assert.equal(again.status, 200, JSON.stringify(again.data));
+    assert.equal(again.data.id, made.data.id);
+    const moved = (await beat(tess, { pos: { territory: 135, world: 40, house: "", x: 401, y: 10, z: 299 }, awake: true })).data;
+    assert.equal(moved.here?.guest, true);
+    assert.equal(moved.here.stalls.length, 0);
+
+    assert.equal((await call(tess, "POST", "/v1/dev/testdairy", { on: false })).status, 200);
+    assert.ok(!(await call(tess, "GET", "/v1/dairies")).data.dairies.some(d => d.name === "Test Pasture (dev)"));
+    assert.equal((await call(tess, "POST", "/v1/dev/testdairy/stall", { x: 1, y: 1, z: 1 })).status, 400, "no test dairy now");
+  } finally { delete env.BOTS; }
+});
+
+await test("seed uses: Velvet musk, the breeding season and the Experimental lab", async () => {
+  const ola = player("Ola Owner"), fern = player("Fern Farmer"), cleo = player("Cleo Cow");
+  for (const x of [ola, fern, cleo]) await beat(x);
+  const HS = "4440001119991";
+  assert.equal((await call(ola, "PUT", "/v1/dairy", dairyBody({ houseId: HS, name: "Seed Hall", ownerName: "Ola Owner", ward: 23, plot: 9 }))).status, 200);
+  const did = (await beat(ola)).data.membership.dairyId;
+  for (const [who, name, role] of [[fern, "Fern Farmer", "farmer"], [cleo, "Cleo Cow", "cow"]]) {
+    const inv = (await call(ola, "POST", "/v1/invites", { toHash: who.hash, toName: name, role })).data.id;
+    assert.equal((await call(who, "POST", `/v1/invites/${inv}/accept`, { charHash: who.hash, name, worldName: "Gilgamesh" })).status, 200);
+  }
+  for (const x of [ola, fern, cleo]) await beat(x, { houseId: HS, awake: true });
+  const setSeed = oz => sqlite.prepare("INSERT INTO dairy_tank (dairy_id, grade, oz) VALUES (?, -1, ?) ON CONFLICT(dairy_id, grade) DO UPDATE SET oz = excluded.oz").run(did, oz);
+
+  // Musk: 5 oz from the seed tank, one at a time, never on yourself, only farmers and the owner
+  setSeed(4);
+  assert.match((await call(fern, "POST", "/v1/musk", { to: cleo.id })).data.error, /5 oz/);
+  setSeed(20);
+  assert.equal((await call(cleo, "POST", "/v1/musk", { to: fern.id })).status, 403, "cows don't put musk on");
+  assert.equal((await call(fern, "POST", "/v1/musk", { to: fern.id })).status, 400, "not yourself");
+  const m = (await call(fern, "POST", "/v1/musk", { to: cleo.id })).data;
+  assert.equal(m.minutes, 60);
+  assert.equal(m.tank, 15);
+  assert.match((await call(ola, "POST", "/v1/musk", { to: cleo.id })).data.error, /wearing musk/);
+  const told = (await call(cleo, "GET", "/v1/inbox")).data.items.find(i => i.kind === "musk");
+  assert.ok(told && told.oz === 60 && told.coins === 0, "Cleo is told (minutes in oz, no coins): " + JSON.stringify(told));
+  assert.ok((await call(ola, "GET", "/v1/dairy/mine")).data.members.find(x => x.install === cleo.id || x.name === "Cleo Cow").muskUntil > 0, "the herd sees it");
+
+  // The breeding season: closed on the live server outside its weekend (forced here), open all month on the dev server
+  env.BOTS = "on";
+  try {
+    assert.equal((await call(ola, "GET", "/v1/season")).data.canPour, true, "a real true for the owner");
+    const v = (await call(fern, "GET", "/v1/season")).data;
+    assert.equal(v.open, true, JSON.stringify(v));
+    assert.equal(v.canPour, true);
+    assert.equal((await call(cleo, "POST", "/v1/season/pour", { oz: 2 })).status, 403, "cows don't pour the dairy's seed");
+    assert.match((await call(fern, "POST", "/v1/season/pour", { oz: 100 })).data.error, /doesn't have/);
+    const xpBefore = sqlite.prepare("SELECT xp FROM dairy_progress WHERE dairy_id = ?").get(did)?.xp || 0;
+    const p1 = (await call(fern, "POST", "/v1/season/pour", { oz: 10 })).data;
+    assert.equal(p1.tank, 5);
+    assert.equal(p1.xp, 20);
+    assert.equal(sqlite.prepare("SELECT xp FROM dairy_progress WHERE dairy_id = ?").get(did).xp, xpBefore + 20, "dairy xp");
+    // Reaching a tier turns the bonus on for everyone (in the heartbeat)
+    sqlite.prepare("INSERT INTO season_pours (season, dairy_id, install, oz, at) VALUES (?, 'other', 'x', 245, 0)").run(v.id);
+    const b = (await beat(cleo, { houseId: HS })).data.season;
+    assert.equal(b.pct, 3);
+    assert.ok(b.until > 0);
+    const after = (await call(ola, "GET", "/v1/season")).data;
+    assert.equal(after.mine, 10);
+    assert.equal(after.top[0].mine, false, "the other dairy poured more");
+    assert.equal(after.top[1].mine, true);
+  } finally { delete env.BOTS; }
+
+  // The lab: seed + a catalyst; what you're researching is a secret until it's found
+  setSeed(200);
+  assert.match((await call(fern, "POST", "/v1/lab/try", { catalyst: "butter" })).data.error, /no butter/);
+  sqlite.prepare("INSERT INTO dairy_pantry (dairy_id, item, qty) VALUES (?, 'butter', 80) ON CONFLICT(dairy_id, item) DO UPDATE SET qty = 80").run(did);
+  sqlite.prepare("INSERT INTO dairy_pantry (dairy_id, item, qty) VALUES (?, 'flour', 80) ON CONFLICT(dairy_id, item) DO UPDATE SET qty = 80").run(did);
+  assert.equal((await call(cleo, "POST", "/v1/lab/try", { catalyst: "butter" })).status, 403, "farmers and the owner");
+  sqlite.prepare("UPDATE memberships SET status = ? WHERE install = ?").run(JSON.stringify({ farmerLevel: 3 }), fern.id);
+  assert.match((await call(fern, "POST", "/v1/lab/try", { catalyst: "butter" })).data.error, /farmer level 6/);
+  sqlite.prepare("UPDATE memberships SET status = ? WHERE install = ?").run(JSON.stringify({ farmerLevel: 6 }), fern.id);
+  assert.equal((await call(ola, "GET", "/v1/lab")).data.canTry, true, "a real true for the owner (the plugin can't read 1)");
+  const before = (await call(fern, "GET", "/v1/lab")).data;
+  assert.equal(before.current, null);
+  assert.ok(before.left > 0 && before.later > 0, JSON.stringify(before));
+  const r1 = (await call(fern, "POST", "/v1/lab/try", { catalyst: "flour" })).data;
+  assert.ok(r1.gain >= 1 && r1.gain <= 3, JSON.stringify(r1));
+  const mid = (await call(fern, "GET", "/v1/lab")).data;
+  assert.equal(mid.current.points, r1.gain);
+  assert.equal(Object.keys(mid.current).includes("id") || Object.keys(mid.current).includes("name"), false, "the secret stays secret");
+  let found = null;
+  for (let n = 0; n < 25 && !found; n++) found = (await call(fern, "POST", "/v1/lab/try", { catalyst: n % 2 ? "butter" : "flour" })).data.found;
+  assert.ok(found && found.name, "found something");
+  const lvl6 = ["crullers", "scones", "milktea", "labmash", "muskoil", "culture"];
+  assert.ok(lvl6.includes(found.id), "only what farmer level 6 allows: " + found.id);
+  // A dairy keeps the level it had before the steeper 0.9.99 curve (4,500 xp was level 6, now 5)
+  sqlite.prepare("DELETE FROM dairy_level_floor WHERE dairy_id = ?").run(did);
+  sqlite.prepare("UPDATE dairy_progress SET xp = 4500 WHERE dairy_id = ?").run(did);
+  const kept = (await call(ola, "GET", "/v1/dairy/mine")).data.progress;
+  assert.equal(kept.level, 6, "kept");
+  assert.ok(kept.levelXp <= kept.xp, "its bar starts where it is");
+  sqlite.prepare("DELETE FROM dairy_level_floor WHERE dairy_id = ?").run(did);
+  sqlite.prepare("UPDATE dairy_progress SET xp = 0 WHERE dairy_id = ?").run(did);
+  assert.equal((await call(ola, "GET", "/v1/dairy/mine")).data.progress.level, 1);
+  sqlite.prepare("UPDATE dairy_progress SET xp = 4500 WHERE dairy_id = ?").run(did);
+  assert.equal((await call(ola, "GET", "/v1/dairy/mine")).data.progress.level, 5, "new dairies go by the new curve");
+  const after = (await call(fern, "GET", "/v1/lab")).data;
+  assert.equal(after.current, null);
+  assert.ok(after.found.some(x => x.id === found.id));
+  assert.equal(after.left, before.left - 1);
+  // Everything at level 6 found: the lab says so
+  for (const id of lvl6) sqlite.prepare("INSERT INTO lab_research (dairy_id, project, points) VALUES (?, ?, 20) ON CONFLICT(dairy_id, project) DO UPDATE SET points = 20").run(did, id);
+  assert.match((await call(fern, "POST", "/v1/lab/try", { catalyst: "flour" })).data.error, /everything your farmer level allows/);
+  // Fertile culture (found above): a breeding stall load costs 2 oz
+  const stall = (await call(ola, "POST", "/v1/stalls", { name: "Pen", x: 2, y: 0, z: 2 })).data.id;
+  await call(ola, "POST", `/v1/stalls/${stall}/breeding`, { on: true });
+  setSeed(10);
+  assert.equal((await call(fern, "POST", `/v1/stalls/${stall}/load`)).data.tank, 8);
+  // Lab mash in the bin, never in the shop
+  const prog = (await call(ola, "GET", "/v1/dairy/mine")).data.progress;
+  assert.ok(prog.feedBin.includes("labmash"));
+  assert.ok(!prog.feedBinShop.some(f => f.item === "labmash"), "not in the shop");
+  assert.equal((await call(ola, "POST", "/v1/dairy/feedbin/labmash")).status, 404, "never bought");
+  // Treats go on the shelf only once found
+  assert.match((await call(fern, "POST", "/v1/shelf/stock", { item: "creampuffs", qty: 1 })).data.error, /hasn't discovered/);
+  sqlite.prepare("INSERT INTO lab_research (dairy_id, project, points) VALUES (?, 'creampuffs', 20), (?, 'silkbrush', 20), (?, 'springwater', 20), (?, 'pumpoil', 20)").run(did, did, did, did);
+  assert.equal((await call(fern, "POST", "/v1/shelf/stock", { item: "creampuffs", qty: 1 })).status, 200);
+  // Silk brushes and Spring water: the care notice says so
+  await call(fern, "POST", "/v1/groom", { cow: cleo.id });
+  await call(fern, "POST", "/v1/feedbin/feed", { item: "water", to: cleo.id });
+  const items = (await call(cleo, "GET", "/v1/inbox")).data.items;
+  assert.equal(items.find(i => i.kind === "groom")?.grade, 1, "silk");
+  assert.equal(items.find(i => i.kind === "watered")?.grade, 1, "spring");
+  assert.equal(prog.pumpMinutes, 120);
+  assert.equal((await call(ola, "GET", "/v1/dairy/mine")).data.progress.pumpMinutes, 150, "pump oil");
+  // Musk oil: musk lasts 2 hours
+  sqlite.prepare("DELETE FROM musks").run();
+  setSeed(10);
+  assert.equal((await call(fern, "POST", "/v1/musk", { to: cleo.id })).data.minutes, 120);
 });
 
 console.log(`\n${passed} passed`);

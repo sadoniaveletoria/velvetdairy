@@ -21,7 +21,7 @@ namespace VelvetDairy.Network;
 /// </summary>
 public sealed class NetClient : IDisposable
 {
-    private const string NetworkFileUrl = "https://raw.githubusercontent.com/sadoniaveletoria/velvetdairy/main/network.json";
+    private const string NetworkFileUrl = Channel.NetworkFileUrl;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly Plugin plugin;
@@ -227,7 +227,7 @@ public sealed class NetClient : IDisposable
 
     // ----- Update check: the repo's repo.json says which version is released -----
 
-    private const string RepoFileUrl = "https://raw.githubusercontent.com/sadoniaveletoria/velvetdairy/main/repo.json";
+    private const string RepoFileUrl = Channel.RepoFileUrl;
     private double nextUpdateCheck;
 
     /// <summary>The newest released version, when it's newer than this one.</summary>
@@ -524,6 +524,48 @@ public sealed class NetClient : IDisposable
 
     public void GetMyBackup(Action<BackupReply> ok, Action<string> failed) => Call("GET", "/v1/backup", null, ok, failed);
 
+    // ----- Breeding stalls and the seed market -----
+
+    public void SetBreedingStall(string stallId, bool on, Action ok, Action<string> failed) =>
+        Call<OkReply>("POST", $"/v1/stalls/{stallId}/breeding", new { on }, _ =>
+        {
+            nextMine = 0;
+            ok();
+        }, failed);
+
+    public void BreedAtStall(string stallId, Action<BreedStallReply> ok, Action<string> failed) =>
+        Call<BreedStallReply>("POST", $"/v1/stalls/{stallId}/breed", null, r =>
+        {
+            nextMine = 0;
+            ok(r);
+        }, failed);
+
+    public void LoadBreedingStall(string stallId, Action<StallLoadReply> ok, Action<string> failed) =>
+        Call<StallLoadReply>("POST", $"/v1/stalls/{stallId}/load", null, r => { nextMine = 0; ok(r); }, failed);
+
+    public void UnloadBreedingStall(string stallId, Action<StallLoadReply> ok, Action<string> failed) =>
+        Call<StallLoadReply>("POST", $"/v1/stalls/{stallId}/unload", null, r => { nextMine = 0; ok(r); }, failed);
+
+    public SeedMarketReply? SeedMarket { get; private set; }
+    private double seedMarketAt = -100;
+
+    /// <summary>The seed for sale (at most every 20 seconds unless forced).</summary>
+    public void RefreshSeedMarket(bool force = false)
+    {
+        if (!force && Now - seedMarketAt < 20) return;
+        seedMarketAt = Now;
+        Call<SeedMarketReply>("GET", "/v1/seed/market", null, r => SeedMarket = r, _ => { });
+    }
+
+    public void SellSeed(int oz, int price, Action ok, Action<string> failed) =>
+        Call<OkReply>("POST", "/v1/seed/sell", new { oz, price }, _ => { RefreshSeedMarket(true); nextMine = 0; ok(); }, failed);
+
+    public void BuySeed(long id, int oz, Action<SeedBuyReply> ok, Action<string> failed) =>
+        Call<SeedBuyReply>("POST", $"/v1/seed/sales/{id}/buy", new { oz }, r => { RefreshSeedMarket(true); nextMine = 0; ok(r); }, failed);
+
+    public void CloseSeedSale(long id, Action ok, Action<string> failed) =>
+        Call<OkReply>("POST", $"/v1/seed/sales/{id}/close", null, _ => { RefreshSeedMarket(true); nextMine = 0; ok(); }, failed);
+
     public void RestoreAvailable(Action<RestoreAvailableReply> ok) => Call<RestoreAvailableReply>("GET", "/v1/restore/available", null, ok, _ => { });
 
     public void RestoreStart(string name, string world, Action<RestoreStartReply> ok, Action<string> failed) =>
@@ -588,6 +630,7 @@ public sealed class NetClient : IDisposable
                 BreedWait = g.IsCow && g.BreedCooldownLeft > TimeSpan.Zero ? DateTimeOffset.UtcNow.Add(g.BreedCooldownLeft).ToUnixTimeSeconds() : 0,
                 Scan = F.ScanAllow,
                 Needs = g.NeedMinutesNow.ToList(),
+                NeedPct = new List<float> { F.Cow.FedBonus, F.Cow.WaterBonus, F.Cow.ComfortBonus, F.Cow.HappyBonus },
                 Quality = (int)F.Quality, TotalOz = (int)F.Stats.TotalOz,
                 Emotes = g.Producer ? g.MilkEmotesForFarmers() : new List<string>(),
                 HandBy = g.Active is { Kind: VelvetDairy.Game.SessionKind.Hand, Hand: { IsTest: false } h } ? h.Name : "",
@@ -675,12 +718,20 @@ public sealed class NetClient : IDisposable
     public void LookupPlayer(string name, string world, Action<PlayerLookup> done) =>
         Call<PlayerLookup>("GET", $"/v1/player?name={Uri.EscapeDataString(name)}&world={Uri.EscapeDataString(world)}", null, done, _ => done(new PlayerLookup()));
 
+    private int mineSeq, mineApplied;
+
     public void RefreshMine()
     {
         // A scene where you and your partner choose who breeds: their choice shows up quickly
         nextMine = Now + (plugin.Game.InScene ? 10 : WatchingDairy ? 60 : 300);
+        var seq = ++mineSeq;
         Call<MyDairyReply>("GET", "/v1/dairy/mine", null, r =>
         {
+            // An older refresh that answers after a newer one was already used (say, from before you cleaned a
+            // stall) is ignored. Only "already used": while refreshes are asked for every few seconds (a farmer
+            // pressing Milk on you), skipping every reply that isn't the very latest meant none ever got through.
+            if (seq < mineApplied) return;
+            mineApplied = seq;
             Mine = r.Dairy == null ? null : r;
             plugin.Game.OnMyDairy(Mine);
             if (r.You?.IsOwner == true) RefreshMyOrders();
@@ -724,9 +775,45 @@ public sealed class NetClient : IDisposable
             ok();
         }, failed, dev: true);
 
-    /// <summary>Milk used on the creamery's own customer and visitor orders (so it can't also go to a contract).</summary>
-    public void UseCarried(float oz) =>
-        Call<IdReply>("POST", "/v1/carry/use", new { oz = Math.Round(oz, 2) }, _ => { }, e => Plugin.Log.Debug($"Carry use: {e}"));
+    /// <summary>Milk used up locally (so it can't also go to a contract).</summary>
+    public void UseCarried(float oz, bool order = false) =>
+        Call<IdReply>("POST", "/v1/carry/use", new { oz = Math.Round(oz, 2), order }, _ => { if (order) MineWithin(5); }, e => Plugin.Log.Debug($"Carry use: {e}"));
+
+    /// <summary>A farmer or the owner sets a member's cow quota (milk) or bull quota (seed) size.</summary>
+    public void SetQuota(string memberId, float oz, bool bull, Action ok, Action<string> failed) =>
+        Call<object>("PUT", $"/v1/members/{memberId}/quota", new { oz, bull }, _ => { nextMine = 0; ok(); }, failed);
+
+    /// <summary>The owner unlocks a feed type for the dairy's feed bin with the fund.</summary>
+    public void BuyFeedBin(string item, Action ok, Action<string> failed) =>
+        Call<object>("POST", $"/v1/dairy/feedbin/{item}", null, _ => { nextMine = 0; ok(); }, failed);
+
+    /// <summary>A farmer feeds a cow or bull from the dairy's feed bin.</summary>
+    public void FeedBin(string item, string to, Action ok, Action<string> failed) =>
+        Call<object>("POST", "/v1/feedbin/feed", new { item, to }, _ => ok(), failed);
+
+    /// <summary>Dev server: the owner adds or removes the test bots (a cow, a farmer and a bull).</summary>
+    public void SetBots(bool on, Action ok, Action<string> failed) =>
+        Call<object>("POST", "/v1/dev/bots", new { on }, _ => { nextMine = 0; ok(); }, failed);
+
+    /// <summary>Drops milk off at the other dairy you're standing in (no order needed): their tank gets it, the Grand Creamery pays you.</summary>
+    public void DeliverHere(int oz, int level, Action<DropReply> ok, Action<string> failed) =>
+        Call<DropReply>("POST", "/v1/deliver", new { oz, grade = 0, level }, r => { Poke(); ok(r); }, failed);
+
+    /// <summary>Dev server: make (with an area) or remove your bot-run public test dairy, for testing visits.</summary>
+    public void SetTestDairy(object body, Action ok, Action<string> failed) =>
+        Call<object>("POST", "/v1/dev/testdairy", body, _ => { nextBeat = 0; nextDirectory = 0; ok(); }, failed);
+
+    /// <summary>Dev server: add a stall to your test dairy where you're sitting.</summary>
+    public void AddTestStall(float x, float y, float z, Action ok, Action<string> failed) =>
+        Call<object>("POST", "/v1/dev/testdairy/stall", new { x, y, z, tier = 2 }, _ => { nextBeat = 0; ok(); }, failed);
+
+    /// <summary>Dev server: hand milk a bot cow or bull (no emote: it's not in the game world).</summary>
+    public void MilkBot(string id, Action<BotMilkReply> ok, Action<string> failed) =>
+        Call<BotMilkReply>("POST", $"/v1/dev/bots/{id}/milk", null, r => { nextMine = 0; BeatWithin(1); ok(r); }, failed);
+
+    /// <summary>The owner runs the Velvet pump (paid from the fund).</summary>
+    public void StartPump(Action ok, Action<string> failed) =>
+        Call<object>("POST", "/v1/dairy/pump", null, _ => { nextMine = 0; ok(); }, failed);
 
     /// <summary>Ships milk from your jugs to this week's contract.</summary>
     public void ShipToContract(int grade, int oz, Action<ShipReply> ok, Action<string> failed) =>
@@ -946,7 +1033,12 @@ public sealed class NetClient : IDisposable
         {
             RefreshMine();
             ok(r.Until);
-        }, failed);
+        }, e =>
+        {
+            // Someone else may have cleaned it: get the stalls' real state so the button greys out
+            RefreshMine();
+            failed(e);
+        });
 
     // ----- The dairy shelf -----
     public List<ShelfItem> Shelf { get; private set; } = new();
@@ -1016,6 +1108,62 @@ public sealed class NetClient : IDisposable
     public void Groom(string cowId, Action ok, Action<string> failed) =>
         Call<object>("POST", "/v1/groom", new { cow = cowId }, _ => ok(), failed);
 
+    public void Musk(string to, Action<MuskReply> ok, Action<string> failed) =>
+        Call<MuskReply>("POST", "/v1/musk", new { to }, r =>
+        {
+            RefreshMine();
+            ok(r);
+        }, failed);
+
+    /// <summary>The Breeding season (Creamery > Breeding season): every 30 seconds while it's open on screen.</summary>
+    public SeasonView? Season { get; private set; }
+    public string? SeasonError { get; private set; }
+    private DateTime lastSeason = DateTime.MinValue;
+
+    public void RefreshSeason(bool now = false)
+    {
+        if (!now && DateTime.UtcNow - lastSeason < TimeSpan.FromSeconds(30)) return;
+        lastSeason = DateTime.UtcNow;
+        Call<SeasonView>("GET", "/v1/season", null, r =>
+        {
+            Season = r;
+            SeasonError = null;
+        }, e => SeasonError = e);
+    }
+
+    public void SeasonPour(float oz, Action<SeasonPourReply> ok, Action<string> failed) =>
+        Call<SeasonPourReply>("POST", "/v1/season/pour", new { oz }, r =>
+        {
+            RefreshSeason(true);
+            RefreshMine();
+            ok(r);
+        }, failed);
+
+    /// <summary>The Experimental lab (Kitchen > Lab).</summary>
+    public LabView? Lab { get; private set; }
+    public string? LabError { get; private set; }
+    private DateTime lastLab = DateTime.MinValue;
+
+    public void RefreshLab(bool now = false)
+    {
+        if (!now && DateTime.UtcNow - lastLab < TimeSpan.FromSeconds(30)) return;
+        lastLab = DateTime.UtcNow;
+        Call<LabView>("GET", "/v1/lab", null, r =>
+        {
+            Lab = r;
+            LabError = null;
+        }, e => LabError = e);
+    }
+
+    public void LabTry(string catalyst, Action<LabTryReply> ok, Action<string> failed) =>
+        Call<LabTryReply>("POST", "/v1/lab/try", new { catalyst }, r =>
+        {
+            RefreshLab(true);
+            RefreshPantry(true);
+            RefreshMine();
+            ok(r);
+        }, failed);
+
     public void MoveStall(string id, float x, float y, float z, Action ok, Action<string> failed) =>
         Call<object>("PUT", $"/v1/stalls/{id}", new { x, y, z }, _ =>
         {
@@ -1046,10 +1194,10 @@ public sealed class NetClient : IDisposable
             Poke();
         }, failed);
 
-    public void Fill(BuyOrder o, int grade, Action<FillReply> ok, Action<string> failed)
+    public void Fill(BuyOrder o, int grade, int level, Action<FillReply> ok, Action<string> failed)
     {
         var here = Estate.Current();
-        Call<FillReply>("POST", $"/v1/orders/{o.Id}/fill", new { grade, houseId = here?.HouseId.ToString(), pos = plugin.Game.Position() }, r =>
+        Call<FillReply>("POST", $"/v1/orders/{o.Id}/fill", new { grade, level, houseId = here?.HouseId.ToString(), pos = plugin.Game.Position() }, r =>
         {
             RefreshOrders(o.DairyId);
             Poke();

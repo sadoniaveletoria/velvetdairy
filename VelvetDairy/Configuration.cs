@@ -68,6 +68,7 @@ public class Configuration : IPluginConfiguration
             f.ShowHud = from.ShowHud;
             f.LockHud = from.LockHud;
             f.HudOnlyInDairy = from.HudOnlyInDairy;
+            f.HudFolded = from.HudFolded;
             f.ChatEcho = from.ChatEcho;
             f.SoundOn = from.SoundOn;
             f.SoundVolume = from.SoundVolume;
@@ -97,6 +98,7 @@ public class FarmSave
     public bool Confirmed18 { get; set; }
     public bool ShowHud { get; set; } = true;
     public bool LockHud { get; set; }
+    public bool HudFolded { get; set; }               // the HUD folded down to a small pill (its - and + buttons)
     public bool HudOnlyInDairy { get; set; } = true;   // the HUD hides while you're not in a dairy (yours or one you're visiting)
     public bool ChatEcho { get; set; } = true;
     public bool AutoStall { get; set; } = true;       // sitting in a stall starts milking by itself
@@ -124,6 +126,7 @@ public class FarmSave
     public float HandRange { get; set; } = 3f;
     public float StallRange { get; set; } = 0.9f;
     public bool DevCanSleep { get; set; }          // developer: let the anti-AFK rules apply to you for testing
+    public bool TestDairyMade { get; set; }        // dev server: you made a bot-run public test dairy
     public bool HandNeedsTarget { get; set; } = true; // farmhand must be targeting you
 
     // ----- You (the cow) -----
@@ -152,7 +155,10 @@ public class FarmSave
     public int DayClaimed { get; set; }               // bitmask of claimed goals (cow goals bits 0-3, farmer goals bits 8-11)
     public int DayGrooms { get; set; }                // farmer goals
     public int DayCleans { get; set; }
-    public int DayDelivered { get; set; }             // customer orders, visitor orders, buy-order deliveries, contract shipments
+    public float DayDeliveredOz { get; set; }         // oz a farmer delivered today (orders, visitors, contract): their quota
+    public int BalmLeft { get; set; }                 // Udder balm: hand milkings left that give more
+    public DateTime OilUntilUtc { get; set; } = DateTime.MinValue;   // Churn oil: jugs fill faster until then
+    public int DayDelivered { get; set; }             // drop-offs, buy-order deliveries, contract shipments
     public int DayCowsMilked { get; set; }
     // Breeding (with the Corruption plugin)
     public DateTime BredAtUtc { get; set; }            // a cow: when a bull of her dairy last bred her
@@ -172,6 +178,7 @@ public class FarmSave
     public float Quality { get; set; }                // milk quality score: unlocks better grades
     public float SeedQuality { get; set; }            // a bull's seed quality score: unlocks better seed grades (same steps as milk)
     public float DaySeedOz { get; set; }              // a bull: seed milked today (paid up to a tenth of the milk amount)
+    public float DaySeedEarned { get; set; }          // a bull: coins seed earned today, tapered on its own (separate from milk)
     public HashSet<string> Awards { get; set; } = new();
     public FarmStats Stats { get; set; } = new();
     public List<string>? Log { get; set; }
@@ -188,11 +195,15 @@ public class FarmSave
     public bool ListPublic { get; set; } = true;      // your dairy shows its address in the directory
     public bool ListShowName { get; set; }            // your character name shows as the owner
     public string ListDescription { get; set; } = "";
-    public string OwnerRole { get; set; } = "cow";    // older single role (kept for old saves)
+    public string OwnerRole { get; set; } = "";       // older single role (kept for old saves); new owners start with none
     public List<string>? OwnerRoles { get; set; }      // what you play in your own dairy: any of cow, farmer, bull
     public bool ShowOwnerHud { get; set; } = true;   // no longer used (the owner HUD was removed); kept so old saves load
     public bool ShowStallMarkers { get; set; } = true;   // a colored box on the ground around each stall (only you see it)
     public string VisitDay { get; set; } = "";
+    public float DayInDairyMinutes { get; set; }  // awake minutes inside a dairy today (a daily goal)
+    public List<string>? DayDeliveredTo { get; set; }   // other dairies you dropped milk off at today (once each a day)
+    public int DayDeliveries { get; set; }             // deliveries to other dairies today (drop-offs and buy orders): 10 a day
+    public float DayToOthersOz { get; set; }      // milk delivered to other dairies today (buy orders and drop-offs): capped by farmer level
     public float DayAwakeMinutes { get; set; }
     public int DayStall { get; set; }                 // stall milkings today (daily goal for cows)
     public bool StockPaidOut { get; set; }
@@ -226,6 +237,7 @@ public class FarmSave
         Orders ??= new List<Order>();
         Log ??= new List<string>();
         VisitOrdersDone ??= new List<string>();
+        DayDeliveredTo ??= new List<string>();
         OwnerRoles ??= OwnerRole is "cow" or "farmer" or "bull" ? new List<string> { OwnerRole } : new List<string>();
         if (Math.Abs(StallRange - 1.6f) < 0.01f) StallRange = 0.9f;   // old default was loose enough to count sitting beside a stall
         if (!StarterGiven)
@@ -276,6 +288,10 @@ public class Stall
     public int Tier { get; set; } = 1;   // 1..4
     public int Sessions { get; set; }
     public long CleanUntil { get; set; }  // unix seconds: freshly cleaned by a farmer until then (networked dairies)
+    [Newtonsoft.Json.JsonIgnore, System.Text.Json.Serialization.JsonIgnore]
+    public bool Breed { get; set; }       // a breeding stall (networked dairies, from the server): breeds instead of milking
+    [Newtonsoft.Json.JsonIgnore, System.Text.Json.Serialization.JsonIgnore]
+    public int Loaded { get; set; }       // breedings loaded into it by a farmer or the owner
 }
 
 [Serializable]
@@ -314,6 +330,13 @@ public class CowState
     public DateTime FreshHoldUntilUtc { get; set; } = DateTime.MinValue;   // Dry-off tonic: no slipping until then
     public float Milk { get; set; } = 3;       // oz waiting to be milked (across all your bottles)
     public DateTime BoostUntilUtc { get; set; } = DateTime.MinValue;   // treat boost
+    public DateTime DropsUntilUtc { get; set; } = DateTime.MinValue;   // Pump drops
+    public string BellBar { get; set; } = "";                           // the feeding bell: an extra bonus on top of one bar's, for 15 minutes
+    public float BellPct { get; set; }
+    public DateTime BellUntilUtc { get; set; } = DateTime.MinValue;
+    public DateTime MuskUntilUtc { get; set; } = DateTime.MinValue;   // wearing Velvet musk until (farmer care gives half as much again)
+    public float TreatPct { get; set; }                                 // a treat you bought: its own bonus, for a while (not your bars)
+    public DateTime TreatUntilUtc { get; set; } = DateTime.MinValue;
     public DateTime? FullSinceUtc { get; set; }   // when every bottle became full (spoils 72 h later)
     public bool Spoiled { get; set; }             // bottles have gone bad: dump them before anything else
     public float Taint { get; set; }              // off taste left from dumping (0-100); one grade lower while it lasts
@@ -356,6 +379,8 @@ public class FarmStats
     public int DailiesDone { get; set; }
     public int TimesDumped { get; set; }
     public float OzDumped { get; set; }
+    public int TimesBred { get; set; }                // as a cow: times a bull bred you in a scene
+    public int CowsBred { get; set; }                 // as a bull: times you bred a cow in a scene
 }
 
 /// <summary>A batch of baked goods in progress: Count to make, Done so far, Elapsed seconds into the current one.</summary>

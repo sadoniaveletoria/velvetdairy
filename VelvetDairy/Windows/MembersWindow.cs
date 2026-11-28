@@ -103,7 +103,7 @@ public sealed class MembersWindow : Window
 
         var members = mine.Members;
         var online = members.Count(m => m.Online);
-        var here = members.Count(m => m.Online && m.Status?.InDairy == true);
+        var here = members.Count(m => m.Online && m.Here);
         using (fonts.For(fonts.Heading, mine.Dairy?.Name ?? "")!.Push()) ImGui.TextColored(Theme.Ink, mine.Dairy?.Name ?? G.DairyName);
         ImGui.TextColored(Theme.InkSoft,
             $"{members.Count} members · {online} online · {here} in the dairy · " +
@@ -175,7 +175,7 @@ public sealed class MembersWindow : Window
             {
                 1 => m => m.RoleText,
                 2 => m => TopLevel(m),
-                3 => m => m.Online ? (m.Status?.InDairy == true ? long.MinValue : long.MinValue + 1) : -m.LastSeen,
+                3 => m => m.Online ? (m.Here ? long.MinValue : long.MinValue + 1) : -m.LastSeen,
                 4 => m => m.Has("cow") && m.Status is { Cap: > 0 } s ? s.Milk / s.Cap : m.Has("bull") && m.Status is { SeedCap: > 0 } b ? b.SeedOz / b.SeedCap : -1f,
                 5 => m => m.Has("cow") ? m.Status?.Quality ?? 0 : -1,
                 6 => m => m.Status?.TotalOz ?? 0,
@@ -205,6 +205,12 @@ public sealed class MembersWindow : Window
 
                 ImGui.TableNextColumn();
                 ImGui.TextColored(RoleColor(m.AllRoles.Count == 1 ? m.AllRoles[0] : ""), (m.IsOwner ? "Owner · " : "") + m.RoleText);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(string.Join("\n", new[]
+                    {
+                        m.Has("cow") ? $"Cow quota: {Units.Oz(m.QuotaOz ?? Catalog.QuotaDefaultOz, "0")} of milk a day (a farmer or the owner sets it with ...)" : null,
+                        m.Has("bull") ? $"Bull quota: {Units.Oz(m.BullQuotaOz ?? Catalog.QuotaDefaultSeed, "0.#")} of seed a day (a farmer or the owner sets it with ...)" : null,
+                    }.Where(x => x != null).DefaultIfEmpty("No quota: only cows and bulls have one.")));
 
                 ImGui.TableNextColumn();
                 DrawLevels(m);
@@ -223,7 +229,8 @@ public sealed class MembersWindow : Window
                     if (m.LastSeen > 0 && ImGui.IsItemHovered())
                         ImGui.SetTooltip(Units.Text($"Last online {DateTimeOffset.FromUnixTimeSeconds(m.LastSeen).ToLocalTime():MMM d, h:mm tt}"));
                 }
-                else if (m.Status?.InDairy == true) ImGui.TextColored(Theme.SageDeep, "In the dairy");
+                else if (m.Here) ImGui.TextColored(Theme.SageDeep, "In the dairy");
+                else if (m.Status?.InDairy == true) ImGui.TextColored(Theme.HoneyDeep, "In another dairy");
                 else ImGui.TextColored(Theme.HoneyDeep, "Online");
                 if (m.Online && m.Status is { Preg.Length: > 0 } ps)
                 {
@@ -488,6 +495,18 @@ public sealed class MembersWindow : Window
             else if (G.IsOwner && r == "farmer" && ImGui.MenuItem($"Take the {r} role away")) G.RemoveRole(m, r);   // cow and bull are theirs
         }
 
+        if (G.CanSetQuota(m) && ImGui.BeginMenu($"Cow quota: {Units.Oz(m.QuotaOz ?? Catalog.QuotaDefaultOz, "0")} of milk"))
+        {
+            QuotaEditor(m, false);
+            ImGui.EndMenu();
+        }
+
+        if (G.CanSetQuota(m, true) && ImGui.BeginMenu($"Bull quota: {Units.Oz(m.BullQuotaOz ?? Catalog.QuotaDefaultSeed, "0.#")} of seed"))
+        {
+            QuotaEditor(m, true);
+            ImGui.EndMenu();
+        }
+
         if (G.CanRemove(m))
         {
             ImGui.Separator();
@@ -496,5 +515,37 @@ public sealed class MembersWindow : Window
         }
 
         ImGui.EndPopup();
+    }
+
+    private string quotaFor = "";
+    private float quotaTyped;
+
+    /// <summary>Type a member's daily quota: 1 to 50 oz of milk for a cow, 0.1 to 8.5 oz of seed for a bull.</summary>
+    private void QuotaEditor(MemberInfo m, bool bull)
+    {
+        var key = m.Id + (bull ? ":bull" : ":cow");
+        if (quotaFor != key)
+        {
+            quotaFor = key;
+            quotaTyped = bull ? m.BullQuotaOz ?? Catalog.QuotaDefaultSeed : m.QuotaOz ?? Catalog.QuotaDefaultOz;
+        }
+
+        ImGui.TextUnformatted(bull ? $"Oz of seed a day ({Catalog.QuotaMinSeed:0.#} to {Catalog.QuotaMaxSeed:0.#})" : $"Oz of milk a day ({Catalog.QuotaMinOz} to {Catalog.QuotaMaxOz})");
+        ImGui.SetNextItemWidth(140);
+        if (bull) ImGui.InputFloat("##quotaseed", ref quotaTyped, 0.1f, 0.5f, "%.1f");
+        else
+        {
+            var whole = (int)MathF.Round(quotaTyped);
+            if (ImGui.InputInt("##quotamilk", ref whole, 1, 5)) quotaTyped = whole;
+        }
+
+        quotaTyped = bull ? Math.Clamp(quotaTyped, Catalog.QuotaMinSeed, Catalog.QuotaMaxSeed) : Math.Clamp(quotaTyped, Catalog.QuotaMinOz, Catalog.QuotaMaxOz);
+        var coins = (int)Math.Round(quotaTyped * (bull ? Catalog.QuotaCoinsPerSeedOz : Catalog.QuotaCoinsPerOz));
+        ImGui.TextColored(Theme.InkSoft, $"Pays about {coins} coins at Grade C (more at better grades).");
+        if (ImGui.Button("Set##quotaset", new Vector2(140, 0)))
+        {
+            G.SetQuota(m, quotaTyped, bull);
+            ImGui.CloseCurrentPopup();
+        }
     }
 }
