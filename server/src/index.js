@@ -3485,7 +3485,13 @@ async function seasonPour(env, me, request) {
 // dairy pantry, or 4 oz of milk from their jugs) into research. Nobody knows what they're researching: the first
 // experiment secretly draws something the dairy hasn't found yet, from what the farmer's level allows (rare finds come
 // up half as often as treats). Each experiment adds 2-5 research; at 20 it's revealed, for the whole dairy.
-const LAB_SEED_OZ = 2, LAB_MILK_OZ = 4, LAB_NEED = 20, LAB_XP = 10, LAB_LEVEL = 6;   // farmer level 6: when flour opens
+const LAB_SEED_OZ = 2, LAB_MILK_OZ = 40, LAB_NEED = 20, LAB_XP = 10, LAB_LEVEL = 6;   // farmer level 6: when flour opens
+// A butter or flour catalyst takes 3 from the pantry: 3 butter is 48 oz of milk churned, so it's never cheaper than milk
+const LAB_PANTRY = 3, LAB_WAIT = 1800;   // each farmer: one experiment every 30 minutes
+
+async function labReadyAt(env, install) {
+  return (await env.DB.prepare("SELECT ready FROM lab_wait WHERE install = ?").bind(install).first())?.ready || 0;
+}
 const LAB_POOL = {
   crullers: { name: "Honey crullers", level: 6, kind: "treat", weight: 1, what: "A shelf treat: Happy +9% for 20 minutes." },
   scones: { name: "Oat scones", level: 6, kind: "treat", weight: 1, what: "A shelf treat: Fed +9% for 20 minutes." },
@@ -3545,7 +3551,8 @@ async function labView(env, me) {
   const lvl = labLevelOf(mem);
   const pool = Object.entries(LAB_POOL);
   return {
-    need: LAB_NEED, seedOz: LAB_SEED_OZ, milkOz: LAB_MILK_OZ, tank: Math.round((await seedTank(env, mem.dairy_id)) * 100) / 100,
+    need: LAB_NEED, seedOz: LAB_SEED_OZ, milkOz: LAB_MILK_OZ, pantryCost: LAB_PANTRY, waitMinutes: LAB_WAIT / 60,
+    readyAt: await labReadyAt(env, me.id), tank: Math.round((await seedTank(env, mem.dairy_id)) * 100) / 100,
     canTry: !!(mem.is_owner || hasRole(mem, "farmer")),
     current: cur ? { points: cur.points, tries: cur.tries } : null,                 // never what it is: that's the surprise
     found: done.filter(id => LAB_POOL[id]).map(labFound),
@@ -3563,6 +3570,8 @@ async function labTry(env, me, request) {
   const flvl = Number(safeParse(mem.status)?.farmerLevel) || 0;
   if (flvl > 0 && flvl < LAB_LEVEL) fail(400, `The lab opens at farmer level ${LAB_LEVEL}, with flour.`);
   const t = now();
+  const ready = await labReadyAt(env, me.id);
+  if (ready > t) fail(400, `Your next experiment is ready in ${Math.ceil((ready - t) / 60)} min.`);
   const rows = (await env.DB.prepare("SELECT project, points FROM lab_research WHERE dairy_id = ? ORDER BY updated DESC").bind(mem.dairy_id).all()).results;
   const done = rows.filter(r => r.points >= LAB_NEED).map(r => r.project);
   let cur = rows.find(r => r.points < LAB_NEED && LAB_POOL[r.project]);
@@ -3582,12 +3591,12 @@ async function labTry(env, me, request) {
   if (cat === "milk") {
     if (!(await useCarriedOz(env, me.id, LAB_MILK_OZ))) fail(400, `Milk as a catalyst takes ${LAB_MILK_OZ} oz from your jugs. Fill them in the Kitchen.`);
   } else {
-    const took = await env.DB.prepare("UPDATE dairy_pantry SET qty = qty - 1 WHERE dairy_id = ? AND item = ? AND qty >= 1 RETURNING qty").bind(mem.dairy_id, cat).first();
-    if (!took) fail(400, `The dairy pantry has no ${PANTRY_ITEMS[cat].toLowerCase()}. Make some in the Kitchen.`);
+    const took = await env.DB.prepare("UPDATE dairy_pantry SET qty = qty - ? WHERE dairy_id = ? AND item = ? AND qty >= ? RETURNING qty").bind(LAB_PANTRY, mem.dairy_id, cat, LAB_PANTRY).first();
+    if (!took) fail(400, `${PANTRY_ITEMS[cat]} as a catalyst takes ${LAB_PANTRY} from the dairy pantry. Make some in the Kitchen.`);
   }
   if (!(await takeSeed(env, mem.dairy_id, LAB_SEED_OZ))) {
     if (cat === "milk") await env.DB.prepare("UPDATE carried SET oz = oz + ? WHERE install = ?").bind(LAB_MILK_OZ, me.id).run();
-    else await env.DB.prepare("UPDATE dairy_pantry SET qty = qty + 1 WHERE dairy_id = ? AND item = ?").bind(mem.dairy_id, cat).run();
+    else await env.DB.prepare("UPDATE dairy_pantry SET qty = qty + ? WHERE dairy_id = ? AND item = ?").bind(LAB_PANTRY, mem.dairy_id, cat).run();
     fail(400, `Each experiment takes ${LAB_SEED_OZ} oz from the seed tank.`);
   }
 
@@ -3598,9 +3607,10 @@ async function labTry(env, me, request) {
       ON CONFLICT(dairy_id, project) DO UPDATE SET points = excluded.points, tries = tries + 1, updated = excluded.updated`)
       .bind(mem.dairy_id, cur.project, points, t),
     addXpStmt(env, mem.dairy_id, LAB_XP),
+    env.DB.prepare("INSERT INTO lab_wait (install, ready) VALUES (?, ?) ON CONFLICT(install) DO UPDATE SET ready = excluded.ready").bind(me.id, t + LAB_WAIT),
   ]);
   const done2 = points >= LAB_NEED;
-  return { ok: true, gain, points, done: done2, found: done2 ? labFound(cur.project) : null, tank: Math.round((await seedTank(env, mem.dairy_id)) * 100) / 100 };
+  return { ok: true, gain, points, done: done2, readyAt: t + LAB_WAIT, found: done2 ? labFound(cur.project) : null, tank: Math.round((await seedTank(env, mem.dairy_id)) * 100) / 100 };
 }
 
 /** The lab's finds that change how care works, as a flag on the care notice (grade 1 = the better version). */

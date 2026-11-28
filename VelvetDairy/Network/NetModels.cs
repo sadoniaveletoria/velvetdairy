@@ -101,7 +101,10 @@ public sealed class LabView
 {
     public int Need { get; set; } = 20;
     public float SeedOz { get; set; } = 2;
-    public float MilkOz { get; set; } = 4;
+    public float MilkOz { get; set; } = 40;
+    public int PantryCost { get; set; } = 3;      // butter or flour as the catalyst: this many from the pantry
+    public int WaitMinutes { get; set; } = 30;    // between your experiments
+    public long ReadyAt { get; set; }             // your next experiment (unix seconds)
     public float Tank { get; set; }
     public bool CanTry { get; set; }
     public LabCurrent? Current { get; set; }
@@ -133,6 +136,7 @@ public sealed class LabTryReply
     public bool Done { get; set; }
     public LabFind? Found { get; set; }
     public float Tank { get; set; }
+    public long ReadyAt { get; set; }
 }
 
 public sealed class MuskReply

@@ -1267,7 +1267,8 @@ await test("seed uses: Velvet musk, the breeding season and the Experimental lab
 
   // The lab: seed + a catalyst; what you're researching is a secret until it's found
   setSeed(200);
-  assert.match((await call(fern, "POST", "/v1/lab/try", { catalyst: "butter" })).data.error, /no butter/);
+  assert.match((await call(fern, "POST", "/v1/lab/try", { catalyst: "butter" })).data.error, /takes 3/);
+  const labWait = () => sqlite.prepare("DELETE FROM lab_wait").run();   // skip the 30 minutes between experiments
   sqlite.prepare("INSERT INTO dairy_pantry (dairy_id, item, qty) VALUES (?, 'butter', 80) ON CONFLICT(dairy_id, item) DO UPDATE SET qty = 80").run(did);
   sqlite.prepare("INSERT INTO dairy_pantry (dairy_id, item, qty) VALUES (?, 'flour', 80) ON CONFLICT(dairy_id, item) DO UPDATE SET qty = 80").run(did);
   assert.equal((await call(cleo, "POST", "/v1/lab/try", { catalyst: "butter" })).status, 403, "farmers and the owner");
@@ -1280,11 +1281,16 @@ await test("seed uses: Velvet musk, the breeding season and the Experimental lab
   assert.ok(before.left > 0 && before.later > 0, JSON.stringify(before));
   const r1 = (await call(fern, "POST", "/v1/lab/try", { catalyst: "flour" })).data;
   assert.ok(r1.gain >= 1 && r1.gain <= 3, JSON.stringify(r1));
+  assert.equal(sqlite.prepare("SELECT qty FROM dairy_pantry WHERE dairy_id = ? AND item = 'flour'").get(did).qty, 77, "3 flour a try");
+  assert.ok(r1.readyAt > Date.now() / 1000 + 1700, "the next is 30 minutes away");
+  assert.match((await call(fern, "POST", "/v1/lab/try", { catalyst: "flour" })).data.error, /ready in 30 min/, "one every 30 minutes");
+  assert.equal((await call(fern, "GET", "/v1/lab")).data.readyAt, r1.readyAt);
+  assert.equal(sqlite.prepare("SELECT qty FROM dairy_pantry WHERE dairy_id = ? AND item = 'flour'").get(did).qty, 77, "a try that waits costs nothing");
   const mid = (await call(fern, "GET", "/v1/lab")).data;
   assert.equal(mid.current.points, r1.gain);
   assert.equal(Object.keys(mid.current).includes("id") || Object.keys(mid.current).includes("name"), false, "the secret stays secret");
   let found = null;
-  for (let n = 0; n < 25 && !found; n++) found = (await call(fern, "POST", "/v1/lab/try", { catalyst: n % 2 ? "butter" : "flour" })).data.found;
+  for (let n = 0; n < 25 && !found; n++) { labWait(); found = (await call(fern, "POST", "/v1/lab/try", { catalyst: n % 2 ? "butter" : "flour" })).data.found; }
   assert.ok(found && found.name, "found something");
   const lvl6 = ["crullers", "scones", "milktea", "labmash", "muskoil", "culture"];
   assert.ok(lvl6.includes(found.id), "only what farmer level 6 allows: " + found.id);
@@ -1305,6 +1311,7 @@ await test("seed uses: Velvet musk, the breeding season and the Experimental lab
   assert.equal(after.left, before.left - 1);
   // Everything at level 6 found: the lab says so
   for (const id of lvl6) sqlite.prepare("INSERT INTO lab_research (dairy_id, project, points) VALUES (?, ?, 20) ON CONFLICT(dairy_id, project) DO UPDATE SET points = 20").run(did, id);
+  labWait();
   assert.match((await call(fern, "POST", "/v1/lab/try", { catalyst: "flour" })).data.error, /everything your farmer level allows/);
   // Fertile culture (found above): a breeding stall load costs 2 oz
   const stall = (await call(ola, "POST", "/v1/stalls", { name: "Pen", x: 2, y: 0, z: 2 })).data.id;

@@ -2369,8 +2369,10 @@ public sealed partial class DairyGame
         var lab = Net.Lab;
         if (lab == null) return "One moment...";
         if (lab.Tank < lab.SeedOz) return $"Each experiment takes {Units.Oz(lab.SeedOz, "0")} from the seed tank (it has {Units.Oz(lab.Tank, "0.#")}).";
+        if (lab.ReadyAt > UnixNow) return $"Your next experiment is ready in {Wait(TimeSpan.FromSeconds(lab.ReadyAt - UnixNow))}.";
         if (catalyst == "milk" && Carried < lab.MilkOz) return $"Milk as a catalyst takes {Units.Oz(lab.MilkOz, "0")} from your jugs. Fill them at the top of the Kitchen.";
-        if (catalyst != "milk" && Net.DairyPantry.GetValueOrDefault(catalyst) < 1) return $"The dairy pantry has no {Catalog.MadeName(catalyst).ToLowerInvariant()}. Make some in the Kitchen.";
+        if (catalyst != "milk" && Net.DairyPantry.GetValueOrDefault(catalyst) < lab.PantryCost)
+            return $"{Catalog.MadeName(catalyst)} as a catalyst takes {lab.PantryCost} from the dairy pantry. Make some in the Kitchen.";
         return experimenting ? "One moment..." : null;
     }
 
@@ -2384,10 +2386,11 @@ public sealed partial class DairyGame
 
         Touch();
         experimenting = true;
-        var milkOz = Net.Lab?.MilkOz ?? 4;
+        var milkOz = Net.Lab?.MilkOz ?? 40;
         Net.LabTry(catalyst, r =>
         {
             experimenting = false;
+            if (Net.Lab != null) Net.Lab.ReadyAt = r.ReadyAt;
             if (catalyst == "milk")
             {
                 // The server took it from your jugs: take it here too

@@ -23,6 +23,11 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.5", "The lab takes its time", new[]
+        {
+            "Each farmer can run one experiment in the Experimental lab every 30 minutes. The Kitchen shows when your next one is ready. More farmers in a dairy means faster research.",
+            "Catalysts cost more: 40 oz of milk from your jugs, or 3 butter or 3 flour from the dairy pantry (3 butter is 48 oz of milk churned, so it's never the cheap way round).",
+        }),
         new("0.9.99.4", "Herd Care: Feed greys out when it can't help", new[]
         {
             "The Feed button in Herd Care is greyed out (hover it to see why, like \"can be fed again in 8m\") when the feed bin can't feed them yet and no treat on the dairy shelf would do anything for them. If only a treat would work, it stays lit and says so.",

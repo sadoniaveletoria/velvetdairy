@@ -209,8 +209,8 @@ public sealed class KitchenWindow : Window
         G.Net.RefreshLab();
         var lab = G.Net.Lab;
         ImGui.TextColored(Theme.Ink, "Experimental lab");
-        Ui.Wrapped($"Each experiment takes {Units.Oz(lab?.SeedOz ?? 2, "0")} of seed from the dairy's seed tank and a catalyst: 1 butter or 1 flour from the dairy pantry, " +
-                   $"or {Units.Oz(lab?.MilkOz ?? 4, "0")} of milk from your jugs. Nobody knows what you're researching until it's found: a new treat for the Kitchen, " +
+        Ui.Wrapped($"Each experiment takes {Units.Oz(lab?.SeedOz ?? 2, "0")} of seed from the dairy's seed tank and a catalyst: {lab?.PantryCost ?? 3} butter or {lab?.PantryCost ?? 3} flour from the dairy pantry, " +
+                   $"or {Units.Oz(lab?.MilkOz ?? 40, "0")} of milk from your jugs. Each farmer can run one every {lab?.WaitMinutes ?? 30} minutes. Nobody knows what you're researching until it's found: a new treat for the Kitchen, " +
                    "or a rare find that makes something in the dairy better. Higher farmer levels open rarer, stronger ones. What's found is the whole dairy's.", Theme.InkSoft, width);
         if (lab == null)
         {
@@ -242,6 +242,11 @@ public sealed class KitchenWindow : Window
         var why = lab.Left == 0 && lab.Current == null ? "Nothing left to find at your farmer level." : G.LabProblem(Catalog.LabCatalysts[labCatalyst]);
         if (Ui.Button("##labtry", "Experiment", new Vector2(140, 28), "rose", why == null, why ?? $"+1 to 3 research, +{Catalog.LabXp} farmer xp, and some dairy xp."))
             G.LabTry(Catalog.LabCatalysts[labCatalyst]);
+        if (lab.ReadyAt > DairyGame.UnixNow)
+        {
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.InkSoft, $"Next experiment in {DairyGame.Wait(TimeSpan.FromSeconds(lab.ReadyAt - DairyGame.UnixNow))}");
+        }
 
         if (lab.Found.Count == 0) return;
         ImGui.Spacing();
