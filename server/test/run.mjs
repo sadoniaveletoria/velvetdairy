@@ -337,8 +337,13 @@ await test("dairy XP: only in the dairy, capped per member per day", async () =>
 
   // Weekly contract: sized by level; shipped from carried jugs (at the Grand Creamery once it's set); pays once
   let c = (await call(alice, "GET", "/v1/dairy/mine")).data.progress.contract;
-  assert.equal(c.ozNeed, 250, "sized to the dairy when first seen: 2 cows/bulls x 120 oz at level 1, to the nearest 50");
-  assert.equal(c.rewardFund, 1500);
+  assert.equal(c.ozNeed, 200, "sized to the dairy when first seen: 2 cows/bulls x 60 oz at level 1, at least 200");
+  assert.equal(c.rewardFund, 1200);
+  // A contract made before they got smaller shrinks to the new most, reward and all
+  sqlite.exec("UPDATE contracts SET oz_need = 3000, reward_xp = 4500, reward_fund = 18000");
+  c = (await call(alice, "GET", "/v1/dairy/mine")).data.progress.contract;
+  assert.equal(c.ozNeed, 1500, "shrunk to 1,500");
+  assert.equal(c.rewardFund, 9000);
   // The rest of this test ships a small contract to the end
   sqlite.exec("UPDATE contracts SET oz_need = 200, reward_xp = 300, reward_fund = 800");
   assert.equal(c.minGrade, 0);

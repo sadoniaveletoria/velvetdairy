@@ -101,9 +101,10 @@ const QUOTA_MILK = [1, 50], QUOTA_SEED = [0.1, 8.5];   // typed-in quotas: oz of
 // Developer (same phrase hash as the plugin's dev mode)
 const DEV_KEY_HASH = "7d4e0a8c4a26de8d2843e2a563f667d74beda3b81ffa447c22bd40d93b5af76f";
 // Weekly contracts
-// Weekly contract size: 120 oz for each cow or bull who played in the last week, plus 30 a dairy level (200 to 3,500), so a
-// small dairy can finish its own. (600 + 150 a level for everyone earlier in 0.9.99; 1,500 + 250 a level before.)
-const CONTRACT_OZ_PER_PRODUCER = 120, CONTRACT_OZ_PER_LEVEL = 30, CONTRACT_NEED_MIN = 200, CONTRACT_NEED_MAX = 3500;
+// Weekly contract size: 60 oz for each cow or bull who played in the last week, plus 20 a dairy level (200 to 1,500:
+// about 4 trips with the biggest farmer tank), so a small dairy can finish its own. (120 + 30 a level, up to 3,500, in
+// 0.9.99 to 0.9.99.7; 600 + 150 a level earlier in 0.9.99; 1,500 + 250 a level before.)
+const CONTRACT_OZ_PER_PRODUCER = 60, CONTRACT_OZ_PER_LEVEL = 20, CONTRACT_NEED_MIN = 200, CONTRACT_NEED_MAX = 1500;
 const BELL_GAP = 3600;               // a dairy's feeding bell rings at most once an hour
 
 /** The weekend milk contest: all of Saturday and Sunday (UTC). Milk pumped into a dairy's tank then also fills its contract. */
@@ -1933,6 +1934,16 @@ const contractMinGrade = () => 0;   // milk isn't graded any more: any milk fill
 async function contractFor(env, dairyId, level) {
   const week = weekKey();
   let c = await env.DB.prepare("SELECT * FROM contracts WHERE dairy_id = ? AND week = ?").bind(dairyId, week).first();
+  if (c && c.oz_need > CONTRACT_NEED_MAX && !c.completed) {
+    // Made before contracts got smaller: shrink it to the new most (and its reward with it, same per oz)
+    await env.DB.prepare("UPDATE contracts SET oz_need = ?, reward_xp = ?, reward_fund = ? WHERE dairy_id = ? AND week = ? AND completed IS NULL")
+      .bind(CONTRACT_NEED_MAX, Math.round(CONTRACT_NEED_MAX * CONTRACT_XP_PER_OZ), Math.round(CONTRACT_NEED_MAX * CONTRACT_FUND_PER_OZ), dairyId, week).run();
+    if (c.oz_done >= CONTRACT_NEED_MAX) {
+      const d = await env.DB.prepare("SELECT name FROM dairies WHERE id = ?").bind(dairyId).first();
+      await finishContract(env, dairyId, d?.name || "", week);
+    }
+    c = await env.DB.prepare("SELECT * FROM contracts WHERE dairy_id = ? AND week = ?").bind(dairyId, week).first();
+  }
   if (c) return c;
   // Sized to the dairy: its cows and bulls who've been on in the last week
   const producers = (await env.DB.prepare(`SELECT m.role FROM memberships m JOIN installs i ON i.id = m.install

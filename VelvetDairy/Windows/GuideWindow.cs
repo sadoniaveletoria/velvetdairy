@@ -127,7 +127,7 @@ public sealed class GuideWindow : Window
         }),
         new("Weekly contract", new[]
         {
-            "Every week (Monday 00:00 UTC) the Grand Creamery gives each dairy a contract: 120 oz for each cow or bull who played in the last week, plus 30 oz a dairy level (200 to 3,500). Any milk counts. Fill it for the full reward; if it isn't full by Monday, your dairy still gets the share it delivered (half the milk, half the reward).",
+            "Every week (Monday 00:00 UTC) the Grand Creamery gives each dairy a contract: 60 oz for each cow or bull who played in the last week, plus 20 oz a dairy level (200 to 1,500). Any milk counts. Fill it for the full reward; if it isn't full by Monday, your dairy still gets the share it delivered (half the milk, half the reward).",
             "Farmers and the owner fill jugs at the dairy, take them to the Grand Creamery (Dairy > Contract shows where, with Show on map) and ship them there.",
             "When it's full the dairy gets dairy XP (which counts on the weekly leaderboard) and coins for the fund, and everyone is told.",
         }),
@@ -135,7 +135,7 @@ public sealed class GuideWindow : Window
         {
             "Dairies tab: how many people are playing right now, every dairy (public ones show where they are), and this week's top dairies.",
             "The feeding bell (Herd Care, farmers and the owner, in the dairy, once an hour): everyone in the dairy hears it, and each cow and bull picks one bar, which fills up and gets an extra bonus on top for 15 minutes (Fed +12%, Watered +6%, Comfy as much as resting gives, Happy +8%).",
-            "Weekly contract: 120 oz for each cow or bull who played in the last week, plus 30 oz a dairy level (200 to 3,500). Weekend milk contest (Saturday and Sunday, UTC): milk pumped into the tank also fills the contract, so it counts twice; the Contract card shows the top pumpers and last weekend's champion.",
+            "Weekly contract: 60 oz for each cow or bull who played in the last week, plus 20 oz a dairy level (200 to 1,500). Weekend milk contest (Saturday and Sunday, UTC): milk pumped into the tank also fills the contract, so it counts twice; the Contract card shows the top pumpers and last weekend's champion.",
             "Details (Dairies tab): a dairy's address, owner, what it's looking for and description, its tank (milk and seed) and stalls, and who's there now with roles and levels, members or visiting, and whether each cow can be bred. Players who don't share (scan setting) are only counted.",
             "Visit: with the Lifestream plugin it travels to a dairy in a house, or to the ward of an outdoor dairy in a residential district (and flags the spot on your map). Other outdoor dairies are flagged on your map. Without Lifestream it copies the address.",
             "You can turn the network off in Settings; the game then runs on its own.",

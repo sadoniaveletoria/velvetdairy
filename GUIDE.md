@@ -354,7 +354,7 @@ Each level gives **+2% quota pay** to everyone, unlocks better stall tiers (Velv
 
 ### The weekly contract
 
-Every Monday at 00:00 UTC (the weekly contract still runs on UTC) the Grand Creamery gives the dairy a contract: **120 oz for each cow or bull who played in the last week, plus 30 oz a dairy level (200 to 3,500)**, so a small dairy can finish its own. Any milk counts. Farmers or the owner fill jugs and ship them at the Grand Creamery. When it's full, the dairy gets 1.5 dairy XP and 6 fund coins per oz of the contract (600 oz = 900 XP and 3,600 coins). If it isn't full by Monday you still get the share you delivered (half full pays half).
+Every Monday at 00:00 UTC (the weekly contract still runs on UTC) the Grand Creamery gives the dairy a contract: **60 oz for each cow or bull who played in the last week, plus 20 oz a dairy level (200 to 1,500)**, so a small dairy can finish its own. Any milk counts. Farmers or the owner fill jugs and ship them at the Grand Creamery. When it's full, the dairy gets 1.5 dairy XP and 6 fund coins per oz of the contract (600 oz = 900 XP and 3,600 coins). If it isn't full by Monday you still get the share you delivered (half full pays half).
 
 **Weekend milk contest** (Saturday and Sunday, UTC): milk pumped into the tank also fills the contract, so it counts twice.
 
