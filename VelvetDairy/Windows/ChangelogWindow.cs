@@ -23,6 +23,12 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.1", "Hand milking: emotes your character doesn't have", new[]
+        {
+            "Fixed hand milking never flowing when the farmer's character hasn't unlocked the Milk button's emote (/beesknees by default). The game ignored it and the milking quietly ended. Now the Milk button uses an emote your character has: your own pick if it's unlocked, else /beesknees, else sitting on the ground. Herd Care says when it had to swap.",
+            "If the emote still doesn't start, you get a message, and you have 20 seconds to start any looping emote on the cow yourself (like /balldance); it still counts.",
+            "Being milked by hand, your HUD and Today say why milk isn't flowing right now: the farmer isn't targeting you, is too far, isn't in a looping emote, or hasn't pressed Milk on you yet.",
+        }),
         new("0.9.99", "The big dairy update: quotas, farmers, the feed bin, the lab and the Breeding season", new[]
         {
             "A new layout: six places down the side instead of nine tabs. Today (your quota as a ring with Claim, your bottles, care, how you're doing, milking and goals, plus your Cow and Bull pages), Herd (the cows and bulls with you, chores, jugs and your Farmer page), Dairy, Market (Shop, Pantry and Creamery), Dairies and Progress. Settings and the Guide are at the bottom.",

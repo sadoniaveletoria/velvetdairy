@@ -41,6 +41,7 @@ public sealed class MilkingWindow : Window
         ImGui.SameLine();
         if (ImGui.SmallButton("Animation...##hmanim")) plugin.MilkAnimation.IsOpen = true;
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("Pick the emote the Milk button does, and a Penumbra animation mod used only while you milk."));
+        if (G.MilkEmoteNote(null) is { } note) ImGui.TextColored(Theme.Warn, note);
 
         // The feeding bell: farmers and the owner, inside the dairy, once an hour
         if (G.CanCarry)

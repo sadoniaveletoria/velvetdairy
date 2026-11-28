@@ -297,6 +297,7 @@ public sealed partial class MainWindow
             if (c.MuskUntil > DairyGame.UnixNow)
                 lines.Add(new Line($"Wearing Velvet musk ({DairyGame.Wait(TimeSpan.FromSeconds(c.MuskUntil - DairyGame.UnixNow))} left): your care gives half as much again", Theme.RoseDeep));
             lines.Add(new Line($"Milk does {G.MilkEmoteFor(st)} for you", Theme.BlueDeep));
+            if (G.MilkEmoteNote(st) is { } note) lines.Add(new Line(note, Theme.Warn));
             if (!G.CowAcceptsMyEmote(st))
                 lines.Add(new Line($"They only count {string.Join(", ", st!.Emotes)}: pick one of those in Animation... to milk them", Theme.Warn));
             // Target first; once they're your target the button becomes Milk (does their first looping milking emote for you)

@@ -1324,7 +1324,9 @@ public sealed partial class MainWindow : Window
                 ? "Stay seated. Getting up stops the stall."
                 : s.Hand!.IsTest
                     ? $"The test farmhand milks you every few seconds. {s.Strokes} strokes so far."
-                    : $"{s.Hand.Name} is milking you while they keep their Milk emote going (within {G.HandRange:0.#} y{(G.HandNeedsTarget ? ", targeting you" : "")}).";
+                    : G.HandPause is { } pause
+                        ? $"Paused: {s.Hand.Name} {pause}. Milk flows while they keep their Milk emote going (within {G.HandRange:0.#} y{(G.HandNeedsTarget ? ", targeting you" : "")})."
+                        : $"{s.Hand.Name} is milking you while they keep their Milk emote going (within {G.HandRange:0.#} y{(G.HandNeedsTarget ? ", targeting you" : "")}).";
             if (ListRow(Ico(s.Kind == SessionKind.Stall ? "bucket" : "ribbon"), who, Theme.Ink,
                     new[]
                     {

@@ -72,7 +72,7 @@ Each bonus lasts **20 minutes** from when you get it; you can't get the same one
 
 **1. At a stall.** Sit right on a stall's seat inside the dairy. The machine starts on its own and empties your bottles. Stay seated and it starts again once half a bottle refills. Better stall tiers (Wooden, Padded, Velvet, Gilded) pull milk out faster and collect more of it. A stall a farmer just cleaned gives +10%.
 
-**2. By hand.** A farmer stands within 3 yalms, targets you and presses **Milk** in Herd Care. Milk flows until you're empty or they stop. Hand milking collects more than a basic stall, gives you much more XP, and fixes one grade lost to slipping. If you don't want to be milked without asking, turn off "Farmers can start milking me without asking" on Today > Cow; then you get an **Allow** pop-up first.
+**2. By hand.** A farmer stands within 3 yalms, targets you and presses **Milk** in Herd Care. Milk flows until you're empty or they stop; if it pauses, your HUD says why (not targeting you, too far, not in a looping emote). The farmer's Milk button always uses an emote their character has unlocked. Hand milking collects more than a basic stall, gives you much more XP, and fixes one grade lost to slipping. If you don't want to be milked without asking, turn off "Farmers can start milking me without asking" on Today > Cow; then you get an **Allow** pop-up first.
 
 ### Your daily quota (this is your pay)
 
