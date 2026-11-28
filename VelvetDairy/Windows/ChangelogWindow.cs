@@ -23,6 +23,10 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.7", "Cleaning stalls: once they've been used", new[]
+        {
+            "A stall can be cleaned every 2 hours, and only once a cow or bull has been milked (or bred) on it since its last clean. Herd Care shows when each stall can be cleaned again, or that it hasn't been used yet.",
+        }),
         new("0.9.99.6", "Musk: what it costs", new[]
         {
             "The Musk button's tooltip always says it uses 5 oz of seed from the dairy's seed tank, even while it's greyed out (it says why first).",

@@ -229,7 +229,7 @@ Your main tool is **Herd Care**. Open it from the HUD button or Herd > Farmer. I
 | **Feed a baked treat** | Herd Care > Feed > pick a treat from the dairy shelf. Gives Happy and a milk boost (bulls get 20 bull XP). | 5 | Once per cow every 15 min |
 | **Groom** | Stand next to them, press Groom. Happy +6% and Comfy +4% for 20 minutes. | 10 | Once per cow every 15 min |
 | **Water** | Herd > Water. Watered +10% for 20 minutes. | 5 | Once per cow every 15 min |
-| **Clean a stall** | Press Clean on a stall nobody is sitting on. Cows milked there get +10% speed and XP for an hour. | 15 | Again when half an hour is left |
+| **Clean a stall** | Press Clean on a stall nobody is sitting on. Cows milked there get +10% speed and XP for an hour. | 15 | Every 2 hours, and only after a cow or bull has used the stall since its last clean |
 | **Ring the feeding bell** | Herd > Ring the bell. Every cow and bull in the dairy picks a bar; it fills up and gets an extra bonus on top for 15 minutes. | 10 | Once an hour per dairy |
 | **Load a breeding stall** | Loads one use of a breeding stall from the seed tank. | 8 | Up to 5 loaded |
 

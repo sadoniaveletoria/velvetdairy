@@ -206,10 +206,13 @@ public sealed partial class MainWindow
             var d = G.DistanceTo(s);
             lines.Add(new Line(DairyGame.Fresh(s) ? $"Fresh for {DairyGame.Wait(DairyGame.FreshLeft(s))}" : "Not cleaned lately (normal speed)",
                 DairyGame.Fresh(s) ? Theme.SageDeep : Theme.InkSoft));
+            if (s.UseKnown && DairyGame.CleanWait(s) > TimeSpan.Zero)
+                lines.Add(new Line($"Can be cleaned again in {DairyGame.Wait(DairyGame.CleanWait(s))}", Theme.InkSoft));
+            else if (s.UseKnown && !s.Used) lines.Add(new Line("Not used since its last clean", Theme.InkSoft));
             if (G.StallTaken(s)) lines.Add(new Line("Someone is sitting on it", Theme.RoseDeep));
             else if (d >= 0) lines.Add(new Line(d <= G.HandRange ? "Right here" : $"{d:0} y away", Theme.InkSoft));
             var why = G.CleanProblem(s);
-            var buttons = new[] { new Btn($"##clean{s.Id}", "Clean", "sage", why == null, why ?? $"+{Catalog.CleanXp} farmer xp") };
+            var buttons = new[] { new Btn($"##clean{s.Id}", "Clean", "sage", why == null, why ?? $"Cows and bulls milked here get +{Catalog.CleanBonus * 100:0}% for an hour. A stall can be cleaned every 2 hours, once someone has used it since its last clean. +{Catalog.CleanXp} farmer xp") };
             if (ListRow(Ico("bucket"), $"{s.Name} · {Catalog.StallTierNames[Math.Clamp(s.Tier, 1, 4)]}", Theme.Ink, lines, buttons, width) == 0) G.CleanStall(s);
         }
     }

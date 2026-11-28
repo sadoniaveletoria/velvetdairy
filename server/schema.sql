@@ -291,6 +291,17 @@ CREATE TABLE IF NOT EXISTS stall_clean (
   by_name   TEXT NOT NULL DEFAULT ''
 );
 
+-- When a stall was last cleaned and last used (a cow or bull milked, or bred, on it). A farmer can clean a stall only
+-- after it's been used since its last clean, and at most every 2 hours. `tracked`: a plugin that reports stall use
+-- has used it (older plugins don't, so their stalls only get the 2 hours).
+CREATE TABLE IF NOT EXISTS stall_use (
+  stall_id  TEXT PRIMARY KEY,
+  dairy_id  TEXT NOT NULL,
+  cleaned   INTEGER NOT NULL DEFAULT 0,
+  used      INTEGER NOT NULL DEFAULT 0,
+  tracked   INTEGER NOT NULL DEFAULT 0
+);
+
 -- Ingredients a dairy's farmers baked (butter), shared by all of them.
 CREATE TABLE IF NOT EXISTS dairy_pantry (
   dairy_id  TEXT NOT NULL,

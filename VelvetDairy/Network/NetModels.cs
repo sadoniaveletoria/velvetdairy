@@ -643,6 +643,8 @@ public sealed class StallInfo
     public float Z { get; set; }
     public int Tier { get; set; }
     public long CleanUntil { get; set; }   // unix seconds; a farmer cleaned it and it's fresh until then (0 = not fresh)
+    public long? CleanAgain { get; set; }  // when it can be cleaned again (0: now). Older servers don't say
+    public bool? Used { get; set; }        // used (milked or bred on) since its last clean. Older servers don't say
     public bool Breed { get; set; }        // a breeding stall: it breeds cows instead of milking
     public int Loaded { get; set; }        // breedings a farmer or the owner loaded into it (3 oz of seed each)
 }

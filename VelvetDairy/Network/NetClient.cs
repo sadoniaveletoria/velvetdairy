@@ -610,6 +610,7 @@ public sealed class NetClient : IDisposable
             dairyXp = g.Wake == DairyGame.Wakefulness.Awake ? g.TakeDairyXp() : 0,
             noticeAfter = lastNotice,
             pumpAfter = lastPump,
+            stallUsed = g.StallInUse,
             pumped = g.Wake == DairyGame.Wakefulness.Awake ? g.TakePumped() : null,
             seedPumped = g.Wake == DairyGame.Wakefulness.Awake ? g.TakeSeedPumped() : 0,
             atCreamery = g.AtCreamery,

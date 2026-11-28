@@ -80,7 +80,7 @@ const SHELF_ITEMS = {
 const SHELF_BAKER_SHARE = 0.8;      // the rest goes to the dairy fund
 const SHELF_MAX_STOCK = 200;        // per item per dairy      // delivering a buy order in person at the buyer's public area pays 10% more
 const CLEAN_SECONDS = 3600;         // a cleaned stall stays fresh this long
-const CLEAN_AGAIN_SECONDS = 1800;   // and can be cleaned again once this much (or less) is left
+const CLEAN_EVERY = 7200;           // and can be cleaned again 2 hours after its last clean, once it's been used
 const GROOM_COOLDOWN = 900;         // one groom per farmer per cow every 15 minutes
 const FEED_COOLDOWN = 900;
 // The dairy's feed bin: farmers feed from it as often as they like (one feed per cow every 15 minutes). The owner unlocks
@@ -724,7 +724,7 @@ const withWritten = (json, t) => JSON.stringify({ ...(safeParse(json) || {}), w:
  */
 async function guestInfo(env, d, t) {
   const stalls = (await env.DB.prepare(
-    "SELECT s.*, COALESCE(c.until, 0) AS clean_until, (b.stall_id IS NOT NULL) AS breed, COALESCE(b.loaded, 0) AS loaded FROM stalls s LEFT JOIN stall_clean c ON c.stall_id = s.id LEFT JOIN breed_stalls b ON b.stall_id = s.id WHERE s.dairy_id = ? ORDER BY s.created")
+    "SELECT s.*, COALESCE(c.until, 0) AS clean_until, (b.stall_id IS NOT NULL) AS breed, COALESCE(b.loaded, 0) AS loaded, u.cleaned AS u_cleaned, u.used AS u_used, u.tracked AS u_tracked FROM stalls s LEFT JOIN stall_clean c ON c.stall_id = s.id LEFT JOIN breed_stalls b ON b.stall_id = s.id LEFT JOIN stall_use u ON u.stall_id = s.id WHERE s.dairy_id = ? ORDER BY s.created")
     .bind(d.id).all()).results;
   const farmers = (await env.DB.prepare(`
       SELECT m.name, m.world_name, m.status FROM memberships m JOIN installs i ON i.id = m.install
@@ -733,7 +733,7 @@ async function guestInfo(env, d, t) {
     guest: true,
     houseId: d.house_id || "",
     area: areaRow(await env.DB.prepare("SELECT * FROM dairy_area WHERE dairy_id = ?").bind(d.id).first()),
-    stalls: stalls.map(s => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, tier: s.tier, cleanUntil: s.clean_until > t ? s.clean_until : 0, breed: !!s.breed, loaded: s.loaded || 0 })),
+    stalls: stalls.map(s => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, tier: s.tier, cleanUntil: s.clean_until > t ? s.clean_until : 0, breed: !!s.breed, loaded: s.loaded || 0, ...stallUseOf(s) })),
     farmers: farmers.map(f => {
       const st = safeParse(f.status) || {};
       return { name: f.name, world: f.world_name, milking: st.milking || "", refused: st.refused || "" };
@@ -842,6 +842,11 @@ async function heartbeat(env, me, request) {
   // there like at home, and their milk goes into that dairy's tank.
   const guest = !!(here && here.is_public && !here.in_private && (!mem || here.id !== mem.dairy_id));
   const tankDairy = atHome ? mem.dairy_id : guest ? here.id : null;
+  // A cow or bull on one of this dairy's stalls: it's been used, so a farmer can clean it again
+  const stallUsed = typeof b.stallUsed === "string" ? b.stallUsed.slice(0, 40) : "";
+  if (stallUsed && tankDairy)
+    await env.DB.prepare(`INSERT INTO stall_use (stall_id, dairy_id, used, tracked) SELECT id, dairy_id, ?, 1 FROM stalls WHERE id = ? AND dairy_id = ?
+      ON CONFLICT(stall_id) DO UPDATE SET used = excluded.used, tracked = 1`).bind(t, stallUsed, tankDairy).run();
   const contribName = mem?.name || clean(b.name, 40) || "";
   if (asked > 0 && b.awake === true && (atHome || visiting)) {
     const day = today();
@@ -1156,7 +1161,7 @@ async function myDairy(env, me) {
         LEFT JOIN musks mk ON mk.install = m.install
       WHERE m.dairy_id = ? ORDER BY m.joined`).bind(d.id).all()).results;
   const stalls = (await env.DB.prepare(
-    "SELECT s.*, COALESCE(c.until, 0) AS clean_until, (b.stall_id IS NOT NULL) AS breed, COALESCE(b.loaded, 0) AS loaded FROM stalls s LEFT JOIN stall_clean c ON c.stall_id = s.id LEFT JOIN breed_stalls b ON b.stall_id = s.id WHERE s.dairy_id = ? ORDER BY s.created")
+    "SELECT s.*, COALESCE(c.until, 0) AS clean_until, (b.stall_id IS NOT NULL) AS breed, COALESCE(b.loaded, 0) AS loaded, u.cleaned AS u_cleaned, u.used AS u_used, u.tracked AS u_tracked FROM stalls s LEFT JOIN stall_clean c ON c.stall_id = s.id LEFT JOIN breed_stalls b ON b.stall_id = s.id LEFT JOIN stall_use u ON u.stall_id = s.id WHERE s.dairy_id = ? ORDER BY s.created")
     .bind(d.id).all()).results;
   const canInvite = mem.is_owner || hasRole(mem, "farmer");
   const invites = canInvite ? (await env.DB.prepare(
@@ -1178,7 +1183,7 @@ async function myDairy(env, me) {
       here: (m.last_seen || 0) >= t - ONLINE_WINDOW && m.at_dairy === d.id,
       quotaOz: m.quota_oz, bullQuotaOz: m.bull_quota_oz, muskUntil: m.musk_until,
     })),
-    stalls: stalls.map(s => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, tier: s.tier, cleanUntil: s.clean_until > t ? s.clean_until : 0, breed: !!s.breed, loaded: s.loaded || 0 })),
+    stalls: stalls.map(s => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, tier: s.tier, cleanUntil: s.clean_until > t ? s.clean_until : 0, breed: !!s.breed, loaded: s.loaded || 0, ...stallUseOf(s) })),
     progress: await progressOut(env, d.id, stalls.length),
     invites: invites.map(i => ({ id: i.id, name: i.to_name, role: i.role, expires: i.expires })),
     applying: await applyingOut(env, d.id, mem),
@@ -1609,6 +1614,12 @@ async function upgradeStall(env, me, id, request) {
 // ---------------------------------------------------------------- farmer chores
 
 /** A farmer (or the owner) cleans a stall in their dairy: fresh for an hour, again once half an hour is left. */
+/** When a stall can be cleaned again (unix seconds; 0: now) and whether it's been used since its last clean. */
+function stallUseOf(s) {
+  const cleaned = s.u_cleaned || 0;
+  return { cleanAgain: cleaned ? cleaned + CLEAN_EVERY : 0, used: !s.u_tracked || (s.u_used || 0) > cleaned };
+}
+
 async function cleanStall(env, me, id) {
   const mem = await membership(env, me.id);
   if (!mem) fail(400, "Join a dairy first.");
@@ -1617,12 +1628,18 @@ async function cleanStall(env, me, id) {
   const s = await env.DB.prepare("SELECT id FROM stalls WHERE id = ? AND dairy_id = ?").bind(id, mem.dairy_id).first();
   if (!s) fail(404, "That stall is gone.");
   const t = now();
-  const c = await env.DB.prepare("SELECT until FROM stall_clean WHERE stall_id = ?").bind(id).first();
-  if (c && c.until - t > CLEAN_AGAIN_SECONDS) fail(400, `That stall is still clean. It can be cleaned again in ${Math.ceil((c.until - t - CLEAN_AGAIN_SECONDS) / 60)} min.`);
+  const u = await env.DB.prepare("SELECT cleaned, used, tracked FROM stall_use WHERE stall_id = ?").bind(id).first();
+  if (u && u.cleaned && t - u.cleaned < CLEAN_EVERY)
+    fail(400, `That stall was cleaned less than 2 hours ago. It can be cleaned again in ${Math.ceil((u.cleaned + CLEAN_EVERY - t) / 60)} min.`);
+  if (u && u.tracked && u.used <= u.cleaned) fail(400, "Nobody has used that stall since it was last cleaned. Clean it after a cow or bull has been on it.");
   const until = t + CLEAN_SECONDS;
-  await env.DB.prepare(`INSERT INTO stall_clean (stall_id, dairy_id, until, by_name) VALUES (?, ?, ?, ?)
-    ON CONFLICT(stall_id) DO UPDATE SET until = excluded.until, by_name = excluded.by_name`).bind(id, mem.dairy_id, until, mem.name || "").run();
-  return { ok: true, until };
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO stall_clean (stall_id, dairy_id, until, by_name) VALUES (?, ?, ?, ?)
+      ON CONFLICT(stall_id) DO UPDATE SET until = excluded.until, by_name = excluded.by_name`).bind(id, mem.dairy_id, until, mem.name || ""),
+    env.DB.prepare(`INSERT INTO stall_use (stall_id, dairy_id, cleaned) VALUES (?, ?, ?)
+      ON CONFLICT(stall_id) DO UPDATE SET cleaned = excluded.cleaned`).bind(id, mem.dairy_id, t),
+  ]);
+  return { ok: true, until, cleanAgain: t + CLEAN_EVERY };
 }
 
 /** A farmer grooms a cow of their dairy: the cow's plugin gets a Happy top-up through their inbox. */

@@ -398,9 +398,20 @@ await test("farmer chores: clean a stall (fresh an hour, again at half), groom a
   await beat(bob, { houseId: HOUSE, awake: true });
   await beat(carl, { houseId: HOUSE, awake: true });
   assert.equal((await call(carl, "POST", `/v1/stalls/${stall.id}/clean`)).status, 403, "bulls don't clean");
-  assert.equal((await call(bob, "POST", `/v1/stalls/${stall.id}/clean`)).status, 200);
-  assert.equal((await call(bob, "POST", `/v1/stalls/${stall.id}/clean`)).status, 400, "still clean");
-  assert.ok((await call(carl, "GET", "/v1/dairy/mine")).data.stalls.find(x => x.id === stall.id).cleanUntil > 0, "everyone sees it's fresh");
+  assert.equal((await call(bob, "POST", `/v1/stalls/${stall.id}/clean`)).status, 200, "a stall nobody's plugin has reported yet: just the 2 hours");
+  assert.match((await call(bob, "POST", `/v1/stalls/${stall.id}/clean`)).data.error, /less than 2 hours ago.*again in 120 min/, "every 2 hours");
+  const seen = (await call(carl, "GET", "/v1/dairy/mine")).data.stalls.find(x => x.id === stall.id);
+  assert.ok(seen.cleanUntil > 0, "everyone sees it's fresh");
+  assert.ok(seen.cleanAgain > Date.now() / 1000 + 7100, "and when it can be cleaned again");
+  sqlite.prepare("UPDATE stall_use SET cleaned = cleaned - 7300 WHERE stall_id = ?").run(stall.id);   // 2 hours later
+  await beat(alice, { houseId: HOUSE, awake: true, stallUsed: stall.id });   // a cow milked on it (reported)
+  sqlite.prepare("UPDATE stall_use SET used = cleaned - 10 WHERE stall_id = ?").run(stall.id);   // ...but before that clean
+  assert.match((await call(bob, "POST", `/v1/stalls/${stall.id}/clean`)).data.error, /Nobody has used that stall/, "not used since its last clean");
+  assert.equal((await call(alice, "GET", "/v1/dairy/mine")).data.stalls.find(x => x.id === stall.id).used, false);
+  await beat(alice, { houseId: HOUSE, awake: true, stallUsed: stall.id });
+  assert.equal((await call(alice, "GET", "/v1/dairy/mine")).data.stalls.find(x => x.id === stall.id).used, true);
+  assert.equal((await call(bob, "POST", `/v1/stalls/${stall.id}/clean`)).status, 200, "used, and 2 hours on");
+  assert.equal((await call(alice, "GET", "/v1/dairy/mine")).data.stalls.find(x => x.id === stall.id).used, false, "a clean resets it");
 
   assert.equal((await call(carl, "POST", "/v1/groom", { cow: alice.id })).status, 403, "only farmers groom");
   assert.equal((await call(bob, "POST", "/v1/groom", { cow: carl.id })).status, 200, "bulls get groomed too");

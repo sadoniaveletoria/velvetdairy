@@ -227,6 +227,7 @@ public sealed partial class DairyGame
             s.Tier = Math.Clamp(si.Tier, 1, 4);
             // A clean only ever moves forward: never let a slow reply undo one we just did
             s.CleanUntil = Math.Max(si.CleanUntil, s.CleanUntil);
+            SyncUse(s, si);
             s.Breed = si.Breed;
             s.Loaded = si.Loaded;
             stalls.Add(s);
@@ -2129,8 +2130,25 @@ public sealed partial class DairyGame
     /// <summary>Was this stall cleaned by a farmer recently?</summary>
     public static bool Fresh(Stall s) => s.CleanUntil > UnixNow;
     public static TimeSpan FreshLeft(Stall s) => TimeSpan.FromSeconds(Math.Max(0, s.CleanUntil - UnixNow));
-    /// <summary>Time until it can be cleaned again (it can once half an hour or less of freshness is left).</summary>
-    public static TimeSpan CleanWait(Stall s) => TimeSpan.FromSeconds(Math.Max(0, s.CleanUntil - UnixNow - 1800));
+    /// <summary>
+    /// Time until it can be cleaned again: 2 hours after its last clean (older servers: once half an hour or less of
+    /// freshness is left).
+    /// </summary>
+    public static TimeSpan CleanWait(Stall s) => TimeSpan.FromSeconds(Math.Max(0, s.UseKnown ? s.CleanAgain - UnixNow : s.CleanUntil - UnixNow - 1800));
+
+    /// <summary>The stall's clean-again time and use from the server, unless we just cleaned it (a slow reply can't undo that).</summary>
+    private static void SyncUse(Stall s, VelvetDairy.Network.StallInfo si)
+    {
+        if (si.Used == null) return;
+        s.UseKnown = true;
+        var again = si.CleanAgain ?? 0;
+        if (again < s.CleanAgain) return;
+        s.CleanAgain = again;
+        s.Used = si.Used.Value;
+    }
+
+    /// <summary>The stall you're being milked (or bred) on: the server marks it used, so farmers can clean it again.</summary>
+    public string StallInUse => Networked && Active is { Kind: SessionKind.Stall, Stall: { } st } ? st.Id : "";
 
     /// <summary>Is anyone sitting on this stall right now?</summary>
     public bool StallTaken(Stall s)
@@ -2158,7 +2176,9 @@ public sealed partial class DairyGame
         if (d < 0 || d > HandRange) return $"Walk up to {s.Name} first (within {HandRange:0} yalms).";
         if (StallTaken(s)) return "Someone is sitting on it. Clean it when it's free.";
         var w = CleanWait(s);
-        if (w > TimeSpan.Zero) return $"It's still clean. You can freshen it up again in {Wait(w)}.";
+        if (w > TimeSpan.Zero)
+            return s.UseKnown ? $"{s.Name} was cleaned less than 2 hours ago. You can clean it again in {Wait(w)}." : $"It's still clean. You can freshen it up again in {Wait(w)}.";
+        if (s.UseKnown && !s.Used) return $"Nobody has used {s.Name} since it was last cleaned. Clean it after a cow or bull has been on it.";
         return null;
     }
 
@@ -2180,6 +2200,12 @@ public sealed partial class DairyGame
         {
             cleaning = false;
             s.CleanUntil = until;
+            if (s.UseKnown)
+            {
+                s.CleanAgain = UnixNow + 2 * 3600;
+                s.Used = false;
+            }
+
             AddFarmerXp(Catalog.CleanXp);
             F.DayCleans++;
             EarnDairyXp(2);
