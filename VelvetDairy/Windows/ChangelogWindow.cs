@@ -23,6 +23,11 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.6", "Musk: what it costs", new[]
+        {
+            "The Musk button's tooltip always says it uses 5 oz of seed from the dairy's seed tank, even while it's greyed out (it says why first).",
+            "Putting musk on someone now says how much seed it used and how much is left in the seed tank.",
+        }),
         new("0.9.99.5", "The lab takes its time", new[]
         {
             "Each farmer can run one experiment in the Experimental lab every 30 minutes. The Kitchen shows when your next one is ready. More farmers in a dairy means faster research.",

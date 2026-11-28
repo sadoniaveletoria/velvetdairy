@@ -2329,7 +2329,7 @@ public sealed partial class DairyGame
         {
             musking = false;
             AddFarmerXp(Catalog.MuskXp);
-            Say($"You put Velvet musk on {name}: your care on them gives half as much again for {r.Minutes} minutes. +{Catalog.MuskXp} farmer xp", 1);
+            Say($"You put Velvet musk on {name}: your care on them gives half as much again for {r.Minutes} minutes. Used {Units.Oz(Catalog.MuskOz, "0")} of seed; {Units.Oz(r.Tank, "0.#")} left in the seed tank. +{Catalog.MuskXp} farmer xp", 1);
         }, e =>
         {
             musking = false;
