@@ -2285,8 +2285,17 @@ public sealed partial class DairyGame
     {
         var bin = BinFeedProblem(name, id, distance);
         if (bin == null) return null;
-        return FeedProblem(name, id, distance) == null ? null : bin;
+        return ShelfHelps(name, id, distance) ? null : bin;
     }
+
+    /// <summary>A treat on the dairy shelf they can have now that would actually do something for them.</summary>
+    private bool ShelfHelps(string name, string id, float distance) =>
+        FeedProblem(name, id, distance) == null &&
+        ShelfFeeds().Any(x => Catalog.FeedById(x.Item1) is { } f && ShelfBlocked(id, f) == null);
+
+    /// <summary>The Feed button's tooltip when it can be pressed: says so when only a treat would work right now.</summary>
+    public string FeedButtonTip(string name, string id, float distance) =>
+        BinFeedProblem(name, id, distance) is { } bin ? $"{bin} A treat from the dairy shelf still works." : FeedTip;
 
     // ----- Seed: Velvet musk, the Breeding season and the Experimental lab -----
 

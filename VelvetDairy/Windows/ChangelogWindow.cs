@@ -23,6 +23,10 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.4", "Herd Care: Feed greys out when it can't help", new[]
+        {
+            "The Feed button in Herd Care is greyed out (hover it to see why, like \"can be fed again in 8m\") when the feed bin can't feed them yet and no treat on the dairy shelf would do anything for them. If only a treat would work, it stays lit and says so.",
+        }),
         new("0.9.99.3", "Hand milking back as it was", new[]
         {
             "Undid 0.9.99.1's hand milking changes: they swapped the Milk button's emote for players who use emotes through other plugins. The Milk button does your own pick again, exactly as before.",
