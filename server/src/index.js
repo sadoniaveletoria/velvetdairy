@@ -943,6 +943,10 @@ async function heartbeat(env, me, request) {
       "SELECT COUNT(*) AS n FROM applications WHERE dairy_id = ? AND status = 'pending'").bind(mem.dairy_id).first()).n : 0,
     inbox: waiting.n,
     season: await seasonBonusOf(env, t),
+    pumpNews: await pumpNewsFor(env, me, b.pumpAfter, mine, t),
+    // The newest pump news id, so a plugin's first check-in can catch up without replaying old ones
+    pumpNewsLast: Number.isFinite(Number(b.pumpAfter)) && Number(b.pumpAfter) < 0
+      ? (await env.DB.prepare("SELECT MAX(id) AS id FROM pump_news").first())?.id || 0 : undefined,
     time: t,
   };
 }
@@ -1112,6 +1116,7 @@ function listing(row, me) {
     openOrders: open ? row.orders || 0 : 0,
     level: levelWithFloor(row.xp || 0, row.level_floor),
     weekXp: row.week === weekKey() ? row.week_xp || 0 : 0,
+    pumpUntil: (row.pump_until || 0) > now() ? row.pump_until : 0,   // the Velvet pump is running until then
     updated: row.updated,
   };
 }
@@ -1124,7 +1129,8 @@ async function listDairies(env, me) {
       (SELECT COUNT(*) FROM installs i WHERE i.at_dairy = d.id AND i.last_seen >= ?) AS here,
       (SELECT COUNT(*) FROM memberships m WHERE m.dairy_id = d.id) AS members,
       (SELECT COUNT(*) FROM orders o WHERE o.dairy_id = d.id AND o.status = 'open') AS orders,
-      (SELECT looking_for FROM dairy_applying ap WHERE ap.dairy_id = d.id) AS looking_for
+      (SELECT looking_for FROM dairy_applying ap WHERE ap.dairy_id = d.id) AS looking_for,
+      (SELECT until FROM dairy_pump dp WHERE dp.dairy_id = d.id) AS pump_until
     FROM dairies d LEFT JOIN dairy_progress p ON p.dairy_id = d.id LEFT JOIN dairy_area a ON a.dairy_id = d.id LEFT JOIN dairy_level_floor lf ON lf.dairy_id = d.id
     WHERE d.updated >= ? OR d.owner = ?
     ORDER BY COALESCE(p.xp, 0) DESC, here DESC, d.is_public DESC, d.updated DESC
@@ -2234,8 +2240,29 @@ async function startPump(env, me) {
   if (until - t > pumpSecs) fail(400, `The pump is already running for over ${pumpSecs / 3600} hours.`);
   if (!(await spendFund(env, d.id, PUMP_COST))) fail(400, `The Velvet pump costs ${PUMP_COST.toLocaleString("en-US")} coins from the dairy fund.`);
   const next = Math.max(until, t) + pumpSecs;
-  await env.DB.prepare("INSERT INTO dairy_pump (dairy_id, until) VALUES (?, ?) ON CONFLICT(dairy_id) DO UPDATE SET until = excluded.until").bind(d.id, next).run();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO dairy_pump (dairy_id, until) VALUES (?, ?) ON CONFLICT(dairy_id) DO UPDATE SET until = excluded.until").bind(d.id, next),
+    // Everyone's plugin hears that it's on (see pumpNewsFor), and the dairy list shows it running
+    env.DB.prepare("INSERT INTO pump_news (dairy_id, install, name, world, public, until, created) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .bind(d.id, me.id, d.name, d.world_name || "", d.is_public ? 1 : 0, next, t),
+    env.DB.prepare("DELETE FROM pump_news WHERE created < ?").bind(t - 86400),
+  ]);
   return { ok: true, until: next };
+}
+
+const PUMP_NEWS_FRESH = 600;   // seconds: someone logging in a little later still hears about it
+
+/**
+ * Velvet pumps turned on since the last one this plugin heard about: public dairies for everyone, private ones only
+ * for their members. Not the one who turned it on. Older plugins don't ask, and get none.
+ */
+async function pumpNewsFor(env, me, after, mine, t) {
+  if (!Number.isFinite(Number(after))) return [];
+  const rows = (await env.DB.prepare(`SELECT id, dairy_id, name, world, public, until FROM pump_news
+      WHERE id > ? AND created >= ? AND install != ? AND until > ? ORDER BY id LIMIT 5`)
+    .bind(Math.floor(Number(after)), t - PUMP_NEWS_FRESH, me.id, t).all()).results;
+  return rows.filter(r => r.public || mine.includes(r.dairy_id))
+    .map(r => ({ id: r.id, dairyId: r.dairy_id, dairy: r.name, world: r.world, until: r.until, mine: mine.includes(r.dairy_id) }));
 }
 
 // Up to 3 Grand Creameries (one at each Grand Company), set by the developer. Contract milk can be shipped at any of them.

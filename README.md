@@ -62,7 +62,7 @@ Cow and bull are yours: you add or drop them, and they hold in every dairy you'r
 - **Stall markers** (Settings, on by default): a small green dot above each stall, only on your screen, so you can see which seats milk you.
 - **The dairy fund** is shared money, filled by members' donations, its farmers' drop-offs at other dairies (2 coins an oz) and the weekly contract. The owner spends it on stalls, stall upgrades, the **feed bin** and the **Velvet pump** (Dairy → Feed & pump).
 - **The feed bin:** farmers feed cows and bulls from it for free (Herd Care → Feed), each one every 15 minutes; it fills their Fed bar. Wheat grain (+8%) is there from the start; the owner unlocks Sweet grain (dairy level 3, 1,500), Honey oats (6, 4,000), Velvet blend (10, 9,000) and Golden mash (15, 20,000) from the fund.
-- **The Velvet pump** (dairy level 5): 1,000 from the fund runs it for 2 hours; everyone milked in the dairy makes milk and seed 15% faster.
+- **The Velvet pump** (dairy level 5): 1,000 from the fund runs it for 2 hours; everyone milked in the dairy makes milk and seed 15% faster. Turning it on sends a notice to everyone on the network (private dairies: only their members), and the Dairies list shows it running with the time left.
 - **Home pasture:** being milked in your own dairy gives +10% milk and seed.
 - **The dairy shelf** (Market > Pantry) sells treats your farmers baked, like Butter cookies (Happy and a milk boost). Any member can buy them inside the dairy; the baker gets 80% and the fund 20%. The owner sets the price.
 - **The milk tank** holds the dairy's milk. Every milking adds to it, and farmers fill their jugs from it.

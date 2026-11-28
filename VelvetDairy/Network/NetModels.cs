@@ -29,6 +29,19 @@ public sealed class HeartbeatReply
     public float Carried { get; set; }
     public List<MyDairyEntry> Dairies { get; set; } = new();   // every dairy you belong to (you can be in several, and own one)
     public SeasonBonus? Season { get; set; }        // the Breeding season's bonus for everyone right now
+    public List<PumpNews> PumpNews { get; set; } = new();   // Velvet pumps just turned on (public dairies, and your own)
+    public long? PumpNewsLast { get; set; }          // on the first check-in: the newest one, to catch up from
+}
+
+/// <summary>A dairy's owner just turned on the Velvet pump.</summary>
+public sealed class PumpNews
+{
+    public long Id { get; set; }
+    public string DairyId { get; set; } = "";
+    public string Dairy { get; set; } = "";
+    public string World { get; set; } = "";
+    public long Until { get; set; }
+    public bool Mine { get; set; }                   // one of your own dairies
 }
 
 /// <summary>The Breeding season's bonus to milk and seed for everyone on the network (percent), and until when.</summary>
@@ -272,6 +285,7 @@ public sealed class ApplyingInfo
 public sealed class DairyListing
 {
     public string SeasonTitle { get; set; } = "";   // a top-3 finish in the last Breeding season
+    public long PumpUntil { get; set; }               // the Velvet pump is running until then (0: off)
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string Description { get; set; } = "";

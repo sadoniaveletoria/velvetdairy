@@ -340,7 +340,7 @@ Only the owner takes roles away.
 | Velvet blend | +20% | 10 | 9,000 |
 | Golden mash | +25% | 15 | 20,000 |
 
-**The Velvet pump** (Dairy > Feed & pump, from dairy level 5): 1,000 coins turns on +15% milk and seed for everyone in the dairy for 2 hours. Best used when lots of people are on.
+**The Velvet pump** (Dairy > Feed & pump, from dairy level 5): 1,000 coins turns on +15% milk and seed for everyone in the dairy for 2 hours. Best used when lots of people are on. Turning it on tells everyone on the network (a private dairy: just its members), and the Dairies list shows it running, so people can come milk while it's on.
 
 **Buy orders** (Market > Creamery > Deliveries): ask other dairies for milk. The coins are held until someone fills the order or you cancel.
 

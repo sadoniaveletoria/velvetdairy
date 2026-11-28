@@ -23,6 +23,11 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.2", "Velvet pump news", new[]
+        {
+            "When a public dairy turns on its Velvet pump, everyone on the network gets a notice (with how long it runs), so you can go milk there while it's on. Members of a private dairy hear about their own. Turn it off in Settings: \"Tell me when a dairy turns on its Velvet pump\".",
+            "The Dairies list shows \"Velvet pump running\" and the time left on any dairy whose pump is on.",
+        }),
         new("0.9.99.1", "Hand milking: emotes your character doesn't have", new[]
         {
             "Fixed hand milking never flowing when the farmer's character hasn't unlocked the Milk button's emote (/beesknees by default). The game ignored it and the milking quietly ended. Now the Milk button uses an emote your character has: your own pick if it's unlocked, else /beesknees, else sitting on the ground. Herd Care says when it had to swap.",

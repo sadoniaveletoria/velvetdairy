@@ -115,7 +115,7 @@ public sealed class GuideWindow : Window
         {
             "Dairy > Overview: who's in it, invites, and the members summary. Manage members opens a window with search, filters, role changes and removal.",
             "Dairy level: members earn dairy XP by milking and caring inside it (up to 300 each a day), and from filled buy orders and contracts. Higher levels give better stall tiers (3 from level 5, 4 from level 12), 2% more quota pay per level, and put the dairy higher in the Dairies list.",
-            "Dairy fund: members donate, milk your farmers drop off at other dairies pays 2 coins an oz into it, and the weekly contract adds more. The owner spends it on stalls, stall tiers, feed for the feed bin (Dairy > Feed & pump) and the Velvet pump (everyone's milk and seed +15% for 2 hours).",
+            "Dairy fund: members donate, milk your farmers drop off at other dairies pays 2 coins an oz into it, and the weekly contract adds more. The owner spends it on stalls, stall tiers, feed for the feed bin (Dairy > Feed & pump) and the Velvet pump (everyone's milk and seed +15% for 2 hours; turning it on tells the network, and the Dairies list shows it running).",
             "Dairy tank: every milking inside the dairy adds that milk to the tank, by grade. Farmers and the owner fill jugs from it.",
         }),
         new("Jugs and deliveries", new[]

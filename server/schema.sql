@@ -484,6 +484,20 @@ CREATE TABLE IF NOT EXISTS dairy_pump (
   until     INTEGER NOT NULL
 );
 
+-- Velvet pump news: each time an owner turns the pump on, every plugin hears about it once (public dairies to
+-- everyone, private ones to their own members). Kept a day.
+CREATE TABLE IF NOT EXISTS pump_news (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  dairy_id  TEXT NOT NULL,
+  install   TEXT NOT NULL,
+  name      TEXT NOT NULL,
+  world     TEXT NOT NULL DEFAULT '',
+  public    INTEGER NOT NULL DEFAULT 0,
+  until     INTEGER NOT NULL,
+  created   INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pump_news_created ON pump_news (created);
+
 -- Dev server only (env BOTS = "on"): test bots an owner can add to their dairy to try things alone. Each is a real
 -- install and membership, so it shows up everywhere a member does; state is its own simulation (milk, seed, needs).
 CREATE TABLE IF NOT EXISTS dev_bots (

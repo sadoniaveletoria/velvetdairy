@@ -70,6 +70,7 @@ public class Configuration : IPluginConfiguration
             f.HudOnlyInDairy = from.HudOnlyInDairy;
             f.HudFolded = from.HudFolded;
             f.ChatEcho = from.ChatEcho;
+            f.PumpNews = from.PumpNews;
             f.SoundOn = from.SoundOn;
             f.SoundVolume = from.SoundVolume;
             f.Metric = from.Metric;
@@ -101,6 +102,7 @@ public class FarmSave
     public bool HudFolded { get; set; }               // the HUD folded down to a small pill (its - and + buttons)
     public bool HudOnlyInDairy { get; set; } = true;   // the HUD hides while you're not in a dairy (yours or one you're visiting)
     public bool ChatEcho { get; set; } = true;
+    public bool PumpNews { get; set; } = true;        // hear when a dairy turns on its Velvet pump
     public bool AutoStall { get; set; } = true;       // sitting in a stall starts milking by itself
     public bool Paused { get; set; }                 // developer only
     public string DevKey { get; set; } = "";         // developer phrase, checked against a hash in the code
