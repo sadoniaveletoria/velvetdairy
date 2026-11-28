@@ -56,11 +56,11 @@ public sealed class FeedingBellWindow : Window
     {
         const string title = "Feeding time!";
         using (fonts.For(fonts.Heading, title)!.Push()) ImGui.TextColored(Theme.RoseDeep, title);
-        ImGui.TextColored(Theme.Ink, $"{by} rang the feeding bell. Pick a bar: its bonus goes on top of what you have, for {VelvetDairy.Game.Catalog.BellMinutes} minutes.");
+        ImGui.TextColored(Theme.Ink, $"{by} rang the feeding bell. Pick a bar: it fills up, and gets a bonus on top for {VelvetDairy.Game.Catalog.BellMinutes} minutes.");
         ImGui.Spacing();
         foreach (var (bar, color) in new[] { ("Fed", "honey"), ("Watered", "blue"), ("Comfy", "rose"), ("Happy", "sage") })
         {
-            if (Ui.Button($"##bell{bar}", $"{bar} +{plugin.Game.BellBonus(bar) * 100:0}%", new Vector2(120, 30), color, true, $"+{plugin.Game.BellBonus(bar) * 100:0}% on top of your {bar} bonus for {VelvetDairy.Game.Catalog.BellMinutes} minutes."))
+            if (Ui.Button($"##bell{bar}", $"{bar} +{plugin.Game.BellBonus(bar) * 100:0}%", new Vector2(120, 30), color, true, $"Fills your {bar} bar, plus +{plugin.Game.BellBonus(bar) * 100:0}% on top for {VelvetDairy.Game.Catalog.BellMinutes} minutes."))
             {
                 plugin.Game.ClaimFeeding(bar);
                 shownAt = -1;

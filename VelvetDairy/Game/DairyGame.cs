@@ -505,13 +505,22 @@ public sealed partial class DairyGame
 
     public void ClaimFeeding(string bar)
     {
-        // The bell always adds: its bonus goes on top of whatever that bar has, for 15 minutes
+        // The bell always adds: its bonus goes on top of whatever that bar has, for 15 minutes. It also fills that bar
+        // (fed, watered, rested or happy again), keeping the bonus the bar already had
         Touch();
+        switch (bar)
+        {
+            case "Fed": Cow.Hunger = 100; break;
+            case "Watered": Cow.Thirst = 100; break;
+            case "Comfy": Cow.Comfort = 100; break;
+            default: Cow.Mood = 100; break;
+        }
+
         Cow.BellBar = bar;
         Cow.BellPct = BellBonus(bar);
         var bellMins = LabFound("bellrope") ? Catalog.BellRopeMinutes : Catalog.BellMinutes;   // Velvet bell rope (a lab find)
         Cow.BellUntilUtc = DateTime.UtcNow.AddMinutes(bellMins);
-        CareDone($"Feeding time: +{Cow.BellPct * 100:0}% on top of your {bar} bonus for {bellMins} minutes.");
+        CareDone($"Feeding time: your {bar} bar is full, with +{Cow.BellPct * 100:0}% on top for {bellMins} minutes.");
     }
 
     /// <summary>How much milk you can carry: your farmer tank (bought in the Shop, like a cow's bottles).</summary>
@@ -2276,8 +2285,17 @@ public sealed partial class DairyGame
     {
         var bin = BinFeedProblem(name, id, distance);
         if (bin == null) return null;
-        return FeedProblem(name, id, distance) == null ? null : bin;
+        return ShelfHelps(name, id, distance) ? null : bin;
     }
+
+    /// <summary>A treat on the dairy shelf they can have now that would actually do something for them.</summary>
+    private bool ShelfHelps(string name, string id, float distance) =>
+        FeedProblem(name, id, distance) == null &&
+        ShelfFeeds().Any(x => Catalog.FeedById(x.Item1) is { } f && ShelfBlocked(id, f) == null);
+
+    /// <summary>The Feed button's tooltip when it can be pressed: says so when only a treat would work right now.</summary>
+    public string FeedButtonTip(string name, string id, float distance) =>
+        BinFeedProblem(name, id, distance) is { } bin ? $"{bin} A treat from the dairy shelf still works." : FeedTip;
 
     // ----- Seed: Velvet musk, the Breeding season and the Experimental lab -----
 
@@ -2351,8 +2369,10 @@ public sealed partial class DairyGame
         var lab = Net.Lab;
         if (lab == null) return "One moment...";
         if (lab.Tank < lab.SeedOz) return $"Each experiment takes {Units.Oz(lab.SeedOz, "0")} from the seed tank (it has {Units.Oz(lab.Tank, "0.#")}).";
+        if (lab.ReadyAt > UnixNow) return $"Your next experiment is ready in {Wait(TimeSpan.FromSeconds(lab.ReadyAt - UnixNow))}.";
         if (catalyst == "milk" && Carried < lab.MilkOz) return $"Milk as a catalyst takes {Units.Oz(lab.MilkOz, "0")} from your jugs. Fill them at the top of the Kitchen.";
-        if (catalyst != "milk" && Net.DairyPantry.GetValueOrDefault(catalyst) < 1) return $"The dairy pantry has no {Catalog.MadeName(catalyst).ToLowerInvariant()}. Make some in the Kitchen.";
+        if (catalyst != "milk" && Net.DairyPantry.GetValueOrDefault(catalyst) < lab.PantryCost)
+            return $"{Catalog.MadeName(catalyst)} as a catalyst takes {lab.PantryCost} from the dairy pantry. Make some in the Kitchen.";
         return experimenting ? "One moment..." : null;
     }
 
@@ -2366,10 +2386,11 @@ public sealed partial class DairyGame
 
         Touch();
         experimenting = true;
-        var milkOz = Net.Lab?.MilkOz ?? 4;
+        var milkOz = Net.Lab?.MilkOz ?? 40;
         Net.LabTry(catalyst, r =>
         {
             experimenting = false;
+            if (Net.Lab != null) Net.Lab.ReadyAt = r.ReadyAt;
             if (catalyst == "milk")
             {
                 // The server took it from your jugs: take it here too

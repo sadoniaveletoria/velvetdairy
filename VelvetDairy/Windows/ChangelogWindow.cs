@@ -23,6 +23,14 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.5", "Velvet pump news, the feeding bell, Herd Care and the lab", new[]
+        {
+            "When a public dairy turns on its Velvet pump, everyone on the network gets a notice (with how long it runs), so you can go milk there while it's on. Members of a private dairy hear about their own. Turn it off in Settings: \"Tell me when a dairy turns on its Velvet pump\".",
+            "The Dairies list shows \"Velvet pump running\" and the time left on any dairy whose pump is on.",
+            "The feeding bell now fills the bar you pick (Fed, Watered, Comfy or Happy) as well as adding its bonus on top. Any bonus that bar already had stays.",
+            "The Feed button in Herd Care is greyed out (hover it to see why, like \"can be fed again in 8m\") when the feed bin can't feed them yet and no treat on the dairy shelf would do anything for them. If only a treat would work, it stays lit and says so.",
+            "The Experimental lab takes its time: each farmer can run one experiment every 30 minutes (the Kitchen shows when your next one is ready), so more farmers means faster research. Catalysts cost more: 40 oz of milk from your jugs, or 3 butter or 3 flour from the dairy pantry.",
+        }),
         new("0.9.99", "The big dairy update: quotas, farmers, the feed bin, the lab and the Breeding season", new[]
         {
             "A new layout: six places down the side instead of nine tabs. Today (your quota as a ring with Claim, your bottles, care, how you're doing, milking and goals, plus your Cow and Bull pages), Herd (the cows and bulls with you, chores, jugs and your Farmer page), Dairy, Market (Shop, Pantry and Creamery), Dairies and Progress. Settings and the Guide are at the bottom.",

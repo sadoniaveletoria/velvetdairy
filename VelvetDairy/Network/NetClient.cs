@@ -609,6 +609,7 @@ public sealed class NetClient : IDisposable
             // Held until you're awake: the server only counts them then
             dairyXp = g.Wake == DairyGame.Wakefulness.Awake ? g.TakeDairyXp() : 0,
             noticeAfter = lastNotice,
+            pumpAfter = lastPump,
             pumped = g.Wake == DairyGame.Wakefulness.Awake ? g.TakePumped() : null,
             seedPumped = g.Wake == DairyGame.Wakefulness.Awake ? g.TakeSeedPumped() : 0,
             atCreamery = g.AtCreamery,
@@ -656,6 +657,19 @@ public sealed class NetClient : IDisposable
             }
 
             if (lastNotice < 0) lastNotice = 0;
+
+            // Velvet pumps just turned on. The first check-in only catches up, so logging in doesn't replay old ones
+            if (lastPump < 0) lastPump = r.PumpNewsLast ?? 0;
+            else
+                foreach (var pn in r.PumpNews.Where(x => x.Id > lastPump))
+                {
+                    lastPump = Math.Max(lastPump, pn.Id);
+                    if (!F.PumpNews) continue;
+                    var left = VelvetDairy.Game.DairyGame.Wait(TimeSpan.FromSeconds(Math.Max(0, pn.Until - VelvetDairy.Game.DairyGame.UnixNow)));
+                    Toast(pn.Mine
+                        ? $"The Velvet pump is on at {pn.Dairy} for {left}: everyone's milk and seed come in faster there."
+                        : $"{pn.Dairy}{(pn.World.Length > 0 ? $" ({pn.World})" : "")} turned on the Velvet pump for {left}. Visit to milk faster.", 1);
+                }
             plugin.Game.OnMembership(r.Membership);
             if (r.Membership?.DairyId != before) nextMine = 0;
 
@@ -916,7 +930,8 @@ public sealed class NetClient : IDisposable
 
     // ----- Applications -----
     private int announcedApplications;
-    private long lastNotice = -1;   // -1: not caught up yet (the first check-in)
+    private long lastNotice = -1;
+    private long lastPump = -1;     // -1: not caught up yet (the first check-in)   // -1: not caught up yet (the first check-in)
 
     /// <summary>Tells everyone in your dairy something (a pop-up on their screen), e.g. "breedReady".</summary>
     /// <summary>Ring your dairy's feeding bell (farmers and the owner, in the dairy, once an hour).</summary>

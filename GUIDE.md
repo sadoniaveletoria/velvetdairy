@@ -64,9 +64,9 @@ Each bar is a bonus. When one runs out you just lose that bonus; it never hurts 
 | **Fed** | Feed from the dairy's feed bin | A **farmer or the owner** feeds you (Herd Care > Feed). There's no Eat button on the network: farmers feed you. |
 | **Watered** | Drink | **You** (Today page > Drink). Free. |
 | **Comfy** | Sit on furniture in your dairy | **You**. After 10 minutes seated you get 20 minutes of Comfy; it doesn't run down while you stay seated. |
-| **Happy** | Grooming, baked treats, the bell | A **farmer** grooms you or feeds you a baked treat, or rings the **feeding bell** (an extra bonus on top for 15 minutes). Treats **you** buy don't fill it: they give their own milk bonus for **10 minutes** (20 for the better ones). |
+| **Happy** | Grooming, baked treats, the bell | A **farmer** grooms you or feeds you a baked treat, or rings the **feeding bell** (fills the bar you pick, plus an extra bonus on top for 15 minutes). Treats **you** buy don't fill it: they give their own milk bonus for **10 minutes** (20 for the better ones). |
 
-Each bonus lasts **20 minutes** from when you get it; you can't get the same one on top while it's going (the button is greyed out); a bigger one takes over with a fresh 20 minutes. The **feeding bell** always adds its bonus on top, for 15 minutes. Eating, drinking and treats each have a 15-minute wait between uses. Bonuses only count down while you're awake.
+Each bonus lasts **20 minutes** from when you get it; you can't get the same one on top while it's going (the button is greyed out); a bigger one takes over with a fresh 20 minutes. The **feeding bell** fills the bar you pick and always adds its bonus on top, for 15 minutes. Eating, drinking and treats each have a 15-minute wait between uses. Bonuses only count down while you're awake.
 
 ### Getting milked: two ways
 
@@ -154,7 +154,7 @@ The dairy's seed tank isn't only for breeding stalls:
 
 - **Velvet musk** (Herd Care > **Musk**): a farmer or the owner puts musk on a cow or bull for **5 oz** from the seed tank. For an hour, every bit of farmer care on them (grooming, feeding, watering, shelf treats) gives **half as much again**: a groom gives Happy +9% instead of +6%. One at a time; you can't put it on yourself. +15 farmer XP. Herd Care shows who's wearing it.
 - **The Breeding season** (Market > Creamery > **Breeding season**): the **first Friday to Sunday of every month** (Central time). Farmers and the owner pour seed from the seed tank into one meter for the whole network. At **100 oz** everyone's milk and seed is **+3%**, at **300 oz +6%**, at **600 oz +10%**, from the moment a tier is reached until a week after the season closes. Each oz gives your dairy 2 dairy XP and you 1 farmer XP. When it closes, the top three dairies carry **Season champion**, **runner-up** and **third** on the Dairies list until the next season.
-- **The Experimental lab** (Kitchen > **Experimental lab**, from farmer level 6, when flour opens): each experiment takes **2 oz of seed** plus a catalyst (1 butter or 1 flour from the dairy pantry, or 4 oz of milk from your jugs) and adds **1 to 3 research** (about 10 experiments a find). Nobody knows what's being researched: the first experiment secretly draws something your dairy hasn't found yet, from what your farmer level allows. At **20 research** it's revealed, and it's the whole dairy's. Anyone in the dairy can then bake a found treat, whatever their level. Rare finds come up half as often as treats.
+- **The Experimental lab** (Kitchen > **Experimental lab**, from farmer level 6, when flour opens): each experiment takes **2 oz of seed** plus a catalyst (3 butter or 3 flour from the dairy pantry, or 40 oz of milk from your jugs) and adds **1 to 3 research** (about 10 experiments a find). Each farmer can run **one experiment every 30 minutes**, so a dairy with more farmers researches faster. Nobody knows what's being researched: the first experiment secretly draws something your dairy hasn't found yet, from what your farmer level allows. At **20 research** it's revealed, and it's the whole dairy's. Anyone in the dairy can then bake a found treat, whatever their level. Rare finds come up half as often as treats.
   - **Treats** (Kitchen recipes for the shelf; flour, butter and milk; each bonus for 20 minutes):
 
   | Farmer level | Treat | Gives |
@@ -230,7 +230,7 @@ Your main tool is **Herd Care**. Open it from the HUD button or Herd > Farmer. I
 | **Groom** | Stand next to them, press Groom. Happy +6% and Comfy +4% for 20 minutes. | 10 | Once per cow every 15 min |
 | **Water** | Herd > Water. Watered +10% for 20 minutes. | 5 | Once per cow every 15 min |
 | **Clean a stall** | Press Clean on a stall nobody is sitting on. Cows milked there get +10% speed and XP for an hour. | 15 | Again when half an hour is left |
-| **Ring the feeding bell** | Herd > Ring the bell. Every cow and bull in the dairy picks a bar and gets an extra bonus on top of it for 15 minutes. | 10 | Once an hour per dairy |
+| **Ring the feeding bell** | Herd > Ring the bell. Every cow and bull in the dairy picks a bar; it fills up and gets an extra bonus on top for 15 minutes. | 10 | Once an hour per dairy |
 | **Load a breeding stall** | Loads one use of a breeding stall from the seed tank. | 8 | Up to 5 loaded |
 
 The better the dairy's feed bin (the owner buys upgrades), the bigger the Fed bonus you give: Wheat grain +8%, Sweet grain +12%, Honey oats +15%, Velvet blend +20%, Golden mash +25%.
@@ -340,7 +340,7 @@ Only the owner takes roles away.
 | Velvet blend | +20% | 10 | 9,000 |
 | Golden mash | +25% | 15 | 20,000 |
 
-**The Velvet pump** (Dairy > Feed & pump, from dairy level 5): 1,000 coins turns on +15% milk and seed for everyone in the dairy for 2 hours. Best used when lots of people are on.
+**The Velvet pump** (Dairy > Feed & pump, from dairy level 5): 1,000 coins turns on +15% milk and seed for everyone in the dairy for 2 hours. Best used when lots of people are on. Turning it on tells everyone on the network (a private dairy: just its members), and the Dairies list shows it running, so people can come milk while it's on.
 
 **Buy orders** (Market > Creamery > Deliveries): ask other dairies for milk. The coins are held until someone fills the order or you cancel.
 

@@ -205,6 +205,8 @@ public sealed partial class MainWindow
                     d.CowsHere > 0 ? Theme.SageDeep : Theme.InkSoft),
             };
             if (d.SeasonTitle.Length > 0) lines.Add(new Line($"{d.SeasonTitle} of the last Breeding season", Theme.HoneyDeep));
+            if (d.PumpUntil > DairyGame.UnixNow)
+                lines.Add(new Line($"Velvet pump running · {DairyGame.Wait(TimeSpan.FromSeconds(d.PumpUntil - DairyGame.UnixNow))} left", Theme.RoseDeep));
             if (d.Owner.Length > 0) lines.Add(new Line($"Owner: {d.Owner}", Theme.InkSoft));
             if (d.LookingFor.Count > 0) lines.Add(new Line($"Looking for: {string.Join(", ", d.LookingFor.Select(r => char.ToUpperInvariant(r[0]) + r[1..] + "s"))}", Theme.SageDeep));
             if (d.Description.Length > 0 && !d.IsPublic && !d.Mine) lines.Add(new Line(d.Description, Theme.Ink));   // public ones: in Details

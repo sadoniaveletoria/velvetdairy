@@ -2211,6 +2211,8 @@ public sealed partial class MainWindow : Window
         if (ImGui.Checkbox("Lock the HUD in place", ref b)) { F.LockHud = b; changed = true; }
         b = F.ChatEcho;
         if (ImGui.Checkbox("Echo events to my chat log (only you see it)", ref b)) { F.ChatEcho = b; changed = true; }
+        b = F.PumpNews;
+        if (ImGui.Checkbox("Tell me when a dairy turns on its Velvet pump", ref b)) { F.PumpNews = b; changed = true; }
         b = F.NetEnabled;
         if (ImGui.Checkbox("Join the Eorzea Milkers Network (dairies, invites, deliveries, online count)", ref b)) { F.NetEnabled = b; changed = true; }
         if (ImGui.IsItemHovered())
