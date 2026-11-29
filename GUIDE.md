@@ -154,7 +154,7 @@ The dairy's seed tank isn't only for breeding stalls:
 
 - **Velvet musk** (Herd Care > **Musk**): a farmer or the owner puts musk on a cow or bull for **5 oz** from the seed tank. For an hour, every bit of farmer care on them (grooming, feeding, watering, shelf treats) gives **half as much again**: a groom gives Happy +9% instead of +6%. One at a time; you can't put it on yourself. +15 farmer XP. Herd Care shows who's wearing it.
 - **The Breeding season** (Market > Creamery > **Breeding season**): the **first Friday to Sunday of every month** (Central time). Farmers and the owner pour seed from the seed tank into one meter for the whole network. At **100 oz** everyone's milk and seed is **+3%**, at **300 oz +6%**, at **600 oz +10%**, from the moment a tier is reached until a week after the season closes. Each oz gives your dairy 2 dairy XP and you 1 farmer XP. When it closes, the top three dairies carry **Season champion**, **runner-up** and **third** on the Dairies list until the next season.
-- **The Experimental lab** (Kitchen > **Experimental lab**, from farmer level 6, when flour opens): each experiment takes **2 oz of seed** plus a catalyst (3 butter or 3 flour from the dairy pantry, or 40 oz of milk from your jugs) and adds **1 to 3 research** (about 10 experiments a find). Each farmer can run **one experiment every 30 minutes**, so a dairy with more farmers researches faster. Nobody knows what's being researched: the first experiment secretly draws something your dairy hasn't found yet, from what your farmer level allows. At **20 research** it's revealed, and it's the whole dairy's. Anyone in the dairy can then bake a found treat, whatever their level. Rare finds come up half as often as treats.
+- **The Experimental lab** (Kitchen > **Experimental lab**, from farmer level 6, when flour opens): each experiment takes **4 oz of seed** plus a catalyst (3 butter or 3 flour from the dairy pantry, or 40 oz of milk from your jugs) and adds research by catalyst: **milk 1 to 2, butter 2 to 3, flour 2 to 4** (the more work the catalyst took, the more it gives; about 13, 8 or 7 experiments a find). Each farmer can run **one experiment every 30 minutes**, so a dairy with more farmers researches faster. Nobody knows what's being researched: the first experiment secretly draws something your dairy hasn't found yet, from what your farmer level allows. At **20 research** it's revealed, and it's the whole dairy's. Anyone in the dairy can then bake a found treat, whatever their level. Rare finds come up half as often as treats.
   - **Treats** (Kitchen recipes for the shelf; flour, butter and milk; each bonus for 20 minutes):
 
   | Farmer level | Treat | Gives |
@@ -229,7 +229,7 @@ Your main tool is **Herd Care**. Open it from the HUD button or Herd > Farmer. I
 | **Feed a baked treat** | Herd Care > Feed > pick a treat from the dairy shelf. Gives Happy and a milk boost (bulls get 20 bull XP). | 5 | Once per cow every 15 min |
 | **Groom** | Stand next to them, press Groom. Happy +6% and Comfy +4% for 20 minutes. | 10 | Once per cow every 15 min |
 | **Water** | Herd > Water. Watered +10% for 20 minutes. | 5 | Once per cow every 15 min |
-| **Clean a stall** | Press Clean on a stall nobody is sitting on. Cows milked there get +10% speed and XP for an hour. | 15 | Again when half an hour is left |
+| **Clean a stall** | Press Clean on a stall nobody is sitting on. Cows milked there get +10% speed and XP for an hour. | 15 | Every 2 hours, and only after a cow or bull has used the stall since its last clean |
 | **Ring the feeding bell** | Herd > Ring the bell. Every cow and bull in the dairy picks a bar; it fills up and gets an extra bonus on top for 15 minutes. | 10 | Once an hour per dairy |
 | **Load a breeding stall** | Loads one use of a breeding stall from the seed tank. | 8 | Up to 5 loaded |
 
@@ -354,7 +354,7 @@ Each level gives **+2% quota pay** to everyone, unlocks better stall tiers (Velv
 
 ### The weekly contract
 
-Every Monday at 00:00 UTC (the weekly contract still runs on UTC) the Grand Creamery gives the dairy a contract: **120 oz for each cow or bull who played in the last week, plus 30 oz a dairy level (200 to 3,500)**, so a small dairy can finish its own. Any milk counts. Farmers or the owner fill jugs and ship them at the Grand Creamery. When it's full, the dairy gets 1.5 dairy XP and 6 fund coins per oz of the contract (600 oz = 900 XP and 3,600 coins). If it isn't full by Monday you still get the share you delivered (half full pays half).
+Every Monday at 00:00 UTC (the weekly contract still runs on UTC) the Grand Creamery gives the dairy a contract: **60 oz for each cow or bull who played in the last week, plus 20 oz a dairy level (200 to 1,500)**, so a small dairy can finish its own. Any milk counts. Farmers or the owner fill jugs and ship them at the Grand Creamery. When it's full, the dairy gets 1.5 dairy XP and 6 fund coins per oz of the contract (600 oz = 900 XP and 3,600 coins). If it isn't full by Monday you still get the share you delivered (half full pays half).
 
 **Weekend milk contest** (Saturday and Sunday, UTC): milk pumped into the tank also fills the contract, so it counts twice.
 

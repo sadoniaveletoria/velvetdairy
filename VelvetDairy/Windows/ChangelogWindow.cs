@@ -23,6 +23,13 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.10", "Smaller contracts, stall cleaning, musk and the lab", new[]
+        {
+            "The weekly contract is smaller: 60 oz for each cow or bull who played in the last week, plus 20 oz a dairy level (200 to 1,500 oz, about 4 trips with the biggest farmer tank). It pays the same per oz. This week's contract shrinks to 1,500 oz if it was bigger.",
+            "A stall can be cleaned every 2 hours, and only once a cow or bull has been milked (or bred) on it since its last clean. Herd Care shows when each stall can be cleaned again, or that it hasn't been used yet.",
+            "Lab experiments take 4 oz of seed from the dairy's seed tank (was 2), and each catalyst adds different research by how much work it took: 40 oz of milk adds 1 to 2, 3 butter 2 to 3, and 3 flour 2 to 4. The Kitchen shows each one's range.",
+            "The Musk button's tooltip always says it uses 5 oz of seed, even while it's greyed out, and putting musk on someone says how much seed it used and how much is left in the seed tank.",
+        }),
         new("0.9.99.5", "Velvet pump news, the feeding bell, Herd Care and the lab", new[]
         {
             "When a public dairy turns on its Velvet pump, everyone on the network gets a notice (with how long it runs), so you can go milk there while it's on. Members of a private dairy hear about their own. Turn it off in Settings: \"Tell me when a dairy turns on its Velvet pump\".",

@@ -206,10 +206,13 @@ public sealed partial class MainWindow
             var d = G.DistanceTo(s);
             lines.Add(new Line(DairyGame.Fresh(s) ? $"Fresh for {DairyGame.Wait(DairyGame.FreshLeft(s))}" : "Not cleaned lately (normal speed)",
                 DairyGame.Fresh(s) ? Theme.SageDeep : Theme.InkSoft));
+            if (s.UseKnown && DairyGame.CleanWait(s) > TimeSpan.Zero)
+                lines.Add(new Line($"Can be cleaned again in {DairyGame.Wait(DairyGame.CleanWait(s))}", Theme.InkSoft));
+            else if (s.UseKnown && !s.Used) lines.Add(new Line("Not used since its last clean", Theme.InkSoft));
             if (G.StallTaken(s)) lines.Add(new Line("Someone is sitting on it", Theme.RoseDeep));
             else if (d >= 0) lines.Add(new Line(d <= G.HandRange ? "Right here" : $"{d:0} y away", Theme.InkSoft));
             var why = G.CleanProblem(s);
-            var buttons = new[] { new Btn($"##clean{s.Id}", "Clean", "sage", why == null, why ?? $"+{Catalog.CleanXp} farmer xp") };
+            var buttons = new[] { new Btn($"##clean{s.Id}", "Clean", "sage", why == null, why ?? $"Cows and bulls milked here get +{Catalog.CleanBonus * 100:0}% for an hour. A stall can be cleaned every 2 hours, once someone has used it since its last clean. +{Catalog.CleanXp} farmer xp") };
             if (ListRow(Ico("bucket"), $"{s.Name} · {Catalog.StallTierNames[Math.Clamp(s.Tier, 1, 4)]}", Theme.Ink, lines, buttons, width) == 0) G.CleanStall(s);
         }
     }
@@ -331,7 +334,7 @@ public sealed partial class MainWindow
                     new Btn($"##groom{c.Id}", "Groom", "sage", groomWhy == null, groomWhy ?? $"Brush them down: Happy +{G.GroomHappyNow * 100:0}% and Comfy +{G.GroomComfyNow * 100:0}% for {Catalog.NeedMinutes:0} minutes, and {Catalog.GroomXp} farmer xp for you. Once every 15 minutes per cow."),
                     new Btn($"##feed{c.Id}", "Feed", "honey", feedWhy == null, feedWhy ?? G.FeedButtonTip(c.Name, c.Id, near)),
                     new Btn($"##water{c.Id}", "Water", "blue", waterWhy == null, waterWhy ?? $"{(G.LabFound("springwater") ? "Spring water" : "Fresh water")}: Watered +{G.WaterNow * 100:0}% for {Catalog.NeedMinutes:0} minutes, and {Catalog.FeedXp} farmer xp for you. Once every 15 minutes each."),
-                    new Btn($"##musk{c.Id}", "Musk", "rose", muskWhy == null, muskWhy ?? $"Velvet musk ({Units.Oz(Catalog.MuskOz, "0")} from the seed tank): for an hour ({(G.LabFound("muskoil") ? "two with Musk oil" : "two once the lab finds Musk oil")}) every bit of farmer care on them gives half as much again. +{Catalog.MuskXp} farmer xp."),
+                    new Btn($"##musk{c.Id}", "Musk", "rose", muskWhy == null, (muskWhy != null ? muskWhy + "\n\n" : "") + $"Velvet musk uses {Units.Oz(Catalog.MuskOz, "0")} of seed from the dairy's seed tank. For an hour ({(G.LabFound("muskoil") ? "two with Musk oil" : "two once the lab finds Musk oil")}) every bit of farmer care on them gives half as much again. +{Catalog.MuskXp} farmer xp."),
                 };
             }
 

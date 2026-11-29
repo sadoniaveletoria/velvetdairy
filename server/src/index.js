@@ -80,7 +80,7 @@ const SHELF_ITEMS = {
 const SHELF_BAKER_SHARE = 0.8;      // the rest goes to the dairy fund
 const SHELF_MAX_STOCK = 200;        // per item per dairy      // delivering a buy order in person at the buyer's public area pays 10% more
 const CLEAN_SECONDS = 3600;         // a cleaned stall stays fresh this long
-const CLEAN_AGAIN_SECONDS = 1800;   // and can be cleaned again once this much (or less) is left
+const CLEAN_EVERY = 7200;           // and can be cleaned again 2 hours after its last clean, once it's been used
 const GROOM_COOLDOWN = 900;         // one groom per farmer per cow every 15 minutes
 const FEED_COOLDOWN = 900;
 // The dairy's feed bin: farmers feed from it as often as they like (one feed per cow every 15 minutes). The owner unlocks
@@ -101,9 +101,10 @@ const QUOTA_MILK = [1, 50], QUOTA_SEED = [0.1, 8.5];   // typed-in quotas: oz of
 // Developer (same phrase hash as the plugin's dev mode)
 const DEV_KEY_HASH = "7d4e0a8c4a26de8d2843e2a563f667d74beda3b81ffa447c22bd40d93b5af76f";
 // Weekly contracts
-// Weekly contract size: 120 oz for each cow or bull who played in the last week, plus 30 a dairy level (200 to 3,500), so a
-// small dairy can finish its own. (600 + 150 a level for everyone earlier in 0.9.99; 1,500 + 250 a level before.)
-const CONTRACT_OZ_PER_PRODUCER = 120, CONTRACT_OZ_PER_LEVEL = 30, CONTRACT_NEED_MIN = 200, CONTRACT_NEED_MAX = 3500;
+// Weekly contract size: 60 oz for each cow or bull who played in the last week, plus 20 a dairy level (200 to 1,500:
+// about 4 trips with the biggest farmer tank), so a small dairy can finish its own. (120 + 30 a level, up to 3,500, in
+// 0.9.99 to 0.9.99.7; 600 + 150 a level earlier in 0.9.99; 1,500 + 250 a level before.)
+const CONTRACT_OZ_PER_PRODUCER = 60, CONTRACT_OZ_PER_LEVEL = 20, CONTRACT_NEED_MIN = 200, CONTRACT_NEED_MAX = 1500;
 const BELL_GAP = 3600;               // a dairy's feeding bell rings at most once an hour
 
 /** The weekend milk contest: all of Saturday and Sunday (UTC). Milk pumped into a dairy's tank then also fills its contract. */
@@ -724,7 +725,7 @@ const withWritten = (json, t) => JSON.stringify({ ...(safeParse(json) || {}), w:
  */
 async function guestInfo(env, d, t) {
   const stalls = (await env.DB.prepare(
-    "SELECT s.*, COALESCE(c.until, 0) AS clean_until, (b.stall_id IS NOT NULL) AS breed, COALESCE(b.loaded, 0) AS loaded FROM stalls s LEFT JOIN stall_clean c ON c.stall_id = s.id LEFT JOIN breed_stalls b ON b.stall_id = s.id WHERE s.dairy_id = ? ORDER BY s.created")
+    "SELECT s.*, COALESCE(c.until, 0) AS clean_until, (b.stall_id IS NOT NULL) AS breed, COALESCE(b.loaded, 0) AS loaded, u.cleaned AS u_cleaned, u.used AS u_used, u.tracked AS u_tracked FROM stalls s LEFT JOIN stall_clean c ON c.stall_id = s.id LEFT JOIN breed_stalls b ON b.stall_id = s.id LEFT JOIN stall_use u ON u.stall_id = s.id WHERE s.dairy_id = ? ORDER BY s.created")
     .bind(d.id).all()).results;
   const farmers = (await env.DB.prepare(`
       SELECT m.name, m.world_name, m.status FROM memberships m JOIN installs i ON i.id = m.install
@@ -733,7 +734,7 @@ async function guestInfo(env, d, t) {
     guest: true,
     houseId: d.house_id || "",
     area: areaRow(await env.DB.prepare("SELECT * FROM dairy_area WHERE dairy_id = ?").bind(d.id).first()),
-    stalls: stalls.map(s => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, tier: s.tier, cleanUntil: s.clean_until > t ? s.clean_until : 0, breed: !!s.breed, loaded: s.loaded || 0 })),
+    stalls: stalls.map(s => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, tier: s.tier, cleanUntil: s.clean_until > t ? s.clean_until : 0, breed: !!s.breed, loaded: s.loaded || 0, ...stallUseOf(s) })),
     farmers: farmers.map(f => {
       const st = safeParse(f.status) || {};
       return { name: f.name, world: f.world_name, milking: st.milking || "", refused: st.refused || "" };
@@ -842,6 +843,11 @@ async function heartbeat(env, me, request) {
   // there like at home, and their milk goes into that dairy's tank.
   const guest = !!(here && here.is_public && !here.in_private && (!mem || here.id !== mem.dairy_id));
   const tankDairy = atHome ? mem.dairy_id : guest ? here.id : null;
+  // A cow or bull on one of this dairy's stalls: it's been used, so a farmer can clean it again
+  const stallUsed = typeof b.stallUsed === "string" ? b.stallUsed.slice(0, 40) : "";
+  if (stallUsed && tankDairy)
+    await env.DB.prepare(`INSERT INTO stall_use (stall_id, dairy_id, used, tracked) SELECT id, dairy_id, ?, 1 FROM stalls WHERE id = ? AND dairy_id = ?
+      ON CONFLICT(stall_id) DO UPDATE SET used = excluded.used, tracked = 1`).bind(t, stallUsed, tankDairy).run();
   const contribName = mem?.name || clean(b.name, 40) || "";
   if (asked > 0 && b.awake === true && (atHome || visiting)) {
     const day = today();
@@ -1156,7 +1162,7 @@ async function myDairy(env, me) {
         LEFT JOIN musks mk ON mk.install = m.install
       WHERE m.dairy_id = ? ORDER BY m.joined`).bind(d.id).all()).results;
   const stalls = (await env.DB.prepare(
-    "SELECT s.*, COALESCE(c.until, 0) AS clean_until, (b.stall_id IS NOT NULL) AS breed, COALESCE(b.loaded, 0) AS loaded FROM stalls s LEFT JOIN stall_clean c ON c.stall_id = s.id LEFT JOIN breed_stalls b ON b.stall_id = s.id WHERE s.dairy_id = ? ORDER BY s.created")
+    "SELECT s.*, COALESCE(c.until, 0) AS clean_until, (b.stall_id IS NOT NULL) AS breed, COALESCE(b.loaded, 0) AS loaded, u.cleaned AS u_cleaned, u.used AS u_used, u.tracked AS u_tracked FROM stalls s LEFT JOIN stall_clean c ON c.stall_id = s.id LEFT JOIN breed_stalls b ON b.stall_id = s.id LEFT JOIN stall_use u ON u.stall_id = s.id WHERE s.dairy_id = ? ORDER BY s.created")
     .bind(d.id).all()).results;
   const canInvite = mem.is_owner || hasRole(mem, "farmer");
   const invites = canInvite ? (await env.DB.prepare(
@@ -1178,7 +1184,7 @@ async function myDairy(env, me) {
       here: (m.last_seen || 0) >= t - ONLINE_WINDOW && m.at_dairy === d.id,
       quotaOz: m.quota_oz, bullQuotaOz: m.bull_quota_oz, muskUntil: m.musk_until,
     })),
-    stalls: stalls.map(s => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, tier: s.tier, cleanUntil: s.clean_until > t ? s.clean_until : 0, breed: !!s.breed, loaded: s.loaded || 0 })),
+    stalls: stalls.map(s => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, tier: s.tier, cleanUntil: s.clean_until > t ? s.clean_until : 0, breed: !!s.breed, loaded: s.loaded || 0, ...stallUseOf(s) })),
     progress: await progressOut(env, d.id, stalls.length),
     invites: invites.map(i => ({ id: i.id, name: i.to_name, role: i.role, expires: i.expires })),
     applying: await applyingOut(env, d.id, mem),
@@ -1609,6 +1615,12 @@ async function upgradeStall(env, me, id, request) {
 // ---------------------------------------------------------------- farmer chores
 
 /** A farmer (or the owner) cleans a stall in their dairy: fresh for an hour, again once half an hour is left. */
+/** When a stall can be cleaned again (unix seconds; 0: now) and whether it's been used since its last clean. */
+function stallUseOf(s) {
+  const cleaned = s.u_cleaned || 0;
+  return { cleanAgain: cleaned ? cleaned + CLEAN_EVERY : 0, used: !s.u_tracked || (s.u_used || 0) > cleaned };
+}
+
 async function cleanStall(env, me, id) {
   const mem = await membership(env, me.id);
   if (!mem) fail(400, "Join a dairy first.");
@@ -1617,12 +1629,18 @@ async function cleanStall(env, me, id) {
   const s = await env.DB.prepare("SELECT id FROM stalls WHERE id = ? AND dairy_id = ?").bind(id, mem.dairy_id).first();
   if (!s) fail(404, "That stall is gone.");
   const t = now();
-  const c = await env.DB.prepare("SELECT until FROM stall_clean WHERE stall_id = ?").bind(id).first();
-  if (c && c.until - t > CLEAN_AGAIN_SECONDS) fail(400, `That stall is still clean. It can be cleaned again in ${Math.ceil((c.until - t - CLEAN_AGAIN_SECONDS) / 60)} min.`);
+  const u = await env.DB.prepare("SELECT cleaned, used, tracked FROM stall_use WHERE stall_id = ?").bind(id).first();
+  if (u && u.cleaned && t - u.cleaned < CLEAN_EVERY)
+    fail(400, `That stall was cleaned less than 2 hours ago. It can be cleaned again in ${Math.ceil((u.cleaned + CLEAN_EVERY - t) / 60)} min.`);
+  if (u && u.tracked && u.used <= u.cleaned) fail(400, "Nobody has used that stall since it was last cleaned. Clean it after a cow or bull has been on it.");
   const until = t + CLEAN_SECONDS;
-  await env.DB.prepare(`INSERT INTO stall_clean (stall_id, dairy_id, until, by_name) VALUES (?, ?, ?, ?)
-    ON CONFLICT(stall_id) DO UPDATE SET until = excluded.until, by_name = excluded.by_name`).bind(id, mem.dairy_id, until, mem.name || "").run();
-  return { ok: true, until };
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO stall_clean (stall_id, dairy_id, until, by_name) VALUES (?, ?, ?, ?)
+      ON CONFLICT(stall_id) DO UPDATE SET until = excluded.until, by_name = excluded.by_name`).bind(id, mem.dairy_id, until, mem.name || ""),
+    env.DB.prepare(`INSERT INTO stall_use (stall_id, dairy_id, cleaned) VALUES (?, ?, ?)
+      ON CONFLICT(stall_id) DO UPDATE SET cleaned = excluded.cleaned`).bind(id, mem.dairy_id, t),
+  ]);
+  return { ok: true, until, cleanAgain: t + CLEAN_EVERY };
 }
 
 /** A farmer grooms a cow of their dairy: the cow's plugin gets a Happy top-up through their inbox. */
@@ -1916,6 +1934,16 @@ const contractMinGrade = () => 0;   // milk isn't graded any more: any milk fill
 async function contractFor(env, dairyId, level) {
   const week = weekKey();
   let c = await env.DB.prepare("SELECT * FROM contracts WHERE dairy_id = ? AND week = ?").bind(dairyId, week).first();
+  if (c && c.oz_need > CONTRACT_NEED_MAX && !c.completed) {
+    // Made before contracts got smaller: shrink it to the new most (and its reward with it, same per oz)
+    await env.DB.prepare("UPDATE contracts SET oz_need = ?, reward_xp = ?, reward_fund = ? WHERE dairy_id = ? AND week = ? AND completed IS NULL")
+      .bind(CONTRACT_NEED_MAX, Math.round(CONTRACT_NEED_MAX * CONTRACT_XP_PER_OZ), Math.round(CONTRACT_NEED_MAX * CONTRACT_FUND_PER_OZ), dairyId, week).run();
+    if (c.oz_done >= CONTRACT_NEED_MAX) {
+      const d = await env.DB.prepare("SELECT name FROM dairies WHERE id = ?").bind(dairyId).first();
+      await finishContract(env, dairyId, d?.name || "", week);
+    }
+    c = await env.DB.prepare("SELECT * FROM contracts WHERE dairy_id = ? AND week = ?").bind(dairyId, week).first();
+  }
   if (c) return c;
   // Sized to the dairy: its cows and bulls who've been on in the last week
   const producers = (await env.DB.prepare(`SELECT m.role FROM memberships m JOIN installs i ON i.id = m.install
@@ -3485,7 +3513,7 @@ async function seasonPour(env, me, request) {
 // dairy pantry, or 4 oz of milk from their jugs) into research. Nobody knows what they're researching: the first
 // experiment secretly draws something the dairy hasn't found yet, from what the farmer's level allows (rare finds come
 // up half as often as treats). Each experiment adds 2-5 research; at 20 it's revealed, for the whole dairy.
-const LAB_SEED_OZ = 2, LAB_MILK_OZ = 40, LAB_NEED = 20, LAB_XP = 10, LAB_LEVEL = 6;   // farmer level 6: when flour opens
+const LAB_SEED_OZ = 4, LAB_MILK_OZ = 40, LAB_NEED = 20, LAB_XP = 10, LAB_LEVEL = 6;   // farmer level 6: when flour opens
 // A butter or flour catalyst takes 3 from the pantry: 3 butter is 48 oz of milk churned, so it's never cheaper than milk
 const LAB_PANTRY = 3, LAB_WAIT = 1800;   // each farmer: one experiment every 30 minutes
 
@@ -3523,6 +3551,9 @@ const LAB_POOL = {
   pumpoil: { name: "Pump oil", level: 20, kind: "find", weight: 0.5, what: "Each Velvet pump start runs 2\u00bd hours instead of 2." },
 };
 const LAB_CATALYSTS = ["butter", "flour", "milk"];
+// Research an experiment adds, by catalyst: the more work it took to make, the more it gives (milk: just fill your jugs;
+// butter: 48 oz of milk churned; flour: grain bought and milled). About 13, 8 and 7 experiments a find.
+const LAB_GAIN = { milk: [1, 2], butter: [2, 3], flour: [2, 4] };
 
 async function labDoneOf(env, dairyId) {
   return (await env.DB.prepare("SELECT project FROM lab_research WHERE dairy_id = ? AND points >= ?").bind(dairyId, LAB_NEED).all()).results.map(r => r.project);
@@ -3551,7 +3582,7 @@ async function labView(env, me) {
   const lvl = labLevelOf(mem);
   const pool = Object.entries(LAB_POOL);
   return {
-    need: LAB_NEED, seedOz: LAB_SEED_OZ, milkOz: LAB_MILK_OZ, pantryCost: LAB_PANTRY, waitMinutes: LAB_WAIT / 60,
+    need: LAB_NEED, seedOz: LAB_SEED_OZ, milkOz: LAB_MILK_OZ, pantryCost: LAB_PANTRY, waitMinutes: LAB_WAIT / 60, gains: LAB_GAIN,
     readyAt: await labReadyAt(env, me.id), tank: Math.round((await seedTank(env, mem.dairy_id)) * 100) / 100,
     canTry: !!(mem.is_owner || hasRole(mem, "farmer")),
     current: cur ? { points: cur.points, tries: cur.tries } : null,                 // never what it is: that's the surprise
@@ -3600,7 +3631,8 @@ async function labTry(env, me, request) {
     fail(400, `Each experiment takes ${LAB_SEED_OZ} oz from the seed tank.`);
   }
 
-  const gain = 1 + Math.floor(Math.random() * 3);   // 1-3 (2-5 earlier in 0.9.99): about 10 experiments a find
+  const [lo, hi] = LAB_GAIN[cat];
+  const gain = lo + Math.floor(Math.random() * (hi - lo + 1));   // (1-3 for any catalyst before 0.9.99.10)
   const points = Math.min(LAB_NEED, cur.points + gain);
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO lab_research (dairy_id, project, points, tries, updated) VALUES (?, ?, ?, 1, ?)

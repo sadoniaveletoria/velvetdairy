@@ -337,8 +337,13 @@ await test("dairy XP: only in the dairy, capped per member per day", async () =>
 
   // Weekly contract: sized by level; shipped from carried jugs (at the Grand Creamery once it's set); pays once
   let c = (await call(alice, "GET", "/v1/dairy/mine")).data.progress.contract;
-  assert.equal(c.ozNeed, 250, "sized to the dairy when first seen: 2 cows/bulls x 120 oz at level 1, to the nearest 50");
-  assert.equal(c.rewardFund, 1500);
+  assert.equal(c.ozNeed, 200, "sized to the dairy when first seen: 2 cows/bulls x 60 oz at level 1, at least 200");
+  assert.equal(c.rewardFund, 1200);
+  // A contract made before they got smaller shrinks to the new most, reward and all
+  sqlite.exec("UPDATE contracts SET oz_need = 3000, reward_xp = 4500, reward_fund = 18000");
+  c = (await call(alice, "GET", "/v1/dairy/mine")).data.progress.contract;
+  assert.equal(c.ozNeed, 1500, "shrunk to 1,500");
+  assert.equal(c.rewardFund, 9000);
   // The rest of this test ships a small contract to the end
   sqlite.exec("UPDATE contracts SET oz_need = 200, reward_xp = 300, reward_fund = 800");
   assert.equal(c.minGrade, 0);
@@ -398,9 +403,20 @@ await test("farmer chores: clean a stall (fresh an hour, again at half), groom a
   await beat(bob, { houseId: HOUSE, awake: true });
   await beat(carl, { houseId: HOUSE, awake: true });
   assert.equal((await call(carl, "POST", `/v1/stalls/${stall.id}/clean`)).status, 403, "bulls don't clean");
-  assert.equal((await call(bob, "POST", `/v1/stalls/${stall.id}/clean`)).status, 200);
-  assert.equal((await call(bob, "POST", `/v1/stalls/${stall.id}/clean`)).status, 400, "still clean");
-  assert.ok((await call(carl, "GET", "/v1/dairy/mine")).data.stalls.find(x => x.id === stall.id).cleanUntil > 0, "everyone sees it's fresh");
+  assert.equal((await call(bob, "POST", `/v1/stalls/${stall.id}/clean`)).status, 200, "a stall nobody's plugin has reported yet: just the 2 hours");
+  assert.match((await call(bob, "POST", `/v1/stalls/${stall.id}/clean`)).data.error, /less than 2 hours ago.*again in 120 min/, "every 2 hours");
+  const seen = (await call(carl, "GET", "/v1/dairy/mine")).data.stalls.find(x => x.id === stall.id);
+  assert.ok(seen.cleanUntil > 0, "everyone sees it's fresh");
+  assert.ok(seen.cleanAgain > Date.now() / 1000 + 7100, "and when it can be cleaned again");
+  sqlite.prepare("UPDATE stall_use SET cleaned = cleaned - 7300 WHERE stall_id = ?").run(stall.id);   // 2 hours later
+  await beat(alice, { houseId: HOUSE, awake: true, stallUsed: stall.id });   // a cow milked on it (reported)
+  sqlite.prepare("UPDATE stall_use SET used = cleaned - 10 WHERE stall_id = ?").run(stall.id);   // ...but before that clean
+  assert.match((await call(bob, "POST", `/v1/stalls/${stall.id}/clean`)).data.error, /Nobody has used that stall/, "not used since its last clean");
+  assert.equal((await call(alice, "GET", "/v1/dairy/mine")).data.stalls.find(x => x.id === stall.id).used, false);
+  await beat(alice, { houseId: HOUSE, awake: true, stallUsed: stall.id });
+  assert.equal((await call(alice, "GET", "/v1/dairy/mine")).data.stalls.find(x => x.id === stall.id).used, true);
+  assert.equal((await call(bob, "POST", `/v1/stalls/${stall.id}/clean`)).status, 200, "used, and 2 hours on");
+  assert.equal((await call(alice, "GET", "/v1/dairy/mine")).data.stalls.find(x => x.id === stall.id).used, false, "a clean resets it");
 
   assert.equal((await call(carl, "POST", "/v1/groom", { cow: alice.id })).status, 403, "only farmers groom");
   assert.equal((await call(bob, "POST", "/v1/groom", { cow: carl.id })).status, 200, "bulls get groomed too");
@@ -1280,7 +1296,8 @@ await test("seed uses: Velvet musk, the breeding season and the Experimental lab
   assert.equal(before.current, null);
   assert.ok(before.left > 0 && before.later > 0, JSON.stringify(before));
   const r1 = (await call(fern, "POST", "/v1/lab/try", { catalyst: "flour" })).data;
-  assert.ok(r1.gain >= 1 && r1.gain <= 3, JSON.stringify(r1));
+  assert.ok(r1.gain >= 2 && r1.gain <= 4, JSON.stringify(r1));
+  assert.deepEqual((await call(fern, "GET", "/v1/lab")).data.gains, { milk: [1, 2], butter: [2, 3], flour: [2, 4] }, "flour adds 2-4, butter 2-3, milk 1-2");
   assert.equal(sqlite.prepare("SELECT qty FROM dairy_pantry WHERE dairy_id = ? AND item = 'flour'").get(did).qty, 77, "3 flour a try");
   assert.ok(r1.readyAt > Date.now() / 1000 + 1700, "the next is 30 minutes away");
   assert.match((await call(fern, "POST", "/v1/lab/try", { catalyst: "flour" })).data.error, /ready in 30 min/, "one every 30 minutes");

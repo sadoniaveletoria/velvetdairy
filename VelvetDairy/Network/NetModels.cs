@@ -100,10 +100,11 @@ public sealed class SeasonPourReply
 public sealed class LabView
 {
     public int Need { get; set; } = 20;
-    public float SeedOz { get; set; } = 2;
+    public float SeedOz { get; set; } = 4;
     public float MilkOz { get; set; } = 40;
     public int PantryCost { get; set; } = 3;      // butter or flour as the catalyst: this many from the pantry
     public int WaitMinutes { get; set; } = 30;    // between your experiments
+    public Dictionary<string, int[]> Gains { get; set; } = new();   // research an experiment adds, by catalyst ([low, high])
     public long ReadyAt { get; set; }             // your next experiment (unix seconds)
     public float Tank { get; set; }
     public bool CanTry { get; set; }
@@ -643,6 +644,8 @@ public sealed class StallInfo
     public float Z { get; set; }
     public int Tier { get; set; }
     public long CleanUntil { get; set; }   // unix seconds; a farmer cleaned it and it's fresh until then (0 = not fresh)
+    public long? CleanAgain { get; set; }  // when it can be cleaned again (0: now). Older servers don't say
+    public bool? Used { get; set; }        // used (milked or bred on) since its last clean. Older servers don't say
     public bool Breed { get; set; }        // a breeding stall: it breeds cows instead of milking
     public int Loaded { get; set; }        // breedings a farmer or the owner loaded into it (3 oz of seed each)
 }

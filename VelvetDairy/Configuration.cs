@@ -291,6 +291,12 @@ public class Stall
     public int Sessions { get; set; }
     public long CleanUntil { get; set; }  // unix seconds: freshly cleaned by a farmer until then (networked dairies)
     [Newtonsoft.Json.JsonIgnore, System.Text.Json.Serialization.JsonIgnore]
+    public long CleanAgain { get; set; }  // when a farmer can clean it again (from the server; 0: now)
+    [Newtonsoft.Json.JsonIgnore, System.Text.Json.Serialization.JsonIgnore]
+    public bool Used { get; set; } = true;   // used since its last clean (it can only be cleaned again once it has)
+    [Newtonsoft.Json.JsonIgnore, System.Text.Json.Serialization.JsonIgnore]
+    public bool UseKnown { get; set; }    // the server tracks the two above (older servers: half an hour of freshness left)
+    [Newtonsoft.Json.JsonIgnore, System.Text.Json.Serialization.JsonIgnore]
     public bool Breed { get; set; }       // a breeding stall (networked dairies, from the server): breeds instead of milking
     [Newtonsoft.Json.JsonIgnore, System.Text.Json.Serialization.JsonIgnore]
     public int Loaded { get; set; }       // breedings loaded into it by a farmer or the owner
