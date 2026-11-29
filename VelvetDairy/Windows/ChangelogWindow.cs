@@ -23,6 +23,10 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.10", "Catalysts that are worth making", new[]
+        {
+            "Each lab catalyst adds different research now, by how much work it took: 40 oz of milk adds 1 to 2, 3 butter 2 to 3, and 3 flour 2 to 4 (about 13, 8 or 7 experiments a find). The Kitchen shows each one's range.",
+        }),
         new("0.9.99.9", "The lab uses more seed", new[]
         {
             "Each experiment in the Experimental lab takes 4 oz of seed from the dairy's seed tank instead of 2 (plus its catalyst, as before), so a find uses about 40 oz of seed.",

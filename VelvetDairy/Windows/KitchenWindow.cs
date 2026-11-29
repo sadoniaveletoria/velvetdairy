@@ -235,12 +235,17 @@ public sealed class KitchenWindow : Window
             var have = cat == "milk" ? $"{Units.Oz(G.Carried, "0")} in your jugs" : $"{G.Net.DairyPantry.GetValueOrDefault(cat)} in the pantry";
             var nice = char.ToUpperInvariant(cat[0]) + cat[1..];
             if (i > 0) ImGui.SameLine();
-            if (ImGui.RadioButton($"{nice} ({have})##lc{i}", labCatalyst == i)) labCatalyst = i;
+            var gain = lab.Gains.TryGetValue(cat, out var g) && g.Length == 2 ? $" · +{g[0]}-{g[1]} research" : "";
+            if (ImGui.RadioButton($"{nice} ({have}){gain}##lc{i}", labCatalyst == i)) labCatalyst = i;
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(Units.Text(cat == "milk" ? $"{Units.Oz(lab.MilkOz, "0")} of milk from your jugs. The easiest catalyst, so it adds the least research."
+                    : cat == "butter" ? $"{lab.PantryCost} butter from the dairy pantry (churned from milk in the Kitchen). Adds more research than milk."
+                    : $"{lab.PantryCost} flour from the dairy pantry (wheat grain milled in the Kitchen). Adds the most research."));
         }
 
         ImGui.Spacing();
         var why = lab.Left == 0 && lab.Current == null ? "Nothing left to find at your farmer level." : G.LabProblem(Catalog.LabCatalysts[labCatalyst]);
-        if (Ui.Button("##labtry", "Experiment", new Vector2(140, 28), "rose", why == null, why ?? $"+1 to 3 research, +{Catalog.LabXp} farmer xp, and some dairy xp."))
+        if (Ui.Button("##labtry", "Experiment", new Vector2(140, 28), "rose", why == null, why ?? (lab.Gains.TryGetValue(Catalog.LabCatalysts[labCatalyst], out var gn) && gn.Length == 2 ? $"+{gn[0]} to {gn[1]} research" : "+1 to 3 research") + $", +{Catalog.LabXp} farmer xp, and some dairy xp."))
             G.LabTry(Catalog.LabCatalysts[labCatalyst]);
         if (lab.ReadyAt > DairyGame.UnixNow)
         {

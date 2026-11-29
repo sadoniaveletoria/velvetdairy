@@ -3551,6 +3551,9 @@ const LAB_POOL = {
   pumpoil: { name: "Pump oil", level: 20, kind: "find", weight: 0.5, what: "Each Velvet pump start runs 2\u00bd hours instead of 2." },
 };
 const LAB_CATALYSTS = ["butter", "flour", "milk"];
+// Research an experiment adds, by catalyst: the more work it took to make, the more it gives (milk: just fill your jugs;
+// butter: 48 oz of milk churned; flour: grain bought and milled). About 13, 8 and 7 experiments a find.
+const LAB_GAIN = { milk: [1, 2], butter: [2, 3], flour: [2, 4] };
 
 async function labDoneOf(env, dairyId) {
   return (await env.DB.prepare("SELECT project FROM lab_research WHERE dairy_id = ? AND points >= ?").bind(dairyId, LAB_NEED).all()).results.map(r => r.project);
@@ -3579,7 +3582,7 @@ async function labView(env, me) {
   const lvl = labLevelOf(mem);
   const pool = Object.entries(LAB_POOL);
   return {
-    need: LAB_NEED, seedOz: LAB_SEED_OZ, milkOz: LAB_MILK_OZ, pantryCost: LAB_PANTRY, waitMinutes: LAB_WAIT / 60,
+    need: LAB_NEED, seedOz: LAB_SEED_OZ, milkOz: LAB_MILK_OZ, pantryCost: LAB_PANTRY, waitMinutes: LAB_WAIT / 60, gains: LAB_GAIN,
     readyAt: await labReadyAt(env, me.id), tank: Math.round((await seedTank(env, mem.dairy_id)) * 100) / 100,
     canTry: !!(mem.is_owner || hasRole(mem, "farmer")),
     current: cur ? { points: cur.points, tries: cur.tries } : null,                 // never what it is: that's the surprise
@@ -3628,7 +3631,8 @@ async function labTry(env, me, request) {
     fail(400, `Each experiment takes ${LAB_SEED_OZ} oz from the seed tank.`);
   }
 
-  const gain = 1 + Math.floor(Math.random() * 3);   // 1-3 (2-5 earlier in 0.9.99): about 10 experiments a find
+  const [lo, hi] = LAB_GAIN[cat];
+  const gain = lo + Math.floor(Math.random() * (hi - lo + 1));   // (1-3 for any catalyst before 0.9.99.10)
   const points = Math.min(LAB_NEED, cur.points + gain);
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO lab_research (dairy_id, project, points, tries, updated) VALUES (?, ?, ?, 1, ?)

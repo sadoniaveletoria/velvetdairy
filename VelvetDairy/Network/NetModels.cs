@@ -104,6 +104,7 @@ public sealed class LabView
     public float MilkOz { get; set; } = 40;
     public int PantryCost { get; set; } = 3;      // butter or flour as the catalyst: this many from the pantry
     public int WaitMinutes { get; set; } = 30;    // between your experiments
+    public Dictionary<string, int[]> Gains { get; set; } = new();   // research an experiment adds, by catalyst ([low, high])
     public long ReadyAt { get; set; }             // your next experiment (unix seconds)
     public float Tank { get; set; }
     public bool CanTry { get; set; }

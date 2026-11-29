@@ -1296,7 +1296,8 @@ await test("seed uses: Velvet musk, the breeding season and the Experimental lab
   assert.equal(before.current, null);
   assert.ok(before.left > 0 && before.later > 0, JSON.stringify(before));
   const r1 = (await call(fern, "POST", "/v1/lab/try", { catalyst: "flour" })).data;
-  assert.ok(r1.gain >= 1 && r1.gain <= 3, JSON.stringify(r1));
+  assert.ok(r1.gain >= 2 && r1.gain <= 4, JSON.stringify(r1));
+  assert.deepEqual((await call(fern, "GET", "/v1/lab")).data.gains, { milk: [1, 2], butter: [2, 3], flour: [2, 4] }, "flour adds 2-4, butter 2-3, milk 1-2");
   assert.equal(sqlite.prepare("SELECT qty FROM dairy_pantry WHERE dairy_id = ? AND item = 'flour'").get(did).qty, 77, "3 flour a try");
   assert.ok(r1.readyAt > Date.now() / 1000 + 1700, "the next is 30 minutes away");
   assert.match((await call(fern, "POST", "/v1/lab/try", { catalyst: "flour" })).data.error, /ready in 30 min/, "one every 30 minutes");
