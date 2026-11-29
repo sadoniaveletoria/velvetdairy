@@ -26,6 +26,7 @@ public sealed class ChangelogWindow : Window
         new("0.9.99.11", "Lists that fit a smaller window", new[]
         {
             "Fixed text running under the buttons in lists (Dairies on the Network, Herd Care and others) when the window isn't very wide: the text wraps in its own column, and on a narrow window the buttons move underneath it.",
+            "The quota card on Today grows to fit its words, so a long pay line (with a bull quota too) no longer runs into the Claim and Your pay buttons.",
         }),
         new("0.9.99.10", "Catalysts that are worth making", new[]
         {
