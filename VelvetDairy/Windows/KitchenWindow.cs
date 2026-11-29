@@ -209,7 +209,7 @@ public sealed class KitchenWindow : Window
         G.Net.RefreshLab();
         var lab = G.Net.Lab;
         ImGui.TextColored(Theme.Ink, "Experimental lab");
-        Ui.Wrapped($"Each experiment takes {Units.Oz(lab?.SeedOz ?? 2, "0")} of seed from the dairy's seed tank and a catalyst: {lab?.PantryCost ?? 3} butter or {lab?.PantryCost ?? 3} flour from the dairy pantry, " +
+        Ui.Wrapped($"Each experiment takes {Units.Oz(lab?.SeedOz ?? 4, "0")} of seed from the dairy's seed tank and a catalyst: {lab?.PantryCost ?? 3} butter or {lab?.PantryCost ?? 3} flour from the dairy pantry, " +
                    $"or {Units.Oz(lab?.MilkOz ?? 40, "0")} of milk from your jugs. Each farmer can run one every {lab?.WaitMinutes ?? 30} minutes. Nobody knows what you're researching until it's found: a new treat for the Kitchen, " +
                    "or a rare find that makes something in the dairy better. Higher farmer levels open rarer, stronger ones. What's found is the whole dairy's.", Theme.InkSoft, width);
         if (lab == null)

@@ -23,6 +23,10 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.9", "The lab uses more seed", new[]
+        {
+            "Each experiment in the Experimental lab takes 4 oz of seed from the dairy's seed tank instead of 2 (plus its catalyst, as before), so a find uses about 40 oz of seed.",
+        }),
         new("0.9.99.8", "Smaller weekly contracts", new[]
         {
             "The weekly contract is smaller: 60 oz for each cow or bull who played in the last week, plus 20 oz a dairy level (200 to 1,500 oz, about 4 trips with the biggest farmer tank). It pays the same per oz. This week's contract shrinks to 1,500 oz if it was bigger.",

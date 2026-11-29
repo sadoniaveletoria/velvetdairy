@@ -100,7 +100,7 @@ public sealed class SeasonPourReply
 public sealed class LabView
 {
     public int Need { get; set; } = 20;
-    public float SeedOz { get; set; } = 2;
+    public float SeedOz { get; set; } = 4;
     public float MilkOz { get; set; } = 40;
     public int PantryCost { get; set; } = 3;      // butter or flour as the catalyst: this many from the pantry
     public int WaitMinutes { get; set; } = 30;    // between your experiments

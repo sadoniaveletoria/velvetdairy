@@ -3513,7 +3513,7 @@ async function seasonPour(env, me, request) {
 // dairy pantry, or 4 oz of milk from their jugs) into research. Nobody knows what they're researching: the first
 // experiment secretly draws something the dairy hasn't found yet, from what the farmer's level allows (rare finds come
 // up half as often as treats). Each experiment adds 2-5 research; at 20 it's revealed, for the whole dairy.
-const LAB_SEED_OZ = 2, LAB_MILK_OZ = 40, LAB_NEED = 20, LAB_XP = 10, LAB_LEVEL = 6;   // farmer level 6: when flour opens
+const LAB_SEED_OZ = 4, LAB_MILK_OZ = 40, LAB_NEED = 20, LAB_XP = 10, LAB_LEVEL = 6;   // farmer level 6: when flour opens
 // A butter or flour catalyst takes 3 from the pantry: 3 butter is 48 oz of milk churned, so it's never cheaper than milk
 const LAB_PANTRY = 3, LAB_WAIT = 1800;   // each farmer: one experiment every 30 minutes
 
