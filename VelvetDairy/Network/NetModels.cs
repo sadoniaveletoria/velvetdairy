@@ -240,6 +240,7 @@ public sealed class InviteInfo
     public string Role { get; set; } = "";
     public string Dairy { get; set; } = "";
     public string World { get; set; } = "";
+    public bool Member { get; set; }    // you're in that dairy already: accepting adds the role there
 }
 
 public sealed class DirectoryReply
@@ -467,6 +468,7 @@ public sealed class HandPayReply
 public sealed class RolesReply
 {
     public List<string> Roles { get; set; } = new();
+    public bool Asked { get; set; }    // farmer for someone else: they were asked, and are one once they accept
 }
 
 public sealed class FundReply

@@ -504,7 +504,8 @@ public sealed partial class MainWindow : Window
         var widths = buttons.Select(BtnWidth).ToArray();
         var btnW = widths.Sum() + gap * Math.Max(0, widths.Length - 1);
         // Keep buttons beside the text whenever the text still gets a sensible column (it wraps)
-        var inline = buttons.Count == 0 || width - iconW - btnW - 14 >= (buttons.Count == 1 ? 80 : 120);
+        // (a text column under 240 px squashes addresses into narrow stacks, so then the buttons go underneath)
+        var inline = buttons.Count == 0 || width - iconW - btnW - 14 >= (buttons.Count == 1 ? 160 : 240);
         var textW = Math.Max(60, inline ? width - iconW - (buttons.Count > 0 ? btnW + 14 : 0) : width - iconW);
         var tx = p.X + iconW;
 
@@ -513,9 +514,9 @@ public sealed partial class MainWindow : Window
         ImGui.SetCursorScreenPos(new Vector2(tx, p.Y + 6));
         ImGui.BeginGroup();
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + textW);
-        using (fonts.For(fonts.Row, title)!.Push()) TextLine(titleColor, title);
+        using (fonts.For(fonts.Row, title)!.Push()) ColumnText(titleColor, title);
         foreach (var l in lines)
-            if (l.Text.Length > 0) TextLine(l.Color, Units.Text(l.Text));
+            if (l.Text.Length > 0) ColumnText(l.Color, Units.Text(l.Text));
         ImGui.PopTextWrapPos();
         ImGui.EndGroup();
         var textBottom = ImGui.GetItemRectMax().Y + 2;
@@ -1150,6 +1151,14 @@ public sealed partial class MainWindow : Window
 
     /// <summary>Shortens text with "..." to fit a width.</summary>
     /// <summary>A line of coloured text that wraps at the panel's edge instead of running off it.</summary>
+    /// <summary>Text that wraps at the column pushed around it (TextLine wraps at the window's edge instead).</summary>
+    private static void ColumnText(Vector4 color, string text)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Text, color);
+        ImGui.TextWrapped(text);
+        ImGui.PopStyleColor();
+    }
+
     private static void TextLine(Vector4 color, string text)
     {
         ImGui.PushTextWrapPos(0f);

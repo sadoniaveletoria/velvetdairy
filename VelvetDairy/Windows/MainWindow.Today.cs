@@ -157,7 +157,8 @@ public sealed partial class MainWindow
         var blocked = G.Blocked();
         var rightW = Math.Clamp((max.X - min.X) * 0.34f, 290f, 380f);
         var leftMax = new Vector2(max.X - rightW - gap, max.Y);
-        var heroH = Math.Clamp((max.Y - min.Y) * 0.32f, 196f, 224f);
+        // Tall enough for its words (a long pay line wraps onto more lines on a narrower window)
+        var heroH = Math.Max(Math.Clamp((max.Y - min.Y) * 0.32f, 196f, 224f), QuotaHeroHeight(leftMax.X - min.X));
 
         DrawQuotaHero(min, new Vector2(leftMax.X, min.Y + heroH));
         var careMin = new Vector2(min.X, min.Y + heroH + gap);
@@ -221,6 +222,24 @@ public sealed partial class MainWindow
         var y = min.Y + 22;
         Ui.Eyebrow(dl, $"Today's {(G.QuotaInSeed ? "bull" : "cow")} quota", new Vector2(x, y), w, Theme.RoseDeep);
         y += 28;
+        var (title, body) = QuotaHeroWords(claimed, have, need);
+        y += TextWrapped(dl, fonts.Heading, title, new Vector2(x, y), w, Theme.Ink) + 4;
+        y += TextWrapped(dl, fonts.Small, body, new Vector2(x, y), w, Theme.InkSoft);
+        y = Math.Max(y + 12, max.Y - 22 - 34);   // the buttons sit along the bottom, below the words
+        var label = claimed ? "Claimed" : $"Claim {G.QuotaCoins:N0} coins";
+        if (goal != null && Ui.Button("##heroclaim", label, new Vector2(200, 34), "sage", G.QuotaReached && !claimed,
+                claimed ? "Already claimed today." : G.QuotaReached ? $"+{G.QuotaCoins} coins" : "Reach your quota first.", new Vector2(x, y)))
+            G.Claim(goal);
+        if (Ui.Button("##herohow", "Your pay", new Vector2(120, 34), "cream", true, "How your pay is worked out (Market > Creamery).", new Vector2(x + 212, y)))
+        {
+            tab = TabCreamery;
+            subTabs["creamery"] = 0;
+        }
+    }
+
+    /// <summary>The quota card's heading and the line under it.</summary>
+    private (string Title, string Body) QuotaHeroWords(bool claimed, float have, float need)
+    {
         string title;
         if (claimed) title = "Quota done for today";
         else if (G.QuotaReached) title = "Quota reached: claim your pay";
@@ -231,21 +250,22 @@ public sealed partial class MainWindow
             title = mins > 0 ? $"About {Mins(TimeSpan.FromMinutes(mins))} of {(G.QuotaInSeed ? "seed" : "milk")} to go" : "Make milk and get milked to fill it";
         }
 
-        y += TextWrapped(dl, fonts.Heading, title, new Vector2(x, y), w, Theme.Ink) + 4;
         var more = G.HasSecondQuota
             ? $" Bull quota: {Units.Oz(F.DaySeedOz, "0.##")} / {Units.Oz(G.BullQuotaNeed, "0.##")} of seed, pays {G.BullQuotaCoins:N0} (claim it in Today's goals)."
             : "";
-        TextWrapped(dl, fonts.Small, $"Pays {G.QuotaCoins:N0} coins when you claim it. A farmer or the owner sets how much; it resets at midnight Central.{more}", new Vector2(x, y), w, Theme.InkSoft);
-        y = max.Y - 22 - 34;   // the buttons sit along the bottom
-        var label = claimed ? "Claimed" : $"Claim {G.QuotaCoins:N0} coins";
-        if (goal != null && Ui.Button("##heroclaim", label, new Vector2(200, 34), "sage", G.QuotaReached && !claimed,
-                claimed ? "Already claimed today." : G.QuotaReached ? $"+{G.QuotaCoins} coins" : "Reach your quota first.", new Vector2(x, y)))
-            G.Claim(goal);
-        if (Ui.Button("##herohow", "Your pay", new Vector2(120, 34), "cream", true, "How your pay is worked out (Market > Creamery).", new Vector2(x + 212, y)))
-        {
-            tab = TabCreamery;
-            subTabs["creamery"] = 0;
-        }
+        return (title, $"Pays {G.QuotaCoins:N0} coins when you claim it. A farmer or the owner sets how much; it resets at midnight Central.{more}");
+    }
+
+    /// <summary>How tall the quota card needs to be for its words and buttons at this width (the ring at its biggest).</summary>
+    private float QuotaHeroHeight(float width)
+    {
+        var goal = G.Goals().FirstOrDefault(g => g.Bit == G.QuotaBit);
+        var (title, body) = QuotaHeroWords(goal != null && G.Claimed(goal), G.QuotaHave, Math.Max(0.001f, G.QuotaNeed));
+        var w = width - (28 + 62 * 2 + 30) - 24;
+        var headH = Ui.Measure(fonts.Heading, "Ag").Y + 1;
+        var smallH = Ui.Measure(fonts.Small, "Ag").Y + 1;
+        var text = WrapText(title, w, fonts.Heading).Count * headH + 4 + WrapText(body, w, fonts.Small).Count * smallH;
+        return 22 + 28 + text + 12 + 34 + 22;
     }
 
     /// <summary>A ring arc from "from" to "to" (0..1 of a full turn, starting at the top, clockwise), as short lines.</summary>

@@ -923,9 +923,10 @@ async function heartbeat(env, me, request) {
 
   const waiting = await env.DB.prepare("SELECT COUNT(*) AS n FROM inbox WHERE install = ? AND claimed IS NULL").bind(me.id).first();
   const invites = charHash ? (await env.DB.prepare(`
-      SELECT i.id, i.role, d.name AS dairy, d.world_name AS world, d.is_public AS public
+      SELECT i.id, i.role, d.name AS dairy, d.world_name AS world, d.is_public AS public,
+        EXISTS (SELECT 1 FROM memberships m WHERE m.dairy_id = i.dairy_id AND m.install = ?) AS member
       FROM invites i JOIN dairies d ON d.id = i.dairy_id
-      WHERE i.to_hash = ? AND i.status = 'pending' AND i.expires >= ?`).bind(charHash, t).all()).results : [];
+      WHERE i.to_hash = ? AND i.status = 'pending' AND i.expires >= ?`).bind(me.id, charHash, t).all()).results : [];
   return {
     online: await onlineCount(env),
     here: here ? { id: here.id, name: here.name, isPublic: !!here.is_public && !here.in_private, mine: !!mem && mem.dairy_id === here.id, private: !!here.in_private,
@@ -944,7 +945,7 @@ async function heartbeat(env, me, request) {
     creamery: await creameryOf(env),          // the first one, for plugins before there were several
     creameries: await creameriesOf(env),
     carried: await carriedOf(env, me.id),
-    invites: invites.map(i => ({ id: i.id, role: i.role, dairy: i.dairy, world: i.world })),
+    invites: invites.map(i => ({ id: i.id, role: i.role, dairy: i.dairy, world: i.world, member: !!i.member })),
     applications: mem && (await canAnswer(env, mem)) ? (await env.DB.prepare(
       "SELECT COUNT(*) AS n FROM applications WHERE dairy_id = ? AND status = 'pending'").bind(mem.dairy_id).first()).n : 0,
     inbox: waiting.n,
@@ -1440,7 +1441,7 @@ async function acceptInvite(env, me, id, request) {
       env.DB.prepare("UPDATE memberships SET role = ? WHERE install = ? AND dairy_id = ?").bind(roleText(roleList(old.role + "," + i.role)), me.id, d.id),
       env.DB.prepare("UPDATE invites SET status = 'accepted' WHERE id = ?").bind(id),
     ]);
-    await notice(env, i.from_install, `${i.to_name} is now also a ${i.role} at ${d.name}.`);
+    await notice(env, i.from_install, `${i.to_name} accepted: now also a ${i.role} at ${d.name}.`);
     return { ok: true, dairy: d.name, role: i.role, left: null };
   }
   // Joining keeps your other dairies; you play in the new one now
@@ -1502,7 +1503,8 @@ async function removeMember(env, me, target) {
 
 /**
  * Add or remove one role. Anyone can add cow or bull to themselves; farmer is given by a farmer or the owner
- * (owners can give themselves anything); only the owner takes roles away.
+ * (owners can give themselves anything, and anyone else is asked first); you drop any of your own roles any time, and only the
+ * owner takes a role away from someone else.
  */
 async function changeRoles(env, me, target, request) {
   const b = await body(request);
@@ -1518,11 +1520,25 @@ async function changeRoles(env, me, target, request) {
     const ok = mem.is_owner
       || (add === "farmer" ? hasRole(mem, "farmer") && !self : self || hasRole(mem, "farmer"));
     if (!ok) fail(403, add === "farmer" ? "Farmer is given by a farmer or the owner." : "Only the owner and farmers can give others a role.");
+    if (add === "farmer" && !self && !list.includes("farmer")) {
+      // Being a farmer is asked, not given: they get an invite to accept or decline (accepting adds the role)
+      const who = await env.DB.prepare("SELECT char_hash FROM installs WHERE id = ?").bind(target).first();
+      if (!who?.char_hash) fail(409, `${them.name} needs to log in with Eorzea Milkers once before you can ask them.`);
+      const t = now();
+      await env.DB.batch([
+        env.DB.prepare("UPDATE invites SET status = 'cancelled' WHERE dairy_id = ? AND to_hash = ? AND status = 'pending'").bind(mem.dairy_id, who.char_hash),
+        env.DB.prepare("INSERT INTO invites (dairy_id, from_install, to_hash, to_name, role, created, expires) VALUES (?, ?, ?, ?, 'farmer', ?, ?)")
+          .bind(mem.dairy_id, me.id, who.char_hash, them.name || "", t, t + INVITE_TTL),
+      ]);
+      await notice(env, target, `${mem.name || "Your dairy"} asked you to be a farmer at ${mem.dairy_name}. Accept or decline it on the Network tab.`);
+      return { ok: true, roles: list, asked: true };
+    }
     if (!list.includes(add)) list = roleList(list.concat(add).join(","));
   }
   if (remove) {
     if (SELF_ROLES.includes(remove) && !self) fail(400, `${remove === "cow" ? "Cow" : "Bull"} is theirs in every dairy; only they can drop it. You can remove them from your dairy instead.`);
-    if (!mem.is_owner && !(self && SELF_ROLES.includes(remove))) fail(403, "Only the owner can take a role away.");
+    // You can drop any role of yours any time; only the owner takes one away from someone else
+    if (!mem.is_owner && !self) fail(403, "Only the owner can take a role away.");
     list = list.filter(r => r !== remove);
   }
   const everywhere = self && SELF_ROLES.includes(add || remove);

@@ -23,6 +23,13 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.13", "Roles you agree to, and lists that fit", new[]
+        {
+            "Being a farmer is asked, not given: when a farmer or the owner makes someone in the dairy a farmer, that person gets a pop-up and an invite on the Network tab to accept or decline. They're only a farmer once they accept.",
+            "You can drop any of your own roles any time, farmer included (Dairy > Overview, hold Shift and click Remove). Your progress in it is kept. Only the owner can take a role away from someone else.",
+            "Fixed text running under the buttons in lists (Dairies on the Network, the Shop, Herd Care and others) when the window isn't very wide: the text wraps in its own column, and on a narrow window the buttons move underneath it.",
+            "The quota card on Today grows to fit its words, so a long pay line no longer runs into the Claim and Your pay buttons.",
+        }),
         new("0.9.99.10", "Smaller contracts, stall cleaning, musk and the lab", new[]
         {
             "The weekly contract is smaller: 60 oz for each cow or bull who played in the last week, plus 20 oz a dairy level (200 to 1,500 oz, about 4 trips with the biggest farmer tank). It pays the same per oz. This week's contract shrinks to 1,500 oz if it was bigger.",
