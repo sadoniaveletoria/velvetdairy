@@ -32,11 +32,11 @@ You can hold several roles at once, and each role levels up on its own. Your pro
 | Role | What you do | How you get it |
 |---|---|---|
 | **Cow** | Make milk, get milked, earn pay for every ounce | Add it to yourself, or be invited |
-| **Farmer** | Hand milk cows, groom them, clean stalls, carry and deliver milk | Given by the owner or another farmer |
+| **Farmer** | Hand milk cows, groom them, clean stalls, carry and deliver milk | Offered by the owner or another farmer; you accept or decline |
 | **Owner** | Run the dairy: place stalls, invite people, post buy orders | Start your own dairy |
 | **Bull** | Make seed and get milked (like milk, but much less), breed your dairy's cows with the [Corruption](https://github.com/RaylaPetal/corruption) plugin. | Add it to yourself |
 
-Cow and bull are yours: you add or drop them, and they hold in every dairy you're in. Farmer is given by each dairy, and only that dairy's owner can take it away.
+Cow and bull are yours: you add or drop them, and they hold in every dairy you're in. Farmer is offered by each dairy (the owner or a farmer asks, and you accept or decline on the Network tab), and only that dairy's owner can take it away.
 
 ---
 

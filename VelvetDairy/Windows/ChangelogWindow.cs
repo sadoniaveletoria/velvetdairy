@@ -23,6 +23,10 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.12", "Being a farmer is asked, not given", new[]
+        {
+            "When a farmer or the owner makes someone in the dairy a farmer, that person is asked first: they get a pop-up and an invite on the Network tab to accept or decline. They're only a farmer once they accept.",
+        }),
         new("0.9.99.11", "Lists that fit a smaller window", new[]
         {
             "Fixed text running under the buttons in lists (Dairies on the Network, Herd Care and others) when the window isn't very wide: the text wraps in its own column, and on a narrow window the buttons move underneath it.",

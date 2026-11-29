@@ -396,9 +396,9 @@ public sealed partial class MainWindow
         var invites = G.Net.Last?.Invites ?? new List<InviteInfo>();
         foreach (var inv in invites.ToList())
         {
-            var warn = m == null ? "" : $"You stay in {m.Dairy} too; switch between your dairies on this tab.";
-            var clicked = ListRow(Ico("ribbon"), $"Invite: {inv.Dairy}", Theme.RoseDeep,
-                new[] { new Line($"Join as a {inv.Role} · {inv.World}", RoleColor(inv.Role)), new Line(warn, Theme.InkSoft) },
+            var warn = inv.Member ? "Accept to take the role on; decline and nothing changes." : m == null ? "" : $"You stay in {m.Dairy} too; switch between your dairies on this tab.";
+            var clicked = ListRow(Ico("ribbon"), inv.Member ? $"{inv.Dairy} asks you to be a {inv.Role}" : $"Invite: {inv.Dairy}", Theme.RoseDeep,
+                new[] { new Line(inv.Member ? $"Be a {inv.Role} there too · {inv.World}" : $"Join as a {inv.Role} · {inv.World}", RoleColor(inv.Role)), new Line(warn, Theme.InkSoft) },
                 new[] { new Btn($"##decl{inv.Id}", "Decline", "cream"), new Btn($"##acc{inv.Id}", "Accept", "sage", true, null) }, width);
             if (clicked == 0) G.DeclineInvite(inv);
             else if (clicked == 1) G.AcceptInvite(inv);

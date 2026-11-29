@@ -230,8 +230,15 @@ await test("several roles at once: self-add cow/bull, farmer is given, only the 
   assert.deepEqual(r.data.roles, ["cow", "bull"], "anyone can add cow to themselves");
   assert.equal((await call(carl, "POST", `/v1/members/${carl.id}/roles`, { add: "farmer" })).status, 403, "can't make yourself a farmer");
   assert.equal((await call(carl, "POST", `/v1/members/${carl.id}/roles`, { remove: "farmer" })).status, 403, "only the owner takes farmer away");
-  assert.deepEqual((await call(bob, "POST", `/v1/members/${carl.id}/roles`, { add: "farmer" })).data.roles, ["cow", "farmer", "bull"], "a farmer gives farmer");
-  assert.deepEqual((await beat(carl)).data.membership.roles, ["cow", "farmer", "bull"]);
+  // A farmer asks: they're only a farmer once they accept
+  const asked = (await call(bob, "POST", `/v1/members/${carl.id}/roles`, { add: "farmer" })).data;
+  assert.equal(asked.asked, true, "a farmer asks them to be a farmer");
+  assert.deepEqual(asked.roles, ["cow", "bull"], "not a farmer yet");
+  const inv = (await beat(carl)).data.invites.find(x => x.role === "farmer");
+  assert.ok(inv && inv.member, "they see it, as a member already");
+  assert.deepEqual((await beat(carl)).data.membership.roles, ["cow", "bull"]);
+  assert.equal((await call(carl, "POST", `/v1/invites/${inv.id}/accept`, { charHash: carl.hash })).status, 200);
+  assert.deepEqual((await beat(carl)).data.membership.roles, ["cow", "farmer", "bull"], "a farmer once they accept");
   assert.equal((await call(bob, "POST", `/v1/members/${carl.id}/roles`, { remove: "farmer" })).status, 403);
   r = await call(alice, "POST", `/v1/members/${carl.id}/roles`, { remove: "farmer" });
   assert.equal((await call(alice, "POST", `/v1/members/${carl.id}/roles`, { remove: "cow" })).status, 400, "cow is theirs: the owner can't take it");

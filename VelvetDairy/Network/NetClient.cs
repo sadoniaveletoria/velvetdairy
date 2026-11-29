@@ -1024,12 +1024,12 @@ public sealed class NetClient : IDisposable
         Call<object>("PUT", $"/v1/members/{id}/role", new { role }, _ => Poke(), failed);
 
     /// <summary>Adds or removes one role (see the server for who may do what).</summary>
-    public void ChangeRole(string id, string? add, string? remove, Action<List<string>> ok, Action<string> failed) =>
+    public void ChangeRole(string id, string? add, string? remove, Action<RolesReply> ok, Action<string> failed) =>
         Call<RolesReply>("POST", $"/v1/members/{id}/roles", new { add, remove }, r =>
         {
             Poke();
             RefreshMine();
-            ok(r.Roles);
+            ok(r);
         }, failed);
 
     // ----- Stalls -----

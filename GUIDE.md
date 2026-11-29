@@ -29,7 +29,7 @@ The main window has six places down the left side: **Today** (your quota, bottle
 1. Type **/milkers** in the chat box and press Enter. The main window opens.
 2. The first time, you set up a **save backup**: write down the recovery code it shows you and confirm it. That code gets your whole save back on a new PC. Keep it private.
 3. Either join a dairy (someone invites you: the invite shows on the **Dairy** tab, so press Accept) or start your own (Dairy tab > **Start my own dairy**; see the Owner section).
-4. Pick your role. You can add **Cow** or **Bull** to yourself any time on Roles or Dairy > Overview. **Farmer** has to be given to you by a farmer or the owner.
+4. Pick your role. You can add **Cow** or **Bull** to yourself any time on Roles or Dairy > Overview. **Farmer** has to be offered by a farmer or the owner: you get an invite on the Network tab and accept or decline it.
 5. Type **/milkers hud** if you can't see the HUD. **/milkers guide** opens the in-game guide and **/milkers tutorial** replays the walkthrough.
 
 ### The whole game in one paragraph

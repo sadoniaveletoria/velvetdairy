@@ -3917,7 +3917,8 @@ public sealed partial class DairyGame
 
         var id = m?.Id ?? Net.Mine?.You?.Id;
         if (id == null) return;
-        Net.ChangeRole(id, role, null, r => Say(m == null ? $"You're now a {Roles.Text(r)}." : $"{m.Name} is now a {Roles.Text(r)}.", 1), e => Fail(e));
+        Net.ChangeRole(id, role, null, r => Say(r.Asked ? $"You asked {m?.Name} to be a farmer. They're one once they accept." :
+            m == null ? $"You're now a {Roles.Text(r.Roles)}." : $"{m.Name} is now a {Roles.Text(r.Roles)}.", 1), e => Fail(e));
     }
 
     public void RemoveRole(MemberInfo? m, string role)
@@ -3937,7 +3938,7 @@ public sealed partial class DairyGame
 
         var id = m?.Id ?? Net.Mine?.You?.Id;
         if (id == null) return;
-        Net.ChangeRole(id, null, role, r => Say(m == null ? $"Your roles: {Roles.Text(r)}." : $"{m.Name}: {Roles.Text(r)}.", 1), e => Fail(e));
+        Net.ChangeRole(id, null, role, r => Say(m == null ? $"Your roles: {Roles.Text(r.Roles)}." : $"{m.Name}: {Roles.Text(r.Roles)}.", 1), e => Fail(e));
     }
 
     public void AcceptInvite(InviteInfo inv) =>
