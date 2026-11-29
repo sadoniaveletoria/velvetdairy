@@ -308,7 +308,7 @@ Open **Manage members** from Dairy > Overview. From there you can give or remove
 
 Bulls make about a sixth as much, so divide by six for a bull's seed quota.
 
-Only the owner takes roles away.
+You can drop any of your own roles any time; only the owner takes a role away from someone else.
 
 ### The dairy fund: where it comes from
 

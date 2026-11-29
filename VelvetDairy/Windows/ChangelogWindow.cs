@@ -23,6 +23,10 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.13", "Drop any of your roles", new[]
+        {
+            "You can drop any of your own roles any time, farmer included (Dairy > Overview, hold Shift and click Remove). Your progress in it is kept. Only the owner can take a role away from someone else.",
+        }),
         new("0.9.99.12", "Being a farmer is asked, not given", new[]
         {
             "When a farmer or the owner makes someone in the dairy a farmer, that person is asked first: they get a pop-up and an invite on the Network tab to accept or decline. They're only a farmer once they accept.",

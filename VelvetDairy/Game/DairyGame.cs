@@ -3930,7 +3930,7 @@ public sealed partial class DairyGame
             return;
         }
 
-        if (F.NetMember?.IsOwner != true && !(mine && role is "cow" or "bull"))
+        if (F.NetMember?.IsOwner != true && !mine)
         {
             Fail("Only the owner can take a role away.");
             return;

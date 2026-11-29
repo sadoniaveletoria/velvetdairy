@@ -1503,7 +1503,8 @@ async function removeMember(env, me, target) {
 
 /**
  * Add or remove one role. Anyone can add cow or bull to themselves; farmer is given by a farmer or the owner
- * (owners can give themselves anything); only the owner takes roles away.
+ * (owners can give themselves anything, and anyone else is asked first); you drop any of your own roles any time, and only the
+ * owner takes a role away from someone else.
  */
 async function changeRoles(env, me, target, request) {
   const b = await body(request);
@@ -1536,7 +1537,8 @@ async function changeRoles(env, me, target, request) {
   }
   if (remove) {
     if (SELF_ROLES.includes(remove) && !self) fail(400, `${remove === "cow" ? "Cow" : "Bull"} is theirs in every dairy; only they can drop it. You can remove them from your dairy instead.`);
-    if (!mem.is_owner && !(self && SELF_ROLES.includes(remove))) fail(403, "Only the owner can take a role away.");
+    // You can drop any role of yours any time; only the owner takes one away from someone else
+    if (!mem.is_owner && !self) fail(403, "Only the owner can take a role away.");
     list = list.filter(r => r !== remove);
   }
   const everywhere = self && SELF_ROLES.includes(add || remove);
