@@ -468,7 +468,7 @@ await test("dairy shelf: farmers stock it, members buy, baker and fund are paid,
   assert.equal((await call(bob, "POST", "/v1/shelf/stock", { item: "cookies", qty: 3 })).status, 200);
   let v = (await call(carl, "GET", "/v1/shelf")).data.items.find(i => i.item === "cookies");
   assert.equal(v.qty, 3);
-  assert.equal(v.price, 40, "default price");
+  assert.equal(v.price, 20, "default price (halved in 0.9.99.14)");
   assert.equal((await call(bob, "PUT", "/v1/shelf/price", { item: "cookies", price: 50 })).status, 403, "only the owner prices");
   assert.equal((await call(alice, "PUT", "/v1/shelf/price", { item: "cookies", price: 999 })).status, 400, "within range");
   assert.equal((await call(alice, "PUT", "/v1/shelf/price", { item: "cookies", price: 50 })).status, 200);
@@ -481,6 +481,10 @@ await test("dairy shelf: farmers stock it, members buy, baker and fund are paid,
   assert.equal((await call(alice, "GET", "/v1/dairy/mine")).data.progress.fund, before + 10, "fund gets 20%");
   assert.ok((await call(bob, "POST", "/v1/inbox/claim")).data.items.some(i => i.kind === "payout" && i.coins === 40), "the baker is paid");
   assert.equal((await call(carl, "GET", "/v1/shelf")).data.items.find(i => i.item === "cookies").qty, 2);
+  // A price set before the cut, over the new most, is held to it
+  sqlite.prepare("UPDATE shelf_price SET price = 150 WHERE item = 'cookies'").run();
+  assert.equal((await call(carl, "GET", "/v1/shelf")).data.items.find(i => i.item === "cookies").price, 75, "held to the new most");
+  sqlite.prepare("UPDATE shelf_price SET price = 50 WHERE item = 'cookies'").run();
   // The dairy pantry: ingredients farmers make are shared
   assert.equal((await call(carl, "POST", "/v1/pantry/add", { item: "butter", qty: 2 })).status, 403, "only farmers and the owner");
   assert.equal((await call(bob, "POST", "/v1/pantry/add", { item: "cookies", qty: 1 })).status, 400, "only ingredients");

@@ -48,34 +48,35 @@ const FARMER_CUT = 0.25;            // a farmer gets this share of what the cow 
 const FARMER_CUT_BIG = 0.30, FARMER_CUT_BIG_LEVEL = 45;   // ...and this much from farmer level 45
 const COW_DAILY_HAND_OZ = 800;
 const MAX_TAKE_OZ = 400;   // the biggest farmer tank (Catalog.FarmerTankSizes): Fill up can take that much at once
-// Baked treats members buy off their dairy's shelf: item -> default price and the owner's allowed range (coins each)
+// Baked treats members buy off their dairy's shelf: item -> default price and the owner's allowed range (coins each).
+// Halved in 0.9.99.14 to match cow pay since 0.9.99 (the daily quota); a price set higher before is held to the new most.
 const SHELF_ITEMS = {
-  cookies: { name: "Butter cookies", price: 40, min: 10, max: 150 },
-  buns: { name: "Cream buns", price: 70, min: 15, max: 250 },
-  cheese: { name: "Cheese", price: 25, min: 5, max: 100 },   // new items go at the end: fed notices carry the item's place here
-  cake: { name: "Honey cream cakes", price: 110, min: 20, max: 400 },
-  tart: { name: "Velvet tarts", price: 160, min: 30, max: 600 },
-  studhoney: { name: "Stud's honey", price: 90, min: 20, max: 300, lab: true },   // lab discoveries from here on
-  crullers: { name: "Honey crullers", price: 40, min: 10, max: 160, lab: true },
-  scones: { name: "Oat scones", price: 40, min: 10, max: 160, lab: true },
-  milktea: { name: "Milk tea", price: 44, min: 11, max: 176, lab: true },
-  shortbread: { name: "Shortbread", price: 48, min: 12, max: 192, lab: true },
-  creampuffs: { name: "Cream puffs", price: 58, min: 14, max: 232, lab: true },
-  clovertarts: { name: "Clover tarts", price: 62, min: 15, max: 248, lab: true },
-  cinnamon: { name: "Cinnamon rolls", price: 66, min: 16, max: 264, lab: true },
-  custard: { name: "Warm custard", price: 75, min: 18, max: 300, lab: true },
-  eclairs: { name: "Velvet eclairs", price: 85, min: 21, max: 340, lab: true },
-  spicedloaf: { name: "Spiced loaf", price: 93, min: 23, max: 372, lab: true },
-  sorbet: { name: "Melon sorbet", price: 102, min: 25, max: 408, lab: true },
-  pillowcakes: { name: "Pillow cakes", price: 111, min: 27, max: 444, lab: true },
-  toffee: { name: "Honeycomb toffee", price: 121, min: 30, max: 484, lab: true },
-  heartypie: { name: "Hearty pie", price: 129, min: 32, max: 516, lab: true },
-  cordial: { name: "Rose cordial", price: 138, min: 34, max: 552, lab: true },
-  brulee: { name: "Creme brulee", price: 156, min: 39, max: 624, lab: true },
-  souffle: { name: "Golden souffle", price: 166, min: 41, max: 664, lab: true },
-  pavlova: { name: "Starfruit pavlova", price: 183, min: 45, max: 732, lab: true },
-  truffles: { name: "Midnight truffles", price: 195, min: 48, max: 780, lab: true },
-  weddingcake: { name: "Velvet wedding cake", price: 210, min: 52, max: 840, lab: true },
+  cookies: { name: "Butter cookies", price: 20, min: 5, max: 75 },
+  buns: { name: "Cream buns", price: 35, min: 8, max: 125 },
+  cheese: { name: "Cheese", price: 12, min: 2, max: 50 },   // new items go at the end: fed notices carry the item's place here
+  cake: { name: "Honey cream cakes", price: 55, min: 10, max: 200 },
+  tart: { name: "Velvet tarts", price: 80, min: 15, max: 300 },
+  studhoney: { name: "Stud's honey", price: 45, min: 10, max: 150, lab: true },   // lab discoveries from here on
+  crullers: { name: "Honey crullers", price: 20, min: 5, max: 80, lab: true },
+  scones: { name: "Oat scones", price: 20, min: 5, max: 80, lab: true },
+  milktea: { name: "Milk tea", price: 22, min: 6, max: 88, lab: true },
+  shortbread: { name: "Shortbread", price: 24, min: 6, max: 96, lab: true },
+  creampuffs: { name: "Cream puffs", price: 29, min: 7, max: 116, lab: true },
+  clovertarts: { name: "Clover tarts", price: 31, min: 8, max: 124, lab: true },
+  cinnamon: { name: "Cinnamon rolls", price: 33, min: 8, max: 132, lab: true },
+  custard: { name: "Warm custard", price: 38, min: 9, max: 150, lab: true },
+  eclairs: { name: "Velvet eclairs", price: 42, min: 10, max: 170, lab: true },
+  spicedloaf: { name: "Spiced loaf", price: 46, min: 12, max: 186, lab: true },
+  sorbet: { name: "Melon sorbet", price: 51, min: 12, max: 204, lab: true },
+  pillowcakes: { name: "Pillow cakes", price: 56, min: 14, max: 222, lab: true },
+  toffee: { name: "Honeycomb toffee", price: 60, min: 15, max: 242, lab: true },
+  heartypie: { name: "Hearty pie", price: 64, min: 16, max: 258, lab: true },
+  cordial: { name: "Rose cordial", price: 69, min: 17, max: 276, lab: true },
+  brulee: { name: "Creme brulee", price: 78, min: 20, max: 312, lab: true },
+  souffle: { name: "Golden souffle", price: 83, min: 20, max: 332, lab: true },
+  pavlova: { name: "Starfruit pavlova", price: 92, min: 22, max: 366, lab: true },
+  truffles: { name: "Midnight truffles", price: 98, min: 24, max: 390, lab: true },
+  weddingcake: { name: "Velvet wedding cake", price: 105, min: 26, max: 420, lab: true },
 };
 const SHELF_BAKER_SHARE = 0.8;      // the rest goes to the dairy fund
 const SHELF_MAX_STOCK = 200;        // per item per dairy      // delivering a buy order in person at the buyer's public area pays 10% more
@@ -1689,7 +1690,8 @@ async function groom(env, me, request) {
 
 async function shelfPriceOf(env, dairyId, item) {
   const row = await env.DB.prepare("SELECT price FROM shelf_price WHERE dairy_id = ? AND item = ?").bind(dairyId, item).first();
-  return row ? row.price : SHELF_ITEMS[item].price;
+  const it = SHELF_ITEMS[item];
+  return row ? Math.min(Math.max(row.price, it.min), it.max) : it.price;
 }
 
 function shelfItem(b) {
