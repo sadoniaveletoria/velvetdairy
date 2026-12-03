@@ -271,7 +271,15 @@ public sealed partial class DairyGame
             switch (i.Kind)
             {
                 case "payout":
-                    // Payouts come from farmer work: hand milking shares (game-made, grade 1) and coins from other players
+                    // Grade 2: game-made pay for a cow or bull (a contract share, a weekly award): no farmer xp
+                    if (i.Grade == 2)
+                    {
+                        Earn(i.Coins);
+                        if (i.Note.Length > 0) Say($"{i.Note} +{i.Coins:N0} coins.", 1);
+                        break;
+                    }
+
+                    // Payouts from farmer work: hand milking shares (game-made, grade 1) and coins from other players
                     if (i.Grade == 1) Earn(i.Coins);
                     else Receive(i.Coins);
                     AddFarmerXp(Math.Max(5, i.Coins / 8));
@@ -1743,6 +1751,7 @@ public sealed partial class DairyGame
         var quotaBefore = QuotaReached;
         F.Stats.TotalOz += collected;
         F.DayOz += collected;
+        var overtime = PayOvertime(false);
         F.Stats.BestGrade = Math.Max(F.Stats.BestGrade, s.Grade);
         EarnDairyXp(collected * (s.Kind == SessionKind.Hand ? 1.5f : 1f));
         if (Networked && (F.NetMember != null || Where.Guest) && Where.InDairy) pendingPump[Math.Clamp(s.Grade, 0, 4)] += collected;
@@ -1763,7 +1772,7 @@ public sealed partial class DairyGame
         }
 
         AddXp(xp);
-        return $"{Units.Oz(collected, "0.#")} as a Grade {Grades.Name(s.Grade)} cow. +{xp} xp" + QuotaNote(quotaBefore);
+        return $"{Units.Oz(collected, "0.#")} as a Grade {Grades.Name(s.Grade)} cow. +{xp} xp" + (overtime > 0 ? $", +{overtime} coins overtime" : "") + QuotaNote(quotaBefore);
     }
 
     // =================================================================
@@ -4247,6 +4256,34 @@ public sealed partial class DairyGame
         F.DayCowsMilked = 0;
         F.DayBreeds = 0;
         F.DaySeedOz = 0;
+        F.DayOvertimeCoins = 0;
+        F.DaySeedOvertimeCoins = 0;
+    }
+
+    // ----- Overtime: what you give past your quota pays a smaller rate, up to a limit a day -----
+
+    /// <summary>Oz of milk past your quota today that pay overtime (0 to OvertimeMaxOz).</summary>
+    public float OvertimeOz => ProducesMilk ? Math.Clamp(F.DayOz - CowQuotaNeed, 0, Catalog.OvertimeMaxOz) : 0;
+    public float SeedOvertimeOz => ProducesSeed ? Math.Clamp(F.DaySeedOz - BullQuotaNeed, 0, Catalog.OvertimeMaxSeed) : 0;
+
+    /// <summary>Overtime coins earned so far today (what's been paid).</summary>
+    private int OvertimeDue => (int)Math.Floor(OvertimeOz * Catalog.OvertimeCoinsPerOz * Catalog.QuotaGradeMult[Math.Clamp(CurrentGrade, 0, 4)] * PriceBonus * DairyPayBonus);
+    private int SeedOvertimeDue => (int)Math.Floor(SeedOvertimeOz * Catalog.OvertimeCoinsPerSeedOz * Catalog.QuotaGradeMult[Math.Clamp(SeedGrade, 0, 4)] * SeedPayBonus * DairyPayBonus);
+
+    /// <summary>Pays the overtime earned since last time (called after each milking). Returns the coins, for the message.</summary>
+    private int PayOvertime(bool seed)
+    {
+        var due = seed ? SeedOvertimeDue : OvertimeDue;
+        var paid = seed ? F.DaySeedOvertimeCoins : F.DayOvertimeCoins;
+        if (due <= paid) return 0;
+        var first = paid == 0;
+        if (seed) F.DaySeedOvertimeCoins = due;
+        else F.DayOvertimeCoins = due;
+        Earn(due - paid);
+        if (first)
+            Say(seed ? $"Bull quota met: seed past it now pays overtime, up to {Units.Oz(Catalog.OvertimeMaxSeed, "0")} more today."
+                     : $"Quota met: milk past it now pays overtime ({Catalog.OvertimeCoinsPerOz:0} coins an oz at Grade C), up to {Units.Oz(Catalog.OvertimeMaxOz, "0")} more today.", 1);
+        return due - paid;
     }
 
     // =================================================================

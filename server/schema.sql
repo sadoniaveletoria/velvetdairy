@@ -211,6 +211,25 @@ CREATE TABLE IF NOT EXISTS contest_pump (
   PRIMARY KEY (dairy_id, week, install)
 );
 
+-- Milk and seed each member gave their own dairy this week (milked in it): the contract share and the weekly awards
+CREATE TABLE IF NOT EXISTS week_pump (
+  dairy_id TEXT NOT NULL,
+  week     TEXT NOT NULL,                 -- Monday (UTC)
+  install  TEXT NOT NULL,
+  name     TEXT NOT NULL DEFAULT '',
+  milk     REAL NOT NULL DEFAULT 0,
+  seed     REAL NOT NULL DEFAULT 0,
+  PRIMARY KEY (dairy_id, week, install)
+);
+
+-- The weekly best-cow awards, paid once per dairy and week (the row is the lock)
+CREATE TABLE IF NOT EXISTS week_awards (
+  dairy_id TEXT NOT NULL,
+  week     TEXT NOT NULL,
+  paid     INTEGER NOT NULL,
+  PRIMARY KEY (dairy_id, week)
+);
+
 CREATE TABLE IF NOT EXISTS contract_contrib (
   dairy_id TEXT NOT NULL,
   week     TEXT NOT NULL,

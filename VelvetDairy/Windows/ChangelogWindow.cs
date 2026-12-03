@@ -23,6 +23,12 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.15", "More ways for cows and bulls to earn", new[]
+        {
+            "Overtime: milk you give past your daily quota pays 2 coins an oz (times your grade, wearables and dairy level), up to 100 oz more a day, paid as you're milked. Bulls get the same for seed (about 12 coins a seed oz, up to 17 oz past it). The quota card on Today shows your overtime.",
+            "Contract share: when your dairy finishes its weekly contract, the cows and bulls who gave milk or seed in the dairy that week share 2 coins for every oz of the contract, by how much each gave.",
+            "Weekly awards: when a new week starts, the three cows who gave their dairy the most milk win 300, 200 and 100 coins (at least 20 oz), and the bull who gave the most seed wins 200 (at least 3 oz). Everyone in the dairy hears who won.",
+        }),
         new("0.9.99.14", "Prices that match the pay", new[]
         {
             "Everything in the Shop's Feed & treats costs about half what it did, to match cow pay since 0.9.99 (the daily quota): fresh clover 8, salt lick 10, cream clover 18, cream biscuit 15, golden alfalfa 40, star clover 100, pump drops and udder balm 30, the tonics 75, bull foods and wheat grain too.",

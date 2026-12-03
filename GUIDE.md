@@ -93,6 +93,12 @@ What makes the payment bigger:
 - **Wearables** (free level rewards): Show ribbon +5%, Gold-cap bottles +10%, Silk halter +3%, Velvet bell +5%, Velvet champion sash +10%, Heirloom bell +3%, Royal halter +3%.
 - **The dairy's level**: +2% per dairy level.
 
+**More ways cows and bulls earn:**
+
+- **Overtime:** milk you give past your quota pays **2 coins an oz** (times your grade, wearables and dairy level), up to **100 oz** more a day, paid as you're milked. Bulls get the same for seed (about 12 coins a seed oz, up to 17 oz past the quota). Today shows how much overtime you've done.
+- **Contract share:** when your dairy finishes its weekly contract, the cows and bulls who gave milk or seed in it that week share **2 coins for every oz of the contract**, by how much each gave.
+- **Weekly awards:** when a new week starts, the three cows who gave their dairy the most milk get **300, 200 and 100 coins** (at least 20 oz), and the bull who gave the most seed gets **200** (at least 3 oz). Everyone in the dairy hears who won.
+
 ### Daily goals (cow)
 
 Four small goals reset each day at midnight Central time. Each pays **20 coins and 40 XP**, and finishing all four pays **40 more**:

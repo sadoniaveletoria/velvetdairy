@@ -397,6 +397,11 @@ await test("dairy XP: only in the dairy, capped per member per day", async () =>
   c = (await call(alice, "GET", "/v1/dairy/mine")).data.progress;
   assert.equal(c.contract.completed, true);
   assert.equal(c.fund, fundBefore + 800);
+  // The cows and bulls who gave milk that week share 2 coins an oz of the contract
+  const share = (await call(bob, "GET", "/v1/inbox")).data.items.find(i => i.kind === "payout" && i.grade === 2);
+  assert.ok(share && /share/.test(share.note) && share.coins > 0, "a contract share: " + JSON.stringify(share));
+  const shareRows = sqlite.prepare("SELECT SUM(coins) AS c FROM inbox WHERE kind = 'payout' AND grade = 2 AND note LIKE '%share%'").get();
+  assert.ok(shareRows.c <= 400 && shareRows.c >= 395, "the pool is 2 coins an oz of the 200 oz contract: " + shareRows.c);
   assert.equal(c.tank.byGrade[0], 48.5, "all one milk: the 8.5 left plus 240 pumped less 200 taken");
   assert.equal((await call(bob, "POST", "/v1/carry/use", { oz: 1 })).data.carried, 3);
   sqlite.exec("DELETE FROM settings");
@@ -1371,6 +1376,21 @@ await test("seed uses: Velvet musk, the breeding season and the Experimental lab
   sqlite.prepare("DELETE FROM musks").run();
   setSeed(10);
   assert.equal((await call(fern, "POST", "/v1/musk", { to: cleo.id })).data.minutes, 120);
+  // Weekly best-cow awards: last week's top three cows and best bull, paid once
+  const sql = sqlite;
+  const last = (() => { const d = new Date(Date.now() - 7 * 86400 * 1000); const u = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); u.setUTCDate(u.getUTCDate() - ((u.getUTCDay() + 6) % 7)); return u.toISOString().slice(0, 10); })();
+  sql.prepare("DELETE FROM week_awards").run();
+  sql.prepare("DELETE FROM inbox").run();
+  sql.prepare("INSERT OR REPLACE INTO week_pump (dairy_id, week, install, name, milk, seed) VALUES (?, ?, ?, 'Alice', 90, 0), (?, ?, ?, 'Bob', 40, 0), (?, ?, ?, 'Carl', 10, 5)")
+    .run(did, last, ola.id, did, last, fern.id, did, last, cleo.id);
+  await beat(ola);
+  const pay = id => sql.prepare("SELECT coins FROM inbox WHERE install = ? AND kind = 'payout' AND grade = 2").all(id).map(r => r.coins);
+  assert.deepEqual(pay(ola.id), [300], "1st for milk");
+  assert.deepEqual(pay(fern.id), [200], "2nd");
+  assert.deepEqual(pay(cleo.id), [200], "under 20 oz of milk: no milk place, but the best bull");
+  assert.ok(sql.prepare("SELECT note FROM inbox WHERE install = ? AND kind = 'notice'").all(cleo.id).some(r => /Last week's best/.test(r.note)), "everyone hears who won");
+  await beat(fern);
+  assert.deepEqual(pay(ola.id), [300], "paid once");
 });
 
 console.log(`\n${passed} passed`);

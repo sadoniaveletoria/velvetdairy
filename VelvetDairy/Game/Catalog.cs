@@ -341,6 +341,11 @@ public static class Catalog
     public const float QuotaCoinsPerOz = 5f;         // at Grade C: 12 oz pays 60, 50 oz pays 250
     public const float QuotaCoinsPerSeedOz = 29.4f;  // the same pay for the same work: 2 oz of seed pays about what 12 oz of milk does
     public static readonly float[] QuotaGradeMult = { 1f, 1.15f, 1.3f, 1.45f, 1.6f };
+    // Overtime: milk given past your quota pays 2 coins an oz (x grade, wearables, dairy level), up to 100 oz a day past
+    // it; seed the same for a bull (12 a seed oz, up to 17 oz past it)
+    public const float OvertimeCoinsPerOz = 2f, OvertimeMaxOz = 100f;
+    public const float OvertimeCoinsPerSeedOz = OvertimeCoinsPerOz * QuotaCoinsPerSeedOz / QuotaCoinsPerOz;
+    public const float OvertimeMaxSeed = OvertimeMaxOz * QuotaCoinsPerOz / QuotaCoinsPerSeedOz;
 
     public const float HomeBonus = 0.10f;         // milk and seed when you're milked in your own dairy
     public const float PumpBonus = 0.15f;         // the Velvet pump, for everyone in the dairy

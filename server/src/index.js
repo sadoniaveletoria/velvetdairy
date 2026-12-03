@@ -890,6 +890,12 @@ async function heartbeat(env, me, request) {
     }
   }
 
+  // A member milked in their own dairy: counts toward this week's contract share and best-cow awards
+  const ownTank = mem && tankDairy === mem.dairy_id;
+  if (ownTank && pumped > 0)
+    await env.DB.prepare(`INSERT INTO week_pump (dairy_id, week, install, name, milk) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(dairy_id, week, install) DO UPDATE SET milk = milk + excluded.milk, name = excluded.name`).bind(tankDairy, weekKey(), me.id, contribName, pumped).run();
+
   // A bull's seed goes into the dairy's seed tank the same way
   let seedPumped = 0;
   const seedAsk = Math.max(0, Math.min(SEED_PER_BEAT, Number(b.seedPumped) || 0));
@@ -905,6 +911,8 @@ async function heartbeat(env, me, request) {
           ON CONFLICT(install, day) DO UPDATE SET oz = oz + excluded.oz`).bind(key, day, seedPumped),
         env.DB.prepare(`INSERT INTO tank_contrib (dairy_id, install, name, oz) VALUES (?, ?, ?, ?)
           ON CONFLICT(dairy_id, install) DO UPDATE SET oz = oz + excluded.oz, name = excluded.name`).bind(tankDairy, key, contribName, seedPumped),
+        ...(ownTank ? [env.DB.prepare(`INSERT INTO week_pump (dairy_id, week, install, name, seed) VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT(dairy_id, week, install) DO UPDATE SET seed = seed + excluded.seed, name = excluded.name`).bind(tankDairy, weekKey(), me.id, contribName, seedPumped)] : []),
       ]);
   }
 
@@ -923,6 +931,8 @@ async function heartbeat(env, me, request) {
   }
 
   const waiting = await env.DB.prepare("SELECT COUNT(*) AS n FROM inbox WHERE install = ? AND claimed IS NULL").bind(me.id).first();
+  // A new week: last week's best-cow awards for your dairy (paid once, by whoever checks in first)
+  if (mem) await weeklyAwards(env, mem.dairy_id);
   const invites = charHash ? (await env.DB.prepare(`
       SELECT i.id, i.role, d.name AS dairy, d.world_name AS world, d.is_public AS public,
         EXISTS (SELECT 1 FROM memberships m WHERE m.dairy_id = i.dairy_id AND m.install = ?) AS member
@@ -2027,12 +2037,54 @@ async function contestOut(env, dairyId) {
 }
 
 /** A contract that just reached its milk: pay it once (dairy xp and fund), and tell the members. */
+// Finishing the contract also pays the cows and bulls who gave milk or seed in the dairy that week: 2 coins for every oz
+// of the contract, shared by how much each gave (seed counts 6x, as for quotas)
+const CONTRACT_SHARE_PER_OZ = 2, SEED_WEIGHT = 6;
+
+/** Each member's share of `pool` coins, by the milk and seed they gave the dairy this week (whole coins, at least 1). */
+async function contractShares(env, dairyId, week, pool) {
+  const rows = (await env.DB.prepare("SELECT install, milk, seed FROM week_pump w WHERE dairy_id = ? AND week = ? AND (milk > 0 OR seed > 0) AND EXISTS (SELECT 1 FROM memberships m WHERE m.dairy_id = w.dairy_id AND m.install = w.install)")
+    .bind(dairyId, week).all()).results;
+  const total = rows.reduce((a, r) => a + r.milk + r.seed * SEED_WEIGHT, 0);
+  if (total <= 0) return [];
+  return rows.map(r => ({ install: r.install, coins: Math.max(1, Math.floor(pool * (r.milk + r.seed * SEED_WEIGHT) / total)) }));
+}
+
+// Weekly best-cow awards, paid by the game when a new week starts: the three cows who gave their dairy the most milk
+// (at least 20 oz) and the bull who gave the most seed (at least 3 oz)
+const AWARD_MILK = [300, 200, 100], AWARD_MILK_MIN = 20, AWARD_SEED = 200, AWARD_SEED_MIN = 3;
+
+/** Pays last week's awards for this dairy, once (the first check-in of the new week by any member does it). */
+async function weeklyAwards(env, dairyId) {
+  const last = weekKey(new Date(Date.now() - 7 * 86400 * 1000));
+  const lock = await env.DB.prepare("INSERT OR IGNORE INTO week_awards (dairy_id, week, paid) VALUES (?, ?, ?) RETURNING week").bind(dairyId, last, now()).first();
+  if (!lock) return;
+  const rows = (await env.DB.prepare("SELECT w.install, w.name, w.milk, w.seed FROM week_pump w JOIN memberships m ON m.dairy_id = w.dairy_id AND m.install = w.install WHERE w.dairy_id = ? AND w.week = ?")
+    .bind(dairyId, last).all()).results;
+  const cows = rows.filter(r => r.milk >= AWARD_MILK_MIN).sort((a, b) => b.milk - a.milk).slice(0, AWARD_MILK.length);
+  const bull = rows.filter(r => r.seed >= AWARD_SEED_MIN).sort((a, b) => b.seed - a.seed)[0];
+  if (!cows.length && !bull) return;
+  const d = await env.DB.prepare("SELECT name FROM dairies WHERE id = ?").bind(dairyId).first();
+  const place = ["1st", "2nd", "3rd"];
+  const won = cows.map((r, i) => ({ install: r.install, coins: AWARD_MILK[i], text: `${place[i]} for milk (${Math.round(r.milk)} oz)`, name: r.name }));
+  if (bull) won.push({ install: bull.install, coins: AWARD_SEED, text: `Best bull (${bull.seed.toFixed(1)} oz of seed)`, name: bull.name });
+  const list = won.map(w => `${w.name}: ${w.text}, ${w.coins} coins`).join(" · ");
+  const members = (await env.DB.prepare("SELECT install FROM memberships WHERE dairy_id = ?").bind(dairyId).all()).results;
+  await env.DB.batch([
+    ...won.map(w => inboxStmt(env, w.install, "payout", w.coins, 0, 2, `${d?.name ?? "Your dairy"}'s weekly award: ${w.text}.`)),
+    ...members.map(m => inboxStmt(env, m.install, "notice", 0, 0, 0, `Last week's best at ${d?.name ?? "your dairy"}: ${list}.`)),
+  ]);
+}
+
 async function finishContract(env, dairyId, dairyName, week) {
-  const won = await env.DB.prepare("UPDATE contracts SET completed = ? WHERE dairy_id = ? AND week = ? AND completed IS NULL AND oz_done >= oz_need RETURNING reward_xp, reward_fund")
+  const won = await env.DB.prepare("UPDATE contracts SET completed = ? WHERE dairy_id = ? AND week = ? AND completed IS NULL AND oz_done >= oz_need RETURNING reward_xp, reward_fund, oz_need")
     .bind(now(), dairyId, week).first();
   if (!won) return false;
   const members = (await env.DB.prepare("SELECT install FROM memberships WHERE dairy_id = ?").bind(dairyId).all()).results;
+  const shares = await contractShares(env, dairyId, week, Math.round(won.oz_need * CONTRACT_SHARE_PER_OZ));
   await env.DB.batch([
+    // grade 2: game-made pay for a cow or bull (no farmer xp)
+    ...shares.map(s => inboxStmt(env, s.install, "payout", s.coins, 0, 2, `Your share of ${dairyName}'s finished contract, for the milk and seed you gave this week.`)),
     addXpStmt(env, dairyId, won.reward_xp),
     env.DB.prepare(`INSERT INTO dairy_progress (dairy_id, fund, week) VALUES (?, ?, ?)
       ON CONFLICT(dairy_id) DO UPDATE SET fund = fund + excluded.fund`).bind(dairyId, won.reward_fund, weekKey()),
