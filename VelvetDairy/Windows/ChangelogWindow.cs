@@ -23,6 +23,11 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.14", "Prices that match the pay", new[]
+        {
+            "Everything in the Shop's Feed & treats costs about half what it did, to match cow pay since 0.9.99 (the daily quota): fresh clover 8, salt lick 10, cream clover 18, cream biscuit 15, golden alfalfa 40, star clover 100, pump drops and udder balm 30, the tonics 75, bull foods and wheat grain too.",
+            "The dairy shelf's prices are halved as well (a velvet tart is 80 by default, at most 300), and a price an owner set higher than the new most is held to it.",
+        }),
         new("0.9.99.13", "Drop any of your roles", new[]
         {
             "You can drop any of your own roles any time, farmer included (Dairy > Overview, hold Shift and click Remove). Your progress in it is kept. Only the owner can take a role away from someone else.",

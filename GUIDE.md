@@ -119,7 +119,7 @@ The quota is listed with them as a fifth, separate payment.
 
 ### What a cow spends coins on
 
-Only consumables: treats (clover 15, salt lick 20, cream clover 35), quality treats (cream biscuit 30, golden alfalfa 80, star clover 200: these push your grade up), Pump drops (60), Udder balm (60: next 3 hand milkings +20%), Second wind tonic (150: tire 2 hours later today), Dry-off tonic (150). Everything else, like bottles, bedding and wearables, is a **free level reward**: it unlocks by itself when you reach its level (Market > Shop > Level rewards). Spare coins are best **donated to the dairy fund**.
+Only consumables: treats (clover 8, salt lick 10, cream clover 18), quality treats (cream biscuit 15, golden alfalfa 40, star clover 100: these push your grade up), Pump drops (30), Udder balm (30: next 3 hand milkings +20%), Second wind tonic (75: tire 2 hours later today), Dry-off tonic (75). Everything else, like bottles, bedding and wearables, is a **free level reward**: it unlocks by itself when you reach its level (Market > Shop > Level rewards). Spare coins are best **donated to the dairy fund**.
 
 ## Bulls: seed, breeding and bull XP
 
@@ -200,7 +200,7 @@ The dairy's seed tank isn't only for breeding stalls:
 
 ### Bull-only Shop items
 
-Iron oats (30 coins: fills Watered), Bull's salt lick (35: Happy, +25% bull XP for 30 minutes), Seed tea (40: next seed milking +25%), Stud draught (120: next breeding gives 50% more bred bonus, lasting 15 minutes longer). Twin blend (60) and the Velvet & brass bonbon (50) work for both cows and bulls.
+Iron oats (15 coins: fills Watered), Bull's salt lick (18: Happy, +25% bull XP for 30 minutes), Seed tea (20: next seed milking +25%), Stud draught (60: next breeding gives 50% more bred bonus, lasting 15 minutes longer). Twin blend (30) and the Velvet & brass bonbon (25) work for both cows and bulls.
 
 ### Bull level rewards (free)
 

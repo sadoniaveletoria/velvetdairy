@@ -254,21 +254,21 @@ public static class Catalog
 
     public static readonly IReadOnlyList<FeedItem> Feed = new[]
     {
-        new FeedItem("hay", "Wheat grain", "grain", 4, 1, "Plain and filling: the dairy's feed bin always has it. Farmers buy it to mill into flour in the Kitchen.", Fed: 0.08f),
-        new FeedItem("grain", "Sweet grain", "grain", 12, 2, "A better meal, for the dairy's feed bin.", Fed: 0.12f),
-        new FeedItem("clover", "Fresh clover", "clover", 15, 3, "A treat: a little milk bonus for a while (a farmer's baking is better).", Happy: 0.07f, BoostMinutes: 15),
-        new FeedItem("salt", "Salt lick", "salt", 20, 4, "A salty treat: a little milk bonus for a while.", Happy: 0.06f, BoostMinutes: 10),
-        new FeedItem("premium", "Velvet blend", "premium", 45, 8, "A rich feed for the dairy's feed bin.", Fed: 0.20f),
-        new FeedItem("honeyoats", "Honey oats", "grain", 18, 7, "Sweet and filling, for the dairy's feed bin.", Fed: 0.15f),
-        new FeedItem("mineral", "Mineral block", "salt", 22, 11, "Better than plain water.", Water: 0.10f),
-        new FeedItem("creamclover", "Cream clover", "clover", 35, 13, "A lush treat: a bigger milk bonus for a while.", Happy: 0.09f, BoostMinutes: 45),
-        new FeedItem("goldenmash", "Golden mash", "premium", 70, 22, "A feast: the best feed for the dairy's feed bin.", Fed: 0.25f),
+        new FeedItem("hay", "Wheat grain", "grain", 2, 1, "Plain and filling: the dairy's feed bin always has it. Farmers buy it to mill into flour in the Kitchen.", Fed: 0.08f),
+        new FeedItem("grain", "Sweet grain", "grain", 6, 2, "A better meal, for the dairy's feed bin.", Fed: 0.12f),
+        new FeedItem("clover", "Fresh clover", "clover", 8, 3, "A treat: a little milk bonus for a while (a farmer's baking is better).", Happy: 0.07f, BoostMinutes: 15),
+        new FeedItem("salt", "Salt lick", "salt", 10, 4, "A salty treat: a little milk bonus for a while.", Happy: 0.06f, BoostMinutes: 10),
+        new FeedItem("premium", "Velvet blend", "premium", 22, 8, "A rich feed for the dairy's feed bin.", Fed: 0.20f),
+        new FeedItem("honeyoats", "Honey oats", "grain", 9, 7, "Sweet and filling, for the dairy's feed bin.", Fed: 0.15f),
+        new FeedItem("mineral", "Mineral block", "salt", 11, 11, "Better than plain water.", Water: 0.10f),
+        new FeedItem("creamclover", "Cream clover", "clover", 18, 13, "A lush treat: a bigger milk bonus for a while.", Happy: 0.09f, BoostMinutes: 45),
+        new FeedItem("goldenmash", "Golden mash", "premium", 35, 22, "A feast: the best feed for the dairy's feed bin.", Fed: 0.25f),
         // Discovered in the Experimental lab: only in that dairy's feed bin, never bought
         new FeedItem("labmash", "Lab mash", "premium", 0, 999, "Found in your dairy's Experimental lab: the richest feed for the bin.", Fed: 0.28f, Role: "lab"),
         // Quality treats: raise your milk quality score so better grades unlock sooner
-        new FeedItem("biscuit", "Cream biscuit", "biscuit", 30, 1, "A rich little treat that builds your milk quality.", Happy: 0.06f, Quality: 20, BoostMinutes: 30),
-        new FeedItem("alfalfa", "Golden alfalfa", "alfalfa", 80, 1, "Prized hay that builds your milk quality a lot.", Quality: 50, BoostMinutes: 30),
-        new FeedItem("starclover", "Star clover", "starclover", 200, 1, "Rare and sweet: a big step up in milk quality.", Happy: 0.10f, Quality: 100, BoostMinutes: 30),
+        new FeedItem("biscuit", "Cream biscuit", "biscuit", 15, 1, "A rich little treat that builds your milk quality.", Happy: 0.06f, Quality: 20, BoostMinutes: 30),
+        new FeedItem("alfalfa", "Golden alfalfa", "alfalfa", 40, 1, "Prized hay that builds your milk quality a lot.", Quality: 50, BoostMinutes: 30),
+        new FeedItem("starclover", "Star clover", "starclover", 100, 1, "Rare and sweet: a big step up in milk quality.", Happy: 0.10f, Quality: 100, BoostMinutes: 30),
         // Baked by your dairy's farmers and bought off the dairy shelf (not sold in the Shop)
         new FeedItem("cheese", "Cheese", "cheese", 0, 1, "Made by your dairy's farmers. A little happy, and a milk boost for 10 minutes.", Happy: 0.07f, BoostMinutes: 10, Baked: true),
         new FeedItem("cake", "Honey cream cake", "cake", 0, 1, "Baked by your dairy's farmers. Filling, very happy, and a milk boost for 25 minutes.", Fed: 0.10f, Happy: 0.15f, BoostMinutes: 25, Baked: true),
@@ -299,18 +299,18 @@ public static class Catalog
         new FeedItem("buns", "Cream buns", "biscuit", 0, 1, "Baked by your dairy's farmers. Filling, happy, and a milk boost for 20 minutes.", Fed: 0.08f, Happy: 0.12f, BoostMinutes: 20, Baked: true),
         // Going away: keeps your grade from slipping
         // Bulls only (unlocked by bull level)
-        new FeedItem("ironoats", "Iron oats", "grain", 30, 8, "A hearty bull drink of soaked oats.", Water: 0.10f, Role: "bull"),
-        new FeedItem("bullsalt", "Bull's salt lick", "salt", 35, 12, "A coarse salt lick, and +25% bull xp for 30 minutes.", Happy: 0.07f, Role: "bull", XpBoost: 0.25f, XpBoostMinutes: 30),
-        new FeedItem("seedtea", "Seed tea", "water", 40, 15, "A warm herbal brew. Your next seed milking gives 25% more.", Role: "bull", NextSeedBonus: 0.25f),
-        new FeedItem("studtonic", "Stud draught", "water", 120, 20, "Your next breeding gives the cow 50% more bred bonus, and it lasts 15 minutes longer.", Role: "bull", StudTonic: true),
+        new FeedItem("ironoats", "Iron oats", "grain", 15, 8, "A hearty bull drink of soaked oats.", Water: 0.10f, Role: "bull"),
+        new FeedItem("bullsalt", "Bull's salt lick", "salt", 18, 12, "A coarse salt lick, and +25% bull xp for 30 minutes.", Happy: 0.07f, Role: "bull", XpBoost: 0.25f, XpBoostMinutes: 30),
+        new FeedItem("seedtea", "Seed tea", "water", 20, 15, "A warm herbal brew. Your next seed milking gives 25% more.", Role: "bull", NextSeedBonus: 0.25f),
+        new FeedItem("studtonic", "Stud draught", "water", 60, 20, "Your next breeding gives the cow 50% more bred bonus, and it lasts 15 minutes longer.", Role: "bull", StudTonic: true),
         // Cows who are also bulls (unlocked by the lower of the two levels)
-        new FeedItem("twinblend", "Twin blend", "premium", 60, 10, "A treat for a cow and bull.", Happy: 0.09f, BoostMinutes: 30, Role: "both"),
-        new FeedItem("bonbon", "Velvet & brass bonbon", "biscuit", 50, 15, "A rich little sweet, and +20% cow and bull xp for 30 minutes.", Happy: 0.09f, Role: "both", XpBoost: 0.20f, XpBoostMinutes: 30),
-        new FeedItem("balancetea", "Second wind tonic", "water", 150, 10, "You get tired 2 hours later today. Once a day.", RestHours: 2),
-        new FeedItem("pumpdrops", "Pump drops", "water", 60, 5, "Milk and seed come in 25% faster for 30 minutes.", DropsMinutes: 30),
-        new FeedItem("udderbalm", "Udder balm", "cushion", 60, 9, "Your next 3 hand milkings by a farmer give 20% more milk (and seed).", BalmMilkings: 3),
-        new FeedItem("churnoil", "Churn oil", "bucket", 40, 5, "Farmers: your jugs fill twice as fast for an hour.", Role: "farmer", OilMinutes: 60),
-        new FeedItem("tonic", "Dry-off tonic", "water", 150, 1, "Going away? Your grade won't slip for 7 days, however long since you were milked. Use another to add 7 more.", HoldDays: 7),
+        new FeedItem("twinblend", "Twin blend", "premium", 30, 10, "A treat for a cow and bull.", Happy: 0.09f, BoostMinutes: 30, Role: "both"),
+        new FeedItem("bonbon", "Velvet & brass bonbon", "biscuit", 25, 15, "A rich little sweet, and +20% cow and bull xp for 30 minutes.", Happy: 0.09f, Role: "both", XpBoost: 0.20f, XpBoostMinutes: 30),
+        new FeedItem("balancetea", "Second wind tonic", "water", 75, 10, "You get tired 2 hours later today. Once a day.", RestHours: 2),
+        new FeedItem("pumpdrops", "Pump drops", "water", 30, 5, "Milk and seed come in 25% faster for 30 minutes.", DropsMinutes: 30),
+        new FeedItem("udderbalm", "Udder balm", "cushion", 30, 9, "Your next 3 hand milkings by a farmer give 20% more milk (and seed).", BalmMilkings: 3),
+        new FeedItem("churnoil", "Churn oil", "bucket", 20, 5, "Farmers: your jugs fill twice as fast for an hour.", Role: "farmer", OilMinutes: 60),
+        new FeedItem("tonic", "Dry-off tonic", "water", 75, 1, "Going away? Your grade won't slip for 7 days, however long since you were milked. Use another to add 7 more.", HoldDays: 7),
     };
 
     public static FeedItem? FeedById(string id) => Feed.FirstOrDefault(f => f.Id == id);
@@ -324,7 +324,7 @@ public static class Catalog
     public const float SilkGroomHappy = 0.08f, SilkGroomComfy = 0.06f, SpringWater = 0.14f;   // Silk brushes and Spring water (lab finds)
     // On the network a treat you buy gives its own bonus for a while instead of time on your bars: 10 minutes for the
     // cheap ones, 20 for the better ones (35 coins and up)
-    public static int TreatMinutes(FeedItem f) => f.Price >= 35 ? 20 : 10;   // daily goal: spend this long (awake) in a dairy
+    public static int TreatMinutes(FeedItem f) => f.Price >= 18 ? 20 : 10;   // (35 before prices were halved in 0.9.99.14)
     public const int DeliveriesPerDay = 10;   // drop-offs and buy orders filled, together, a day (one drop-off per dairy a day)
     public const int DeliverOzBase = 30, DeliverOzPerLevel = 5;   // 30 oz at level 1, 275 at 50, 525 at 100
     public const float DeliverPay = 0.25f;                        // of milk's price an oz (the Grand Creamery pays)
