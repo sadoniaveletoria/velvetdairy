@@ -211,6 +211,25 @@ CREATE TABLE IF NOT EXISTS contest_pump (
   PRIMARY KEY (dairy_id, week, install)
 );
 
+-- Milk and seed each member gave their own dairy this week (milked in it): the contract share and the weekly awards
+CREATE TABLE IF NOT EXISTS week_pump (
+  dairy_id TEXT NOT NULL,
+  week     TEXT NOT NULL,                 -- Monday (UTC)
+  install  TEXT NOT NULL,
+  name     TEXT NOT NULL DEFAULT '',
+  milk     REAL NOT NULL DEFAULT 0,
+  seed     REAL NOT NULL DEFAULT 0,
+  PRIMARY KEY (dairy_id, week, install)
+);
+
+-- The weekly best-cow awards, paid once per dairy and week (the row is the lock)
+CREATE TABLE IF NOT EXISTS week_awards (
+  dairy_id TEXT NOT NULL,
+  week     TEXT NOT NULL,
+  paid     INTEGER NOT NULL,
+  PRIMARY KEY (dairy_id, week)
+);
+
 CREATE TABLE IF NOT EXISTS contract_contrib (
   dairy_id TEXT NOT NULL,
   week     TEXT NOT NULL,
@@ -289,6 +308,20 @@ CREATE TABLE IF NOT EXISTS stall_clean (
   dairy_id  TEXT NOT NULL,
   until     INTEGER NOT NULL,
   by_name   TEXT NOT NULL DEFAULT ''
+);
+
+-- The dairy's milk cooler: bottles farmers fill from the milk tank, free for its cows and bulls to drink (up to 20)
+CREATE TABLE IF NOT EXISTS dairy_cooler (
+  dairy_id TEXT PRIMARY KEY,
+  bottles  INTEGER NOT NULL DEFAULT 0
+);
+
+-- Stalls an owner removed, by tier: placing a stall again uses one of these first, free, at its tier
+CREATE TABLE IF NOT EXISTS stall_spares (
+  dairy_id TEXT NOT NULL,
+  tier     INTEGER NOT NULL,
+  n        INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (dairy_id, tier)
 );
 
 -- When a stall was last cleaned and last used (a cow or bull milked, or bred, on it). A farmer can clean a stall only

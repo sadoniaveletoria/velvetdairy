@@ -278,6 +278,15 @@ await test("only the owner sets up stalls, everyone sees them", async () => {
   assert.equal(p.level, 1);
   assert.equal(p.stallSlots, 16, "no level limit, only the cap");
   assert.deepEqual(p.donors, [{ name: "Carl Bull", coins: 1000 }]);
+  // Removing a stall keeps it as a spare: placing one again is free, at its tier
+  assert.equal((await call(alice, "DELETE", `/v1/stalls/${r.data.id}`)).data.spare, 2);
+  assert.deepEqual((await call(alice, "GET", "/v1/dairy/mine")).data.progress.stallSpares, [{ tier: 2, n: 1 }]);
+  const again = (await call(alice, "POST", "/v1/stalls", { name: "Stall 1", x: 9, y: 1, z: 9 })).data;
+  assert.equal(again.free, true, "free");
+  assert.equal(again.tier, 2, "at its tier");
+  const p2 = (await call(alice, "GET", "/v1/dairy/mine")).data.progress;
+  assert.equal(p2.fund, 1000 - 300 - 500, "no coins spent");
+  assert.deepEqual(p2.stallSpares, [], "used up");
 });
 
 await test("dairy XP: only in the dairy, capped per member per day", async () => {
@@ -397,6 +406,11 @@ await test("dairy XP: only in the dairy, capped per member per day", async () =>
   c = (await call(alice, "GET", "/v1/dairy/mine")).data.progress;
   assert.equal(c.contract.completed, true);
   assert.equal(c.fund, fundBefore + 800);
+  // The cows and bulls who gave milk that week share 2 coins an oz of the contract
+  const share = (await call(bob, "GET", "/v1/inbox")).data.items.find(i => i.kind === "payout" && i.grade === 2);
+  assert.ok(share && /share/.test(share.note) && share.coins > 0, "a contract share: " + JSON.stringify(share));
+  const shareRows = sqlite.prepare("SELECT SUM(coins) AS c FROM inbox WHERE kind = 'payout' AND grade = 2 AND note LIKE '%share%'").get();
+  assert.ok(shareRows.c <= 400 && shareRows.c >= 395, "the pool is 2 coins an oz of the 200 oz contract: " + shareRows.c);
   assert.equal(c.tank.byGrade[0], 48.5, "all one milk: the 8.5 left plus 240 pumped less 200 taken");
   assert.equal((await call(bob, "POST", "/v1/carry/use", { oz: 1 })).data.carried, 3);
   sqlite.exec("DELETE FROM settings");
@@ -1165,6 +1179,20 @@ await test("farmers drop milk off at any other dairy, capped a day by farmer lev
   assert.ok(/already delivered/.test(again.data.error || JSON.stringify(again.data)));
   assert.equal(r.data.deliveriesLeft, 9);
   assert.equal((await call(host, "GET", "/v1/dairy/mine")).data.progress.tank.total, 20, "the milk went into their tank");
+  // The milk cooler: the owner fills bottles from the tank (8 oz each); the dairy's cows take them free
+  await beat(host, { houseId: HB, awake: true });
+  const filled = (await call(host, "POST", "/v1/cooler/fill", {})).data;
+  assert.equal(filled.filled, 2, "20 oz in the tank fills 2 bottles: " + JSON.stringify(filled));
+  assert.equal(filled.tank, 4);
+  assert.equal((await call(host, "POST", "/v1/cooler/fill", {})).status, 400, "not enough for another bottle");
+  const hostMem = (await call(host, "GET", "/v1/dairy/mine")).data;
+  assert.equal(hostMem.progress.cooler, 2);
+  await call(host, "POST", `/v1/members/${host.id}/roles`, { add: "cow" });
+  assert.equal((await call(host, "POST", "/v1/cooler/take")).data.bottles, 1, "a cow takes one");
+  assert.equal((await call(fred, "POST", "/v1/cooler/take")).status, 403, "not their dairy's cow");
+  await call(host, "POST", "/v1/cooler/take");
+  assert.match((await call(host, "POST", "/v1/cooler/take")).data.error, /empty/);
+  sqlite.prepare("UPDATE dairy_tank SET oz = oz + 16 WHERE grade = 0 AND dairy_id = (SELECT id FROM dairies WHERE name = 'Far Pasture')").run();
   assert.equal((await call(owner, "GET", "/v1/dairy/mine")).data.progress.fund, 40, "2 coins an oz to the farmer's own dairy");
   // Ten a day in all
   for (let i = 0; i < 9; i++) sqlite.prepare("INSERT INTO deliveries (install, day, target) VALUES (?, ?, ?)").run(fred.id, r.data.day || new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(new Date()), `x${i}`);
@@ -1371,6 +1399,21 @@ await test("seed uses: Velvet musk, the breeding season and the Experimental lab
   sqlite.prepare("DELETE FROM musks").run();
   setSeed(10);
   assert.equal((await call(fern, "POST", "/v1/musk", { to: cleo.id })).data.minutes, 120);
+  // Weekly best-cow awards: last week's top three cows and best bull, paid once
+  const sql = sqlite;
+  const last = (() => { const d = new Date(Date.now() - 7 * 86400 * 1000); const u = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); u.setUTCDate(u.getUTCDate() - ((u.getUTCDay() + 6) % 7)); return u.toISOString().slice(0, 10); })();
+  sql.prepare("DELETE FROM week_awards").run();
+  sql.prepare("DELETE FROM inbox").run();
+  sql.prepare("INSERT OR REPLACE INTO week_pump (dairy_id, week, install, name, milk, seed) VALUES (?, ?, ?, 'Alice', 90, 0), (?, ?, ?, 'Bob', 40, 0), (?, ?, ?, 'Carl', 10, 5)")
+    .run(did, last, ola.id, did, last, fern.id, did, last, cleo.id);
+  await beat(ola);
+  const pay = id => sql.prepare("SELECT coins FROM inbox WHERE install = ? AND kind = 'payout' AND grade = 2").all(id).map(r => r.coins);
+  assert.deepEqual(pay(ola.id), [300], "1st for milk");
+  assert.deepEqual(pay(fern.id), [200], "2nd");
+  assert.deepEqual(pay(cleo.id), [200], "under 20 oz of milk: no milk place, but the best bull");
+  assert.ok(sql.prepare("SELECT note FROM inbox WHERE install = ? AND kind = 'notice'").all(cleo.id).some(r => /Last week's best/.test(r.note)), "everyone hears who won");
+  await beat(fern);
+  assert.deepEqual(pay(ola.id), [300], "paid once");
 });
 
 console.log(`\n${passed} passed`);
