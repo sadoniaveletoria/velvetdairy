@@ -344,6 +344,7 @@ public static class Catalog
     // Overtime: milk given past your quota pays 2 coins an oz (x grade, wearables, dairy level), up to 100 oz a day past
     // it; seed the same for a bull (12 a seed oz, up to 17 oz past it)
     public const float OvertimeCoinsPerOz = 2f, OvertimeMaxOz = 100f;
+    public const int CoolerXp = 2;   // farmer xp for each milk cooler bottle filled
     public const float OvertimeCoinsPerSeedOz = OvertimeCoinsPerOz * QuotaCoinsPerSeedOz / QuotaCoinsPerOz;
     public const float OvertimeMaxSeed = OvertimeMaxOz * QuotaCoinsPerOz / QuotaCoinsPerSeedOz;
 

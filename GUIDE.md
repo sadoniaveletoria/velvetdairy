@@ -93,6 +93,10 @@ What makes the payment bigger:
 - **Wearables** (free level rewards): Show ribbon +5%, Gold-cap bottles +10%, Silk halter +3%, Velvet bell +5%, Velvet champion sash +10%, Heirloom bell +3%, Royal halter +3%.
 - **The dairy's level**: +2% per dairy level.
 
+**Feeding yourself for free:**
+
+- **The milk cooler:** farmers and the owner fill it in the Kitchen with bottles from the dairy's milk tank (8 oz each, up to 20 bottles, +2 farmer XP a bottle). Cows and bulls drink a bottle to feed themselves for free: **Fed +8%**, the same as the plainest feed. It's the only free way to feed yourself.
+
 **More ways cows and bulls earn:**
 
 - **Overtime:** milk you give past your quota pays **2 coins an oz** (times your grade, wearables and dairy level), up to **100 oz** more a day, paid as you're milked. Bulls get the same for seed (about 12 coins a seed oz, up to 17 oz past the quota). Today shows how much overtime you've done.

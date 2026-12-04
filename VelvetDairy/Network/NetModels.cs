@@ -359,7 +359,10 @@ public sealed class DairyProgress
     public int MaxTier { get; set; } = 2;
     public int NextStallPrice { get; set; }
     public List<int> TierPrices { get; set; } = new();
-    public List<StallSpare> StallSpares { get; set; } = new();   // stalls the owner removed: placing one again is free
+    public List<StallSpare> StallSpares { get; set; } = new();
+    public int Cooler { get; set; }                  // bottles in the dairy's milk cooler (free for its cows and bulls)
+    public int CoolerMax { get; set; } = 20;
+    public int CoolerOz { get; set; } = 8;           // milk from the tank for each bottle   // stalls the owner removed: placing one again is free
     public List<Donor> Donors { get; set; } = new();
     public DairyTank? Tank { get; set; }
     public BellInfo? Bell { get; set; }
@@ -745,6 +748,13 @@ public sealed class AcceptReply
     public string Dairy { get; set; } = "";
     public string Role { get; set; } = "";
     public string? Left { get; set; }
+}
+
+public sealed class CoolerReply
+{
+    public int Filled { get; set; }
+    public int Bottles { get; set; }
+    public float Tank { get; set; }
 }
 
 public sealed class DropReply

@@ -23,6 +23,11 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.17", "The milk cooler", new[]
+        {
+            "Every dairy has a milk cooler that holds 20 bottles. Farmers and the owner fill it from the dairy's milk tank in the Kitchen (8 oz a bottle, +2 farmer xp each).",
+            "Cows and bulls drink a bottle from it to feed themselves, free: Fed +8%, the same as the plainest feed. It's the one way to feed yourself that costs nothing. Find it in Care and on Today.",
+        }),
         new("0.9.99.16", "Removed stalls are kept", new[]
         {
             "When the owner removes a stall, the dairy keeps it: the next stall placed goes up free, at the tier it had (the best kept one first). Dairy > Stalls says how many you have kept, and the Add button says when it's free. To move a stall instead, sit on the new seat and press Move here on it.",

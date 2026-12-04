@@ -1179,6 +1179,20 @@ await test("farmers drop milk off at any other dairy, capped a day by farmer lev
   assert.ok(/already delivered/.test(again.data.error || JSON.stringify(again.data)));
   assert.equal(r.data.deliveriesLeft, 9);
   assert.equal((await call(host, "GET", "/v1/dairy/mine")).data.progress.tank.total, 20, "the milk went into their tank");
+  // The milk cooler: the owner fills bottles from the tank (8 oz each); the dairy's cows take them free
+  await beat(host, { houseId: HB, awake: true });
+  const filled = (await call(host, "POST", "/v1/cooler/fill", {})).data;
+  assert.equal(filled.filled, 2, "20 oz in the tank fills 2 bottles: " + JSON.stringify(filled));
+  assert.equal(filled.tank, 4);
+  assert.equal((await call(host, "POST", "/v1/cooler/fill", {})).status, 400, "not enough for another bottle");
+  const hostMem = (await call(host, "GET", "/v1/dairy/mine")).data;
+  assert.equal(hostMem.progress.cooler, 2);
+  await call(host, "POST", `/v1/members/${host.id}/roles`, { add: "cow" });
+  assert.equal((await call(host, "POST", "/v1/cooler/take")).data.bottles, 1, "a cow takes one");
+  assert.equal((await call(fred, "POST", "/v1/cooler/take")).status, 403, "not their dairy's cow");
+  await call(host, "POST", "/v1/cooler/take");
+  assert.match((await call(host, "POST", "/v1/cooler/take")).data.error, /empty/);
+  sqlite.prepare("UPDATE dairy_tank SET oz = oz + 16 WHERE grade = 0 AND dairy_id = (SELECT id FROM dairies WHERE name = 'Far Pasture')").run();
   assert.equal((await call(owner, "GET", "/v1/dairy/mine")).data.progress.fund, 40, "2 coins an oz to the farmer's own dairy");
   // Ten a day in all
   for (let i = 0; i < 9; i++) sqlite.prepare("INSERT INTO deliveries (install, day, target) VALUES (?, ?, ?)").run(fred.id, r.data.day || new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(new Date()), `x${i}`);

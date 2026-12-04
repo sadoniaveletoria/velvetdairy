@@ -98,6 +98,19 @@ public sealed class KitchenWindow : Window
         var up = G.FillUpOz;
         var pUp = up < 1 ? (G.Carried >= G.MaxCarry - 0.5f ? "Your jugs are full." : "The dairy tank is empty.") : G.TakeJugProblem(up);
         if (Ui.Button("##kjugup", "Fill up", new Vector2(80, 24), "blue", pUp == null, pUp ?? $"Take {Units.Oz(up)} ({DairyGame.Wait(TimeSpan.FromSeconds(up / G.JugFillRate))})")) G.TakeJug(up);
+
+        // The milk cooler: bottles from the tank, free for the dairy's cows and bulls to feed themselves
+        if (G.Networked)
+        {
+            var oz = G.Net.Progress?.CoolerOz ?? 8;
+            ImGui.TextColored(Theme.Ink, $"Milk cooler: {G.CoolerBottles} / {G.CoolerMax} bottles");
+            ImGui.SameLine();
+            var pc = G.FillCoolerProblem();
+            if (Ui.Button("##kcooler", "Fill cooler", new Vector2(110, 24), "honey", pc == null,
+                    pc ?? $"Fill its empty bottles from the dairy tank ({Units.Oz(oz)} each). Cows and bulls drink them free: Fed +{DairyGame.CoolerFed * 100:0}%. +{Catalog.CoolerXp} farmer xp a bottle."))
+                G.FillCooler();
+        }
+
         ImGui.Spacing();
     }
 

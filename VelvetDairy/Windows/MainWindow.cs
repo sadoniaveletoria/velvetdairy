@@ -1078,6 +1078,12 @@ public sealed partial class MainWindow : Window
         var wetFull = !G.CanTakeBonus("Watered", Catalog.TroughBonus);
         cells.Add(("##drink", "water", "Drink", wetFull ? "Watered bonus going" : wcd > TimeSpan.Zero ? $"Ready in {DairyGame.Wait(wcd)}" : $"Free · Watered +{Catalog.TroughBonus * 100:0}%",
             "Drink", "blue", ok && wcd <= TimeSpan.Zero && !wetFull, problem ?? (wetFull ? "Your Watered bonus is going. Drink again once it runs out (a bigger one, like a farmer's fresh water, can still take over)." : $"Free. Watered +{Catalog.TroughBonus * 100:0}% for {G.FillMinutesNow} minutes."), () => G.Drink()));
+        if (G.Networked && G.Producer)
+        {
+            var cp = G.CoolerProblem();
+            cells.Add(("##cooler", "bottle", "Milk cooler", G.CoolerBottles <= 0 ? "Empty" : $"{G.CoolerBottles} left · Free · Fed +{DairyGame.CoolerFed * 100:0}%",
+                "Drink", "honey", cp == null, cp ?? $"Free: a bottle a farmer filled from the dairy's milk tank. Fed +{DairyGame.CoolerFed * 100:0}% (the same as the plainest feed).", () => G.DrinkCoolerBottle()));
+        }
         foreach (var item in Catalog.Feed)
         {
             if (!G.FeedUnlocked(item) || F.HiddenFeed!.Contains(item.Id)) continue;
@@ -1224,6 +1230,12 @@ public sealed partial class MainWindow : Window
         if (Row("##drink", "water", "Drink", !G.CanTakeBonus("Watered", Catalog.TroughBonus) ? "Watered bonus going" : wcd > TimeSpan.Zero ? $"Ready in {DairyGame.Wait(wcd)}" : $"Free · Watered +{Catalog.TroughBonus * 100:0}% for {G.FillMinutesNow}m", "Drink", "blue",
                 ok && wcd <= TimeSpan.Zero && G.CanTakeBonus("Watered", Catalog.TroughBonus), problem, width))
             G.Drink();
+        if (G.Networked && G.Producer)
+        {
+            var cp = G.CoolerProblem();
+            if (Row("##coolerc", "bottle", "Milk cooler", G.CoolerBottles <= 0 ? "Empty" : $"{G.CoolerBottles} left · Free · Fed +{DairyGame.CoolerFed * 100:0}%", "Drink", "honey", cp == null, cp, width))
+                G.DrinkCoolerBottle();
+        }
 
         var shown = 0;
         foreach (var item in Catalog.Feed)

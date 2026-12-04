@@ -413,6 +413,8 @@ async function route(request, env) {
     ["POST", /^\/v1\/orders\/(\d+)\/fill$/, m => fillOrder(env, me, Number(m[1]), request)],
     ["POST", /^\/v1\/dairy\/fund$/, () => donate(env, me, request)],
     ["POST", /^\/v1\/dairy\/tank\/take$/, () => takeFromTank(env, me, request)],
+    ["POST", /^\/v1\/cooler\/fill$/, () => fillCooler(env, me, request)],
+    ["POST", /^\/v1\/cooler\/take$/, () => takeCooler(env, me)],
     ["POST", /^\/v1\/handpay$/, () => handPay(env, me, request)],
     ["POST", /^\/v1\/dairy\/notice$/, () => postNotice(env, me, request)],
     ["GET", /^\/v1\/player$/, () => lookupPlayer(env, new URL(request.url))],
@@ -1222,6 +1224,7 @@ async function progressOut(env, dairyId, stallCount) {
     xp: p.xp, level: p.level, levelXp: Math.min(p.xp, xpToReach(p.level)), nextXp: p.level >= MAX_LEVEL ? null : xpToReach(p.level + 1),
     fund: p.fund, weekXp: p.weekXp, week: weekKey(),
     stallSlots: stallSlots(p.level), maxTier: maxTier(p.level), nextStallPrice: stallPrice(stallCount), tierPrices: TIER_PRICE,
+    cooler: await coolerOf(env, dairyId), coolerMax: COOLER_MAX, coolerOz: COOLER_OZ,
     // Stalls removed and kept: placing a stall uses the best of these first, free
     stallSpares: (await env.DB.prepare("SELECT tier, n FROM stall_spares WHERE dairy_id = ? AND n > 0 ORDER BY tier DESC").bind(dairyId).all()).results,
     donors: donors.map(x => ({ name: x.name, coins: x.coins })),
@@ -1911,6 +1914,45 @@ async function takeFromTank(env, me, request) {
   if (!r) fail(400, `The tank doesn't have ${oz} oz.`);
   await env.DB.prepare(`INSERT INTO carried (install, oz) VALUES (?, ?) ON CONFLICT(install) DO UPDATE SET oz = oz + excluded.oz`).bind(me.id, oz).run();
   return { ok: true, oz, grade: 0, left: Math.round(r.oz * 10) / 10 };
+}
+
+// The milk cooler: farmers and the owner fill bottles from the dairy's milk tank (8 oz each, up to 20 in it); the dairy's
+// cows and bulls take one to feed themselves, free (the plugin gives the lowest feed's Fed bonus)
+const COOLER_MAX = 20, COOLER_OZ = 8;
+
+async function coolerOf(env, dairyId) {
+  return (await env.DB.prepare("SELECT bottles FROM dairy_cooler WHERE dairy_id = ?").bind(dairyId).first())?.bottles || 0;
+}
+
+async function fillCooler(env, me, request) {
+  const b = await body(request);
+  const mem = await membership(env, me.id);
+  if (!mem) fail(400, "Join a dairy first.");
+  if (!mem.is_owner && !hasRole(mem, "farmer")) fail(403, "Only farmers and the owner fill the milk cooler.");
+  if (!inOwnDairy(me, mem)) fail(400, "Go to your dairy to fill its milk cooler.");
+  const have = await coolerOf(env, mem.dairy_id);
+  const room = COOLER_MAX - have;
+  if (room <= 0) fail(400, `The milk cooler is full (${COOLER_MAX} bottles).`);
+  await mergeTank(env, mem.dairy_id);
+  const tank = (await env.DB.prepare("SELECT oz FROM dairy_tank WHERE dairy_id = ? AND grade = 0").bind(mem.dairy_id).first())?.oz || 0;
+  const n = Math.min(room, int(b.bottles ?? room, 1, COOLER_MAX, "bottles"), Math.floor((tank + 0.05) / COOLER_OZ));
+  if (n < 1) fail(400, `Each bottle takes ${COOLER_OZ} oz from the milk tank, and it has ${Math.floor(tank * 10) / 10} oz.`);
+  const r = await env.DB.prepare("UPDATE dairy_tank SET oz = MAX(0, oz - ?) WHERE dairy_id = ? AND grade = 0 AND oz >= ? - 0.05 RETURNING oz")
+    .bind(n * COOLER_OZ, mem.dairy_id, n * COOLER_OZ).first();
+  if (!r) fail(409, "The tank changed; try again.");
+  const c = await env.DB.prepare(`INSERT INTO dairy_cooler (dairy_id, bottles) VALUES (?, ?)
+    ON CONFLICT(dairy_id) DO UPDATE SET bottles = MIN(?, bottles + excluded.bottles) RETURNING bottles`).bind(mem.dairy_id, n, COOLER_MAX).first();
+  return { ok: true, filled: n, bottles: c.bottles, oz: n * COOLER_OZ, tank: Math.round(r.oz * 10) / 10 };
+}
+
+async function takeCooler(env, me) {
+  const mem = await membership(env, me.id);
+  if (!mem) fail(400, "Join a dairy first.");
+  if (!hasRole(mem, "cow") && !hasRole(mem, "bull")) fail(403, "The milk cooler is for the dairy's cows and bulls.");
+  if (!inOwnDairy(me, mem)) fail(400, "Go to your dairy to take a bottle from its milk cooler.");
+  const r = await env.DB.prepare("UPDATE dairy_cooler SET bottles = bottles - 1 WHERE dairy_id = ? AND bottles > 0 RETURNING bottles").bind(mem.dairy_id).first();
+  if (!r) fail(400, "The milk cooler is empty. A farmer or the owner fills it from the milk tank.");
+  return { ok: true, bottles: r.bottles };
 }
 
 /** Milk from before grades went away: fold every graded row into plain ounces (the grade 0 row). */

@@ -310,6 +310,12 @@ CREATE TABLE IF NOT EXISTS stall_clean (
   by_name   TEXT NOT NULL DEFAULT ''
 );
 
+-- The dairy's milk cooler: bottles farmers fill from the milk tank, free for its cows and bulls to drink (up to 20)
+CREATE TABLE IF NOT EXISTS dairy_cooler (
+  dairy_id TEXT PRIMARY KEY,
+  bottles  INTEGER NOT NULL DEFAULT 0
+);
+
 -- Stalls an owner removed, by tier: placing a stall again uses one of these first, free, at its tier
 CREATE TABLE IF NOT EXISTS stall_spares (
   dairy_id TEXT NOT NULL,

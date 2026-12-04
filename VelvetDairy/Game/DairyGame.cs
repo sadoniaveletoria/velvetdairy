@@ -1382,6 +1382,79 @@ public sealed partial class DairyGame
         return true;
     }
 
+    // ----- The milk cooler: bottles farmers fill from the dairy tank, free food for its cows and bulls -----
+
+    /// <summary>A cooler bottle's Fed bonus: the same as the lowest feed in the feed bin.</summary>
+    public static float CoolerFed => Catalog.Feed.Where(f => Catalog.IsBinFeed(f.Id) && f.Fed > 0).Min(f => f.Fed);
+    public int CoolerBottles => Net.Progress?.Cooler ?? 0;
+    public int CoolerMax => Net.Progress?.CoolerMax ?? 20;
+    private bool coolerBusy;
+
+    public string? CoolerProblem()
+    {
+        if (!Networked || F.NetMember == null) return "The milk cooler is in a networked dairy.";
+        if (!Producer) return "The milk cooler is for the dairy's cows and bulls.";
+        var p = CareProblem();
+        if (p != null) return p;
+        if (CoolerBottles <= 0) return "The milk cooler is empty. A farmer or the owner fills it from the milk tank in the Kitchen.";
+        if (!CanTakeBonus("Fed", CoolerFed)) return FullText("Fed", Cow.Hunger);
+        return null;
+    }
+
+    /// <summary>A cow or bull drinks a bottle from the dairy's milk cooler: free, Fed at the lowest feed's bonus.</summary>
+    public bool DrinkCoolerBottle()
+    {
+        var p = coolerBusy ? "Just a moment..." : CoolerProblem();
+        if (p != null) return Fail(p);
+        coolerBusy = true;
+        Net.TakeCooler(r =>
+        {
+            coolerBusy = false;
+            if (!TakeBonus("Fed", CoolerFed)) return;
+            CareDone($"You drink a bottle from the milk cooler: Fed +{CoolerFed * 100:0}%. {r.Bottles} left in it.");
+        }, e =>
+        {
+            coolerBusy = false;
+            Fail(e);
+        });
+        return true;
+    }
+
+    public string? FillCoolerProblem()
+    {
+        if (Blocked() != null) return Blocked();
+        if (!Networked || F.NetMember == null) return "The milk cooler is in a networked dairy.";
+        if (!CanCarry) return "Only farmers and the owner fill the milk cooler.";
+        if (!AtHome) return "Go to your dairy to fill its milk cooler.";
+        if (CoolerBottles >= CoolerMax) return $"The milk cooler is full ({CoolerMax} bottles).";
+        var oz = Net.Progress?.CoolerOz ?? 8;
+        if ((Net.Progress?.Tank?.Total ?? 0) < oz) return $"Each bottle takes {Units.Oz(oz)} from the milk tank.";
+        return null;
+    }
+
+    public void FillCooler()
+    {
+        var p = coolerBusy ? "Just a moment..." : FillCoolerProblem();
+        if (p != null)
+        {
+            Fail(p);
+            return;
+        }
+
+        coolerBusy = true;
+        Net.FillCooler(r =>
+        {
+            coolerBusy = false;
+            var xp = r.Filled * Catalog.CoolerXp;
+            AddFarmerXp(xp);
+            Say($"You fill {r.Filled} bottle{(r.Filled == 1 ? "" : "s")} for the milk cooler ({r.Bottles} in it now). +{xp} farmer xp", 1);
+        }, e =>
+        {
+            coolerBusy = false;
+            Fail(e);
+        });
+    }
+
     /// <summary>Settle in on furniture in your dairy for the Comfy bonus.</summary>
     public string? RestProblem()
     {
