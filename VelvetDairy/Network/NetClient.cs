@@ -812,7 +812,7 @@ public sealed class NetClient : IDisposable
 
     /// <summary>The public dairy you're visiting as a farmer (its herd, feed bin and stalls). Null when not visiting.</summary>
     public VisitHerd? Visit { get; private set; }
-    private double nextVisit;
+    private double nextVisitHerd;
 
     /// <summary>Kept fresh every 10 seconds while you visit a public dairy as a farmer.</summary>
     public void RefreshVisit(bool visiting)
@@ -823,8 +823,8 @@ public sealed class NetClient : IDisposable
             return;
         }
 
-        if (Now < nextVisit) return;
-        nextVisit = Now + 10;
+        if (Now < nextVisitHerd) return;
+        nextVisitHerd = Now + 10;
         Call<VisitHerd>("GET", "/v1/visit/herd", null, r => Visit = r.Dairy.Length > 0 ? r : null, _ => { });
     }
 
