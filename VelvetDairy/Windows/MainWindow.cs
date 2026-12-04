@@ -1110,8 +1110,16 @@ public sealed partial class MainWindow : Window
             cells.Add(("##careshop", "clover", "No treats", G.Networked ? "Buy treats in the Shop" : "Buy feed in the Shop", "Shop", "cream", true, G.Networked ? "Buy treats and tonics. Farmers feed you from the dairy's feed bin." : "Buy feed and treats.", () => tab = TabShop));
 
         const float cellGap = 10f, cellH = 56f;
-        var fits = Math.Clamp((int)((width + cellGap) / (230 + cellGap)), 2, 6);
+        // Cards down to 175 px wide, so a small window still fits three (Drink, the milk cooler, then the rest)
+        var fits = Math.Clamp((int)((width + cellGap) / (175 + cellGap)), 2, 6);
         var more = cells.Count > fits ? cells.Count - (fits - 1) : 0;
+        // Only two fit: keep the two free ones (Drink and the milk cooler) over a "more in your pantry" card
+        if (more > 0 && fits == 2 && cells.Count > 1 && cells[1].Id == "##cooler")
+        {
+            cells.RemoveRange(2, cells.Count - 2);
+            more = 0;
+        }
+
         var perRow = more > 0 ? fits : Math.Min(fits, Math.Max(cells.Count, 3));   // at least three across, so a short row doesn't stretch
         var shown = more > 0 ? perRow - 1 : cells.Count;
         var cellW = (width - cellGap * (perRow - 1)) / perRow;
