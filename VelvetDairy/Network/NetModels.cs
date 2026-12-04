@@ -359,6 +359,7 @@ public sealed class DairyProgress
     public int MaxTier { get; set; } = 2;
     public int NextStallPrice { get; set; }
     public List<int> TierPrices { get; set; } = new();
+    public List<StallSpare> StallSpares { get; set; } = new();   // stalls the owner removed: placing one again is free
     public List<Donor> Donors { get; set; } = new();
     public DairyTank? Tank { get; set; }
     public BellInfo? Bell { get; set; }
@@ -715,6 +716,20 @@ public sealed class InboxItem
     public float Oz { get; set; }
     public int Grade { get; set; }
     public string Note { get; set; } = "";
+}
+
+/// <summary>Stalls of one tier the owner removed and kept: the next ones placed go up free, at this tier.</summary>
+public sealed class StallSpare
+{
+    public int Tier { get; set; }
+    public int N { get; set; }
+}
+
+public sealed class AddStallReply
+{
+    public string Id { get; set; } = "";
+    public int Tier { get; set; } = 1;
+    public bool Free { get; set; }
 }
 
 public sealed class IdReply

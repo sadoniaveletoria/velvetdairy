@@ -23,6 +23,10 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.16", "Removed stalls are kept", new[]
+        {
+            "When the owner removes a stall, the dairy keeps it: the next stall placed goes up free, at the tier it had (the best kept one first). Dairy > Stalls says how many you have kept, and the Add button says when it's free. To move a stall instead, sit on the new seat and press Move here on it.",
+        }),
         new("0.9.99.15", "More ways for cows and bulls to earn", new[]
         {
             "Overtime: milk you give past your daily quota pays 2 coins an oz (times your grade, wearables and dairy level), up to 100 oz more a day, paid as you're milked. Bulls get the same for seed (about 12 coins a seed oz, up to 17 oz past it). The quota card on Today shows your overtime.",

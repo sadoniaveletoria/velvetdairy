@@ -3170,11 +3170,18 @@ public sealed partial class DairyGame
         {
             if (Stalls.Count >= MaxStalls) return $"A dairy can have up to {MaxStalls} stalls.";
             var price = Net.Progress?.NextStallPrice ?? 0;
-            if (price > (Net.Progress?.Fund ?? 0)) return $"The next stall costs {price} coins from the dairy fund.";
+            if (SpareStalls == 0 && price > (Net.Progress?.Fund ?? 0)) return $"The next stall costs {price} coins from the dairy fund.";
         }
         else if (Stalls.Count >= MaxStalls) return $"You have {MaxStalls} stall(s). Buy a Stall kit for more.";
         return null;
     }
+
+    /// <summary>Stalls the owner took down and kept (networked): the next ones placed go up free, at their tier.</summary>
+    public int SpareStalls => Net.Progress?.StallSpares.Sum(x => x.N) ?? 0;
+
+    /// <summary>"1 Comfort, 2 Basic": the spare stalls by tier, best first.</summary>
+    public string SpareStallsText => string.Join(", ", (Net.Progress?.StallSpares ?? new()).Where(x => x.N > 0)
+        .Select(x => $"{x.N} {Catalog.StallTierNames[Math.Clamp(x.Tier, 1, 4)]}"));
 
     public bool AddStallHere()
     {
@@ -3184,7 +3191,9 @@ public sealed partial class DairyGame
         if (Networked)
         {
             var name = $"Stall {Stalls.Count + 1}";
-            Net.AddStall(name, me.Position.X, me.Position.Y, me.Position.Z, MaxStalls, () => Say($"{name} is set up here for everyone in your dairy.", 1), e => Fail(e));
+            Net.AddStall(name, me.Position.X, me.Position.Y, me.Position.Z, MaxStalls, r => Say(r.Free
+                ? $"{name} is set up here, free: one you'd taken down, still {Catalog.StallTierNames[Math.Clamp(r.Tier, 1, 4)]}."
+                : $"{name} is set up here for everyone in your dairy.", 1), e => Fail(e));
             return true;
         }
 

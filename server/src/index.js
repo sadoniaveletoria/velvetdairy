@@ -1222,6 +1222,8 @@ async function progressOut(env, dairyId, stallCount) {
     xp: p.xp, level: p.level, levelXp: Math.min(p.xp, xpToReach(p.level)), nextXp: p.level >= MAX_LEVEL ? null : xpToReach(p.level + 1),
     fund: p.fund, weekXp: p.weekXp, week: weekKey(),
     stallSlots: stallSlots(p.level), maxTier: maxTier(p.level), nextStallPrice: stallPrice(stallCount), tierPrices: TIER_PRICE,
+    // Stalls removed and kept: placing a stall uses the best of these first, free
+    stallSpares: (await env.DB.prepare("SELECT tier, n FROM stall_spares WHERE dairy_id = ? AND n > 0 ORDER BY tier DESC").bind(dairyId).all()).results,
     donors: donors.map(x => ({ name: x.name, coins: x.coins })),
     tank: await tankOf(env, dairyId),
     bell: await bellOf(env, dairyId),
@@ -1589,19 +1591,29 @@ async function addStall(env, me, request) {
   const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM stalls WHERE dairy_id = ?").bind(d.id).first();
   const p = await progressOf(env, d.id);
   if (count.n >= STALL_CAP) fail(400, `A dairy can have up to ${STALL_CAP} stalls.`);
-  const price = stallPrice(count.n);
-  if (!(await spendFund(env, d.id, price))) fail(400, `A new stall costs ${price} coins from the dairy fund.`);
+  // A stall removed earlier goes back up free, at its tier (the best one kept first)
+  const spare = await env.DB.prepare("UPDATE stall_spares SET n = n - 1 WHERE dairy_id = ? AND tier = (SELECT MAX(tier) FROM stall_spares WHERE dairy_id = ? AND n > 0) AND n > 0 RETURNING tier")
+    .bind(d.id, d.id).first();
+  let tier = 1;
+  if (spare) tier = spare.tier;
+  else {
+    const price = stallPrice(count.n);
+    if (!(await spendFund(env, d.id, price))) fail(400, `A new stall costs ${price} coins from the dairy fund.`);
+  }
   const id = randomId();
-  await env.DB.prepare("INSERT INTO stalls (id, dairy_id, name, x, y, z, tier, created) VALUES (?, ?, ?, ?, ?, ?, 1, ?)")
-    .bind(id, d.id, clean(b.name, 24) || `Stall ${count.n + 1}`, num(b.x, "x"), num(b.y, "y"), num(b.z, "z"), now()).run();
-  return { id };
+  await env.DB.prepare("INSERT INTO stalls (id, dairy_id, name, x, y, z, tier, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, d.id, clean(b.name, 24) || `Stall ${count.n + 1}`, num(b.x, "x"), num(b.y, "y"), num(b.z, "z"), tier, now()).run();
+  return { id, tier, free: !!spare };
 }
 
 async function removeStall(env, me, id) {
   const d = await ownedDairy(env, me);
-  const r = await env.DB.prepare("DELETE FROM stalls WHERE id = ? AND dairy_id = ? RETURNING id").bind(id, d.id).first();
+  const r = await env.DB.prepare("DELETE FROM stalls WHERE id = ? AND dairy_id = ? RETURNING id, tier").bind(id, d.id).first();
   if (!r) fail(404, "That stall is already gone.");
-  return { ok: true };
+  // Kept as a spare: the next stall placed goes up free, at this tier
+  await env.DB.prepare("INSERT INTO stall_spares (dairy_id, tier, n) VALUES (?, ?, 1) ON CONFLICT(dairy_id, tier) DO UPDATE SET n = n + 1")
+    .bind(d.id, r.tier || 1).run();
+  return { ok: true, spare: r.tier || 1 };
 }
 
 /** The owner moves a stall to a new seat; it keeps its name and tier. */

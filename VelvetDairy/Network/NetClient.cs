@@ -1034,14 +1034,19 @@ public sealed class NetClient : IDisposable
 
     // ----- Stalls -----
 
-    public void AddStall(string name, float x, float y, float z, int limit, Action ok, Action<string> failed) =>
-        Call<IdReply>("POST", "/v1/stalls", new { name, x, y, z, limit }, _ =>
+    public void AddStall(string name, float x, float y, float z, int limit, Action<AddStallReply> ok, Action<string> failed) =>
+        Call<AddStallReply>("POST", "/v1/stalls", new { name, x, y, z, limit }, r =>
         {
             Poke();
-            ok();
+            RefreshMine();
+            ok(r);
         }, failed);
 
-    public void RemoveStall(string id, Action<string> failed) => Call<object>("DELETE", $"/v1/stalls/{id}", null, _ => Poke(), failed);
+    public void RemoveStall(string id, Action<string> failed) => Call<object>("DELETE", $"/v1/stalls/{id}", null, _ =>
+    {
+        Poke();
+        RefreshMine();
+    }, failed);
 
     /// <summary>Owner: moves a stall to a new seat (keeps its name and tier).</summary>
     public void CleanStall(string id, Action<long> ok, Action<string> failed) =>

@@ -325,7 +325,7 @@ You can drop any of your own roles any time; only the owner takes a role away fr
 
 ### What to spend the fund on
 
-**Stalls.** The first is free; each new one costs 500 × (stalls you already have)²: 500, 2,000, 4,500, 8,000, 12,500… (up to 16).
+**Stalls.** The first is free; each new one costs 500 × (stalls you already have)²: 500, 2,000, 4,500, 8,000, 12,500… (up to 16). To put a stall somewhere else, sit on the new seat and press **Move here** on it. A stall you **Remove** is kept: the next stall you place goes up free, at its tier (the best kept one first).
 
 **Stall tiers** (each stall separately):
 

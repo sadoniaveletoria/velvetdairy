@@ -310,6 +310,14 @@ CREATE TABLE IF NOT EXISTS stall_clean (
   by_name   TEXT NOT NULL DEFAULT ''
 );
 
+-- Stalls an owner removed, by tier: placing a stall again uses one of these first, free, at its tier
+CREATE TABLE IF NOT EXISTS stall_spares (
+  dairy_id TEXT NOT NULL,
+  tier     INTEGER NOT NULL,
+  n        INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (dairy_id, tier)
+);
+
 -- When a stall was last cleaned and last used (a cow or bull milked, or bred, on it). A farmer can clean a stall only
 -- after it's been used since its last clean, and at most every 2 hours. `tracked`: a plugin that reports stall use
 -- has used it (older plugins don't, so their stalls only get the 2 hours).

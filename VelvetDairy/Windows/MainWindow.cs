@@ -1895,7 +1895,9 @@ public sealed partial class MainWindow : Window
             var pr = G.Net.Progress;
             Ui.Wrapped(G.IsOwner
                 ? $"A stall is a seat in your dairy or its private place: a chair, bench or bed. Sit on it and press Add. " +
-                  $"Put as many as you like wherever you like (up to {G.MaxStalls}); the next costs {pr?.NextStallPrice ?? 0:N0} coins from the dairy fund, and each one costs more than the last."
+                  (G.SpareStalls > 0
+                      ? $"Put as many as you like wherever you like (up to {G.MaxStalls}). You have {G.SpareStalls} you took down ({G.SpareStallsText}): the next {(G.SpareStalls == 1 ? "one goes" : "ones go")} up free, at {(G.SpareStalls == 1 ? "its" : "their")} tier, best first."
+                      : $"Put as many as you like wherever you like (up to {G.MaxStalls}); the next costs {pr?.NextStallPrice ?? 0:N0} coins from the dairy fund, and each one costs more than the last. A stall you remove is kept: placing one again is free.")
                 : "Your dairy's stalls. Sit on one to get milked.", Theme.InkSoft, width);
         }
         else Ui.Wrapped($"A stall is a seat in your dairy: a chair, bench or bed. Sit on it and press Add. You can have {G.MaxStalls}.", Theme.InkSoft, width);
@@ -1919,7 +1921,9 @@ public sealed partial class MainWindow : Window
             {
                 var mp = G.MoveStallProblem(s);
                 buttons.Add(new Btn($"##mvstall{s.Id}", "Move here", "blue", mp == null, mp ?? "Move this stall to the seat you're sitting on. It keeps its name and tier."));
-                buttons.Add(new Btn($"##rmstall{s.Id}", "Remove", "cream", true, "Forget this stall."));
+                buttons.Add(new Btn($"##rmstall{s.Id}", "Remove", "cream", true, G.Networked
+                    ? "Take this stall down. It's kept: the next stall you place goes up free, at its tier. (To move it, sit on the new seat and use Move here.)"
+                    : "Forget this stall."));
                 if (G.Networked)
                     buttons.Add(new Btn($"##brstall{s.Id}", s.Breed ? "Make it milk" : "Make it breed", s.Breed ? "cream" : "rose", true,
                         s.Breed ? "Switch it back to a milking stall." : $"Switch it to a breeding stall: it stops milking, and a cow who sits in it for {DairyGame.BreedStallMinutes} minutes is bred, using {Units.Oz(DairyGame.BreedStallSeedOz)} of the dairy's seed."));
@@ -1959,7 +1963,8 @@ public sealed partial class MainWindow : Window
         if (G.Networked && !G.IsOwner) return;
         var problem = G.StallHereProblem();
         Gap(4);
-        if (Ui.Button("##addstall", "Add the seat I'm on", new Vector2(220, 36), "rose", problem == null, problem)) G.AddStallHere();
+        if (Ui.Button("##addstall", G.SpareStalls > 0 ? "Add the seat I'm on (free)" : "Add the seat I'm on", new Vector2(220, 36), "rose", problem == null,
+                problem ?? (G.SpareStalls > 0 ? $"Puts back one you took down, free ({G.SpareStallsText}; the best first)." : null))) G.AddStallHere();
     }
 
     private void DrawFarmhands(float width)

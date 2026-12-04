@@ -278,6 +278,15 @@ await test("only the owner sets up stalls, everyone sees them", async () => {
   assert.equal(p.level, 1);
   assert.equal(p.stallSlots, 16, "no level limit, only the cap");
   assert.deepEqual(p.donors, [{ name: "Carl Bull", coins: 1000 }]);
+  // Removing a stall keeps it as a spare: placing one again is free, at its tier
+  assert.equal((await call(alice, "DELETE", `/v1/stalls/${r.data.id}`)).data.spare, 2);
+  assert.deepEqual((await call(alice, "GET", "/v1/dairy/mine")).data.progress.stallSpares, [{ tier: 2, n: 1 }]);
+  const again = (await call(alice, "POST", "/v1/stalls", { name: "Stall 1", x: 9, y: 1, z: 9 })).data;
+  assert.equal(again.free, true, "free");
+  assert.equal(again.tier, 2, "at its tier");
+  const p2 = (await call(alice, "GET", "/v1/dairy/mine")).data.progress;
+  assert.equal(p2.fund, 1000 - 300 - 500, "no coins spent");
+  assert.deepEqual(p2.stallSpares, [], "used up");
 });
 
 await test("dairy XP: only in the dairy, capped per member per day", async () => {
