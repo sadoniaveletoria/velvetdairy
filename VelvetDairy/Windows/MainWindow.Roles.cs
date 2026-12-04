@@ -193,14 +193,17 @@ public sealed partial class MainWindow
             return;
         }
 
-        Ui.Wrapped($"Walk up to a stall nobody is sitting on and press Clean. Cows milked there get +{Catalog.CleanBonus * 100:0}% speed and xp for an hour. It can be freshened up again once half an hour is left.", Theme.Ink, width);
-        if (G.Stalls.Count == 0)
+        var visiting = !G.AtHome && G.VisitCare;
+        Ui.Wrapped($"Walk up to a stall nobody is sitting on and press Clean. Cows milked there get +{Catalog.CleanBonus * 100:0}% speed and xp for an hour. A stall can be cleaned every 2 hours, once someone has used it since its last clean."
+                   + (visiting ? $" These are {G.Net.Visit!.Dairy}'s stalls: you're visiting." : ""), Theme.Ink, width);
+        var stalls = visiting ? G.VisitStalls : G.Stalls;
+        if (stalls.Count == 0)
         {
-            TextLine(Theme.InkSoft, "Your dairy has no stalls yet.");
+            TextLine(Theme.InkSoft, visiting ? "This dairy has no stalls." : "Your dairy has no stalls yet.");
             return;
         }
 
-        foreach (var s in G.Stalls)
+        foreach (var s in stalls)
         {
             var lines = new System.Collections.Generic.List<Line>();
             var d = G.DistanceTo(s);
@@ -236,7 +239,8 @@ public sealed partial class MainWindow
         // Only while you're in your own dairy yourself: nobody is listed from anywhere else
         if (!G.AtHome)
         {
-            TextLine(Theme.InkSoft, "Go to your dairy: its cows and bulls show here while you're there with them.");
+            if (G.VisitCare) DrawVisitHerd(width);
+            else TextLine(Theme.InkSoft, G.VisitCareWhy ?? "Go to your dairy: its cows and bulls show here while you're there with them.");
             return;
         }
 
@@ -368,6 +372,64 @@ public sealed partial class MainWindow
         Ui.Wrapped("You get 25% of what the milk is worth (30% from farmer level 45), plus farmer xp. A bull's seed is milked the same way, into the dairy's seed tank.", Theme.InkSoft, width);
     }
 
+    /// <summary>Visiting a public dairy that lets visiting farmers help: groom, water and feed its herd from its feed bin.</summary>
+    private void DrawVisitHerd(float width)
+    {
+        var v = G.Net.Visit!;
+        Ui.Wrapped($"Visiting {v.Dairy}: you can groom, water and feed its cows and bulls from its feed bin, and clean its stalls. You get the farmer xp; {v.Dairy} gets the dairy xp.", Theme.BlueDeep, width);
+        var me = Plugin.ObjectTable.LocalPlayer;
+        var cows = v.Members.Where(m => m.Has("cow") || m.Has("bull")).OrderBy(m => m.Name).ToList();
+        if (cows.Count == 0)
+        {
+            TextLine(Theme.InkSoft, "None of its cows or bulls are here right now.");
+            return;
+        }
+
+        foreach (var c in cows)
+        {
+            var near = -1f;
+            if (me != null)
+                foreach (var o in Plugin.ObjectTable)
+                    if (o is Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter pc && pc.Name.TextValue.Equals(c.Name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        near = Vector3.Distance(me.Position, pc.Position);
+                        break;
+                    }
+
+            var st = c.Status;
+            var lines = new System.Collections.Generic.List<Line>();
+            if (c.Guest) lines.Add(new Line("A guest here too", Theme.InkSoft));
+            lines.Add(new Line(near < 0 ? "In the dairy, not near you" : near <= G.HandRange ? $"Right here ({near:0.#} y)" : $"{near:0} y away",
+                near >= 0 && near <= G.HandRange ? Theme.SageDeep : Theme.InkSoft));
+            if (st?.Needs.Count >= 4)
+            {
+                var names = new[] { "Fed", "Water", "Comfy", "Happy" };
+                var low = Enumerable.Range(0, 4).Any(i => st.Needs[i] < 10);
+                lines.Add(new Line(string.Join(" · ", Enumerable.Range(0, 4).Select(i => $"{names[i]} {(st.Needs[i] > 0 ? $"{st.Needs[i]}m" : "out")}")), low ? Theme.RoseDeep : Theme.InkSoft));
+            }
+
+            var groomWhy = G.GroomProblem(c.Name, c.Id, near);
+            var feedWhy = G.BinFeedProblem(c.Name, c.Id, near);
+            var waterWhy = G.WaterProblem(c.Name, c.Id, near);
+            var buttons = new[]
+            {
+                new Btn($"##vgroom{c.Id}", "Groom", "sage", groomWhy == null, groomWhy ?? $"Brush them down: Happy and Comfy up for {Catalog.NeedMinutes:0} minutes, and {Catalog.GroomXp} farmer xp for you."),
+                new Btn($"##vfeed{c.Id}", "Feed", "honey", feedWhy == null, feedWhy ?? $"From {v.Dairy}'s feed bin (their Fed bar). +{Catalog.FeedXp} farmer xp."),
+                new Btn($"##vwater{c.Id}", "Water", "blue", waterWhy == null, waterWhy ?? $"Fresh water (their Watered bar). +{Catalog.FeedXp} farmer xp."),
+            };
+            var clicked = ListRow(Ico("milk"), c.Name, Theme.Ink, lines, buttons, width);
+            if (clicked == 0) G.Groom(c.Name, c.Id, near);
+            else if (clicked == 2) G.WaterCow(c.Name, c.Id, near);
+            else if (clicked == 1)
+            {
+                feedPick = (c.Name, c.Id, near);
+                ImGui.OpenPopup("##feedpick");
+            }
+        }
+
+        DrawFeedPicker();
+    }
+
     private (string Name, string Id, float Near) feedPick;
 
     /// <summary>After pressing Feed: the treats on the dairy shelf, to pick which one they get.</summary>
@@ -394,10 +456,15 @@ public sealed partial class MainWindow
                     }
                 }
 
-            ImGui.Separator();
-            ImGui.TextColored(Theme.Ink, "Dairy shelf (treats)");
-            var feeds = G.ShelfFeeds();
-            if (feeds.Count == 0) ImGui.TextColored(Theme.InkSoft, "The dairy shelf is empty. Bake some in the Kitchen.");
+            // The shelf is your own dairy's (not when visiting another)
+            var feeds = G.AtHome ? G.ShelfFeeds() : new();
+            if (G.AtHome)
+            {
+                ImGui.Separator();
+                ImGui.TextColored(Theme.Ink, "Dairy shelf (treats)");
+            }
+
+            if (G.AtHome && feeds.Count == 0) ImGui.TextColored(Theme.InkSoft, "The dairy shelf is empty. Bake some in the Kitchen.");
             foreach (var (item, qty) in feeds)
             {
                 var f = Catalog.FeedById(item)!;

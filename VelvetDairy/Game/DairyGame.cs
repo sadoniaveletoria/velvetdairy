@@ -1362,7 +1362,7 @@ public sealed partial class DairyGame
 
     private (int[] Mins, float[] Pct) TargetNeeds(string id)
     {
-        var st = Net.Mine?.Members.Concat(Net.Mine.Guests).FirstOrDefault(m => m.Id == id)?.Status;
+        var st = (Net.Mine?.Members.Concat(Net.Mine.Guests) ?? Enumerable.Empty<MemberInfo>()).Concat(Net.Visit?.Members ?? new()).FirstOrDefault(m => m.Id == id)?.Status;
         var mins = st?.Needs is { Count: 4 } n ? n.ToArray() : new int[4];
         var pct = st?.NeedPct is { Count: 4 } p ? p.ToArray() : new float[4];
         return (mins, pct);
@@ -2253,7 +2253,7 @@ public sealed partial class DairyGame
         if (b != null) return b;
         if (!Networked || F.NetMember == null) return "Cleaning stalls is for networked dairies.";
         if (!F.NetMember.IsOwner && !IsFarmer) return "Only farmers and the owner clean stalls.";
-        if (!AtHome) return "Go to your dairy first.";
+        if (!AtHome && !VisitCare) return VisitCareWhy ?? "Go to your dairy first.";
         var d = DistanceTo(s);
         if (d < 0 || d > HandRange) return $"Walk up to {s.Name} first (within {HandRange:0} yalms).";
         if (StallTaken(s)) return "Someone is sitting on it. Clean it when it's free.";
@@ -2290,7 +2290,7 @@ public sealed partial class DairyGame
 
             AddFarmerXp(Catalog.CleanXp);
             F.DayCleans++;
-            EarnDairyXp(2);
+            if (AtHome) EarnDairyXp(2);   // visiting: the host dairy gets it (the server)
             Say($"You clean {s.Name}. Cows milked there get +{Catalog.CleanBonus * 100:0}% for an hour. +{Catalog.CleanXp} farmer xp", 1);
             plugin.SaveConfig();
         }, e =>
@@ -2309,7 +2309,7 @@ public sealed partial class DairyGame
         var b = Blocked();
         if (b != null) return b;
         if (!IsFarmer) return "Only farmers groom cows.";
-        if (!AtHome) return "Go to your dairy first.";
+        if (!AtHome && !VisitCare) return VisitCareWhy ?? "Go to your dairy first.";
         if (distance < 0 || distance > HandRange) return $"Get within {HandRange:0} yalms of {cowName} first.";
         var w = GroomWait(cowId);
         if (w > 0) return $"You can groom {cowName} again in {Wait(TimeSpan.FromSeconds(w))}.";
@@ -2368,7 +2368,45 @@ public sealed partial class DairyGame
     }
 
     /// <summary>Feed types in the dairy's feed bin (unlocked by the owner with the fund).</summary>
-    public List<string> BinFeeds() => (Net.Progress?.FeedBin ?? new List<string> { "hay" }).Where(Catalog.IsBinFeed).ToList();
+    public List<string> BinFeeds() => (!AtHome && VisitCare ? Net.Visit!.FeedBin : Net.Progress?.FeedBin ?? new List<string> { "hay" }).Where(Catalog.IsBinFeed).ToList();
+
+    // ----- Visiting farmers: groom, water, feed from the bin and clean stalls at a public dairy that allows it -----
+
+    /// <summary>Visiting a public dairy (not your own) as a farmer whose owner lets visiting farmers care for the herd.</summary>
+    public bool VisitCare => IsFarmer && GuestHere != null && Net.Visit is { Care: true };
+
+    /// <summary>Why you can't care here as a visitor (null when you can, or when you're not visiting).</summary>
+    public string? VisitCareWhy => GuestHere == null || !IsFarmer ? null
+        : Net.Visit == null ? "Just a moment..." : !Net.Visit.Care ? $"{Net.Visit.Dairy}'s owner doesn't let visiting farmers care for their herd." : null;
+
+    private List<Stall> visitStalls = new();
+    private VisitHerd? visitFrom;
+
+    /// <summary>The visited dairy's stalls, to clean (the same objects from one refresh to the next).</summary>
+    public List<Stall> VisitStalls
+    {
+        get
+        {
+            var v = Net.Visit;
+            if (ReferenceEquals(v, visitFrom)) return visitStalls;
+            visitFrom = v;
+            var list = new List<Stall>();
+            foreach (var si in v?.Stalls ?? new())
+            {
+                var st = visitStalls.FirstOrDefault(x => x.Id == si.Id) ?? new Stall { Id = si.Id };
+                st.Name = si.Name;
+                st.X = si.X;
+                st.Y = si.Y;
+                st.Z = si.Z;
+                st.Tier = Math.Clamp(si.Tier, 1, 4);
+                st.CleanUntil = Math.Max(si.CleanUntil, st.CleanUntil);
+                SyncUse(st, si);
+                list.Add(st);
+            }
+
+            return visitStalls = list;
+        }
+    }
 
     private readonly Dictionary<string, double> binReady = new();
     private bool binFeeding;
@@ -2379,7 +2417,7 @@ public sealed partial class DairyGame
         var b = Blocked();
         if (b != null) return b;
         if (!CanCarry) return "Only farmers and the owner feed from the feed bin.";
-        if (!AtHome) return "Go to your dairy first.";
+        if (!AtHome && !VisitCare) return VisitCareWhy ?? "Go to your dairy first.";
         if (distance < 0 || distance > HandRange) return $"Get within {HandRange:0} yalms of {name} first.";
         if (binReady.TryGetValue(id, out var t) && t > now) return $"{name} can be fed again in {Wait(TimeSpan.FromSeconds(t - now))}.";
         var (mins, pct) = TargetNeeds(id);
@@ -2398,7 +2436,7 @@ public sealed partial class DairyGame
 
     /// <summary>A treat on the dairy shelf they can have now that would actually do something for them.</summary>
     private bool ShelfHelps(string name, string id, float distance) =>
-        FeedProblem(name, id, distance) == null &&
+        AtHome && FeedProblem(name, id, distance) == null &&
         ShelfFeeds().Any(x => Catalog.FeedById(x.Item1) is { } f && ShelfBlocked(id, f) == null);
 
     /// <summary>The Feed button's tooltip when it can be pressed: says so when only a treat would work right now.</summary>
@@ -2530,7 +2568,7 @@ public sealed partial class DairyGame
         var b = Blocked();
         if (b != null) return b;
         if (!CanCarry) return "Only farmers and the owner water the herd.";
-        if (!AtHome) return "Go to your dairy first.";
+        if (!AtHome && !VisitCare) return VisitCareWhy ?? "Go to your dairy first.";
         if (distance < 0 || distance > HandRange) return $"Get within {HandRange:0} yalms of {name} first.";
         if (waterReady.TryGetValue(id, out var t) && t > now) return $"{name} can be watered again in {Wait(TimeSpan.FromSeconds(t - now))}.";
         var (mins, pct) = TargetNeeds(id);
@@ -2551,7 +2589,7 @@ public sealed partial class DairyGame
         Net.FeedBin("water", id, () =>
         {
             AddFarmerXp(Catalog.FeedXp);
-            EarnDairyXp(2);
+            if (AtHome) EarnDairyXp(2);   // visiting: the host dairy gets it (the server)
             Say($"You bring {name} fresh water: Watered +{Catalog.FarmerWater * 100:0}% for {Catalog.NeedMinutes:0} minutes. +{Catalog.FeedXp} farmer xp", 1);
         }, e =>
         {
@@ -2577,7 +2615,7 @@ public sealed partial class DairyGame
             binFeeding = false;
             binReady[id] = now + Catalog.NeedCooldownMinutes * 60;
             AddFarmerXp(Catalog.FeedXp);
-            EarnDairyXp(2);
+            if (AtHome) EarnDairyXp(2);   // visiting: the host dairy gets it (the server)
             Say($"You feed {name} {Catalog.MadeName(item).ToLowerInvariant()} from the feed bin. +{Catalog.FeedXp} farmer xp", 1);
         }, e =>
         {
@@ -2735,7 +2773,7 @@ public sealed partial class DairyGame
             groomReady[cowId] = now + 15 * 60;
             AddFarmerXp(Catalog.GroomXp);
             F.DayGrooms++;
-            EarnDairyXp(2);
+            if (AtHome) EarnDairyXp(2);   // visiting: the host dairy gets it (the server)
             Say($"You groom {cowName}: Happy +{Catalog.GroomHappy * 100:0}% and Comfy +{Catalog.GroomComfy * 100:0}% for {Catalog.NeedMinutes:0} minutes. +{Catalog.GroomXp} farmer xp", 1);
         }, e =>
         {

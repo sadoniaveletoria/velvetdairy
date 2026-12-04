@@ -23,6 +23,11 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.19", "Visiting farmers can help", new[]
+        {
+            "Farmers visiting a public dairy can care for its herd: in Herd Care they see its cows and bulls there and can groom, water and feed them from that dairy's feed bin, and they can clean its stalls (Farmer > Clean the stalls). The visiting farmer gets the farmer xp; the dairy they help gets the dairy xp.",
+            "Owners of a public dairy can turn it off: Dairies > your listing, \"Visiting farmers can care for our herd\" (on by default).",
+        }),
         new("0.9.99.18", "The milk cooler", new[]
         {
             "Every dairy has a milk cooler that holds 20 bottles. Farmers and the owner fill it from the dairy's milk tank in the Kitchen (8 oz a bottle, +2 farmer xp each).",

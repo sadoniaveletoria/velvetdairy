@@ -769,6 +769,15 @@ public sealed partial class MainWindow
 
         var b = F.ListPublic;
         if (ImGui.Checkbox("Public: show the address so anyone can visit and deliver", ref b)) { F.ListPublic = b; changed = true; }
+        if (owner && F.ListPublic && G.Net.Progress != null)
+        {
+            // Saved straight away (not with the rest of the listing)
+            var vc = G.Net.Progress.VisitorCare;
+            if (ImGui.Checkbox("Visiting farmers can care for our herd##visitcare", ref vc)) G.Net.SetVisitorCare(vc, e => G.Notify(e, 2));
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(Units.Text("Farmers from other dairies visiting yours can groom, water and feed your cows and bulls from your feed bin, and clean your stalls. They get the farmer xp; your dairy gets the dairy xp."));
+        }
+
         b = F.ListShowName;
         if (ImGui.Checkbox("Show my character name as the owner", ref b)) { F.ListShowName = b; changed = true; }
 

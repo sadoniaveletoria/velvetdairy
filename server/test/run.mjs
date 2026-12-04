@@ -1190,6 +1190,21 @@ await test("farmers drop milk off at any other dairy, capped a day by farmer lev
   await call(host, "POST", `/v1/members/${host.id}/roles`, { add: "cow" });
   assert.equal((await call(host, "POST", "/v1/cooler/take")).data.bottles, 1, "a cow takes one");
   assert.equal((await call(fred, "POST", "/v1/cooler/take")).status, 403, "not their dairy's cow");
+  // A visiting farmer cares for a public dairy's herd: the host gets the dairy xp
+  await beat(host, { houseId: HB, awake: true });
+  await beat(fred, { houseId: HB, awake: true });
+  const herd = (await call(fred, "GET", "/v1/visit/herd")).data;
+  assert.equal(herd.care, true, "on by default");
+  assert.ok(herd.members.some(m => m.id === host.id), "the host's cow is listed: " + JSON.stringify(herd.members.map(m => m.name)));
+  const hostXp = () => sqlite.prepare("SELECT xp FROM dairy_progress WHERE dairy_id = (SELECT id FROM dairies WHERE name = 'Far Pasture')").get().xp;
+  const xp0 = hostXp();
+  assert.equal((await call(fred, "POST", "/v1/groom", { cow: host.id })).status, 200, "a visiting farmer grooms");
+  assert.equal((await call(fred, "POST", "/v1/feedbin/feed", { item: "water", to: host.id })).status, 200, "and waters");
+  assert.equal(hostXp(), xp0 + 4, "the host dairy gets the dairy xp");
+  assert.equal((await call(host, "POST", "/v1/dairy/visitor-care", { on: false })).data.visitorCare, false);
+  assert.match((await call(fred, "POST", "/v1/feedbin/feed", { item: "hay", to: host.id })).data.error, /doesn't let visiting farmers/, "the owner can turn it off");
+  assert.equal((await call(fred, "GET", "/v1/visit/herd")).data.care, false);
+  await call(host, "POST", "/v1/dairy/visitor-care", { on: true });
   await call(host, "POST", "/v1/cooler/take");
   assert.match((await call(host, "POST", "/v1/cooler/take")).data.error, /empty/);
   sqlite.prepare("UPDATE dairy_tank SET oz = oz + 16 WHERE grade = 0 AND dairy_id = (SELECT id FROM dairies WHERE name = 'Far Pasture')").run();

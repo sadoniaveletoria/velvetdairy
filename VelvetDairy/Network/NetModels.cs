@@ -362,7 +362,8 @@ public sealed class DairyProgress
     public List<StallSpare> StallSpares { get; set; } = new();
     public int Cooler { get; set; }                  // bottles in the dairy's milk cooler (free for its cows and bulls)
     public int CoolerMax { get; set; } = 20;
-    public int CoolerOz { get; set; } = 8;           // milk from the tank for each bottle   // stalls the owner removed: placing one again is free
+    public int CoolerOz { get; set; } = 8;           // milk from the tank for each bottle
+    public bool VisitorCare { get; set; } = true;    // farmers visiting (a public dairy) can care for the herd   // stalls the owner removed: placing one again is free
     public List<Donor> Donors { get; set; } = new();
     public DairyTank? Tank { get; set; }
     public BellInfo? Bell { get; set; }
@@ -748,6 +749,16 @@ public sealed class AcceptReply
     public string Dairy { get; set; } = "";
     public string Role { get; set; } = "";
     public string? Left { get; set; }
+}
+
+/// <summary>A public dairy you're visiting as a farmer: its herd there now, its feed bin and stalls (to care for them).</summary>
+public sealed class VisitHerd
+{
+    public string Dairy { get; set; } = "";
+    public bool Care { get; set; }                   // its owner lets visiting farmers care for the herd
+    public List<MemberInfo> Members { get; set; } = new();
+    public List<string> FeedBin { get; set; } = new();
+    public List<StallInfo> Stalls { get; set; } = new();
 }
 
 public sealed class CoolerReply

@@ -310,6 +310,13 @@ CREATE TABLE IF NOT EXISTS stall_clean (
   by_name   TEXT NOT NULL DEFAULT ''
 );
 
+-- Owner settings that don't fit on dairies. visitor_care: farmers visiting this public dairy can groom, water and
+-- feed its herd and clean its stalls (on unless the owner turns it off)
+CREATE TABLE IF NOT EXISTS dairy_settings (
+  dairy_id     TEXT PRIMARY KEY,
+  visitor_care INTEGER NOT NULL DEFAULT 1
+);
+
 -- The dairy's milk cooler: bottles farmers fill from the milk tank, free for its cows and bulls to drink (up to 20)
 CREATE TABLE IF NOT EXISTS dairy_cooler (
   dairy_id TEXT PRIMARY KEY,

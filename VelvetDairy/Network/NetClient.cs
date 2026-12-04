@@ -810,6 +810,32 @@ public sealed class NetClient : IDisposable
     public void SetBots(bool on, Action ok, Action<string> failed) =>
         Call<object>("POST", "/v1/dev/bots", new { on }, _ => { nextMine = 0; ok(); }, failed);
 
+    /// <summary>The public dairy you're visiting as a farmer (its herd, feed bin and stalls). Null when not visiting.</summary>
+    public VisitHerd? Visit { get; private set; }
+    private double nextVisit;
+
+    /// <summary>Kept fresh every 10 seconds while you visit a public dairy as a farmer.</summary>
+    public void RefreshVisit(bool visiting)
+    {
+        if (!visiting)
+        {
+            Visit = null;
+            return;
+        }
+
+        if (Now < nextVisit) return;
+        nextVisit = Now + 10;
+        Call<VisitHerd>("GET", "/v1/visit/herd", null, r => Visit = r.Dairy.Length > 0 ? r : null, _ => { });
+    }
+
+    /// <summary>The owner: whether farmers visiting their (public) dairy can care for its herd.</summary>
+    public void SetVisitorCare(bool on, Action<string> failed) =>
+        Call<object>("POST", "/v1/dairy/visitor-care", new { on }, _ =>
+        {
+            if (Progress != null) Progress.VisitorCare = on;
+            RefreshMine();
+        }, failed);
+
     /// <summary>Farmers and the owner: fill the milk cooler's bottles from the dairy tank (as many as fit and the tank has).</summary>
     public void FillCooler(Action<CoolerReply> ok, Action<string> failed) =>
         Call<CoolerReply>("POST", "/v1/cooler/fill", new { }, r =>
