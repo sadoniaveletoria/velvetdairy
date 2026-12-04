@@ -223,6 +223,7 @@ public sealed partial class DairyGame
         var quotaBefore = QuotaReached;
         F.Stats.TotalSeedOz += collected;
         F.DaySeedOz += collected;
+        var overtime = PayOvertime(true);
         EarnDairyXp(milkEquivalent * (hand ? 1.5f : 1f));
         if (Networked && (F.NetMember != null || Where.Guest) && Where.InDairy) pendingSeedPump += collected;
         Cow.SeedLastMilkedUtc = DateTime.UtcNow;
@@ -238,6 +239,6 @@ public sealed partial class DairyGame
         }
 
         AddBullXp(xp);
-        return $"{Units.Oz(collected, "0.##")} of seed as a Grade {Grades.Name(s.SeedGrade)} bull. +{xp} bull xp" + QuotaNote(quotaBefore);
+        return $"{Units.Oz(collected, "0.##")} of seed as a Grade {Grades.Name(s.SeedGrade)} bull. +{xp} bull xp" + (overtime > 0 ? $", +{overtime} coins overtime" : "") + QuotaNote(quotaBefore);
     }
 }

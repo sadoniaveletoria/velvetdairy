@@ -253,7 +253,12 @@ public sealed partial class MainWindow
         var more = G.HasSecondQuota
             ? $" Bull quota: {Units.Oz(F.DaySeedOz, "0.##")} / {Units.Oz(G.BullQuotaNeed, "0.##")} of seed, pays {G.BullQuotaCoins:N0} (claim it in Today's goals)."
             : "";
-        return (title, $"Pays {G.QuotaCoins:N0} coins when you claim it. A farmer or the owner sets how much; it resets at midnight Central.{more}");
+        var overtime = G.QuotaReached
+            ? G.QuotaInSeed
+                ? $" Overtime: {Units.Oz(G.SeedOvertimeOz, "0.##")} of {Units.Oz(Catalog.OvertimeMaxSeed, "0")} past it, {F.DaySeedOvertimeCoins:N0} coins."
+                : $" Overtime: {Units.Oz(G.OvertimeOz, "0.#")} of {Units.Oz(Catalog.OvertimeMaxOz, "0")} past it, {F.DayOvertimeCoins:N0} coins."
+            : $" Past it, overtime pays {Catalog.OvertimeCoinsPerOz:0} coins an oz (up to {Units.Oz(Catalog.OvertimeMaxOz, "0")} more).";
+        return (title, $"Pays {G.QuotaCoins:N0} coins when you claim it. A farmer or the owner sets how much; it resets at midnight Central.{overtime}{more}");
     }
 
     /// <summary>How tall the quota card needs to be for its words and buttons at this width (the ring at its biggest).</summary>

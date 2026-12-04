@@ -271,7 +271,15 @@ public sealed partial class DairyGame
             switch (i.Kind)
             {
                 case "payout":
-                    // Payouts come from farmer work: hand milking shares (game-made, grade 1) and coins from other players
+                    // Grade 2: game-made pay for a cow or bull (a contract share, a weekly award): no farmer xp
+                    if (i.Grade == 2)
+                    {
+                        Earn(i.Coins);
+                        if (i.Note.Length > 0) Say($"{i.Note} +{i.Coins:N0} coins.", 1);
+                        break;
+                    }
+
+                    // Payouts from farmer work: hand milking shares (game-made, grade 1) and coins from other players
                     if (i.Grade == 1) Earn(i.Coins);
                     else Receive(i.Coins);
                     AddFarmerXp(Math.Max(5, i.Coins / 8));
@@ -1374,6 +1382,79 @@ public sealed partial class DairyGame
         return true;
     }
 
+    // ----- The milk cooler: bottles farmers fill from the dairy tank, free food for its cows and bulls -----
+
+    /// <summary>A cooler bottle's Fed bonus: the same as the lowest feed in the feed bin.</summary>
+    public static float CoolerFed => Catalog.Feed.Where(f => Catalog.IsBinFeed(f.Id) && f.Fed > 0).Min(f => f.Fed);
+    public int CoolerBottles => Net.Progress?.Cooler ?? 0;
+    public int CoolerMax => Net.Progress?.CoolerMax ?? 20;
+    private bool coolerBusy;
+
+    public string? CoolerProblem()
+    {
+        if (!Networked || F.NetMember == null) return "The milk cooler is in a networked dairy.";
+        if (!Producer) return "The milk cooler is for the dairy's cows and bulls.";
+        var p = CareProblem();
+        if (p != null) return p;
+        if (CoolerBottles <= 0) return "The milk cooler is empty. A farmer or the owner fills it from the milk tank in the Kitchen.";
+        if (!CanTakeBonus("Fed", CoolerFed)) return FullText("Fed", Cow.Hunger);
+        return null;
+    }
+
+    /// <summary>A cow or bull drinks a bottle from the dairy's milk cooler: free, Fed at the lowest feed's bonus.</summary>
+    public bool DrinkCoolerBottle()
+    {
+        var p = coolerBusy ? "Just a moment..." : CoolerProblem();
+        if (p != null) return Fail(p);
+        coolerBusy = true;
+        Net.TakeCooler(r =>
+        {
+            coolerBusy = false;
+            if (!TakeBonus("Fed", CoolerFed)) return;
+            CareDone($"You drink a bottle from the milk cooler: Fed +{CoolerFed * 100:0}%. {r.Bottles} left in it.");
+        }, e =>
+        {
+            coolerBusy = false;
+            Fail(e);
+        });
+        return true;
+    }
+
+    public string? FillCoolerProblem()
+    {
+        if (Blocked() != null) return Blocked();
+        if (!Networked || F.NetMember == null) return "The milk cooler is in a networked dairy.";
+        if (!CanCarry) return "Only farmers and the owner fill the milk cooler.";
+        if (!AtHome) return "Go to your dairy to fill its milk cooler.";
+        if (CoolerBottles >= CoolerMax) return $"The milk cooler is full ({CoolerMax} bottles).";
+        var oz = Net.Progress?.CoolerOz ?? 8;
+        if ((Net.Progress?.Tank?.Total ?? 0) < oz) return $"Each bottle takes {Units.Oz(oz)} from the milk tank.";
+        return null;
+    }
+
+    public void FillCooler()
+    {
+        var p = coolerBusy ? "Just a moment..." : FillCoolerProblem();
+        if (p != null)
+        {
+            Fail(p);
+            return;
+        }
+
+        coolerBusy = true;
+        Net.FillCooler(r =>
+        {
+            coolerBusy = false;
+            var xp = r.Filled * Catalog.CoolerXp;
+            AddFarmerXp(xp);
+            Say($"You fill {r.Filled} bottle{(r.Filled == 1 ? "" : "s")} for the milk cooler ({r.Bottles} in it now). +{xp} farmer xp", 1);
+        }, e =>
+        {
+            coolerBusy = false;
+            Fail(e);
+        });
+    }
+
     /// <summary>Settle in on furniture in your dairy for the Comfy bonus.</summary>
     public string? RestProblem()
     {
@@ -1743,6 +1824,7 @@ public sealed partial class DairyGame
         var quotaBefore = QuotaReached;
         F.Stats.TotalOz += collected;
         F.DayOz += collected;
+        var overtime = PayOvertime(false);
         F.Stats.BestGrade = Math.Max(F.Stats.BestGrade, s.Grade);
         EarnDairyXp(collected * (s.Kind == SessionKind.Hand ? 1.5f : 1f));
         if (Networked && (F.NetMember != null || Where.Guest) && Where.InDairy) pendingPump[Math.Clamp(s.Grade, 0, 4)] += collected;
@@ -1763,7 +1845,7 @@ public sealed partial class DairyGame
         }
 
         AddXp(xp);
-        return $"{Units.Oz(collected, "0.#")} as a Grade {Grades.Name(s.Grade)} cow. +{xp} xp" + QuotaNote(quotaBefore);
+        return $"{Units.Oz(collected, "0.#")} as a Grade {Grades.Name(s.Grade)} cow. +{xp} xp" + (overtime > 0 ? $", +{overtime} coins overtime" : "") + QuotaNote(quotaBefore);
     }
 
     // =================================================================
@@ -3161,11 +3243,18 @@ public sealed partial class DairyGame
         {
             if (Stalls.Count >= MaxStalls) return $"A dairy can have up to {MaxStalls} stalls.";
             var price = Net.Progress?.NextStallPrice ?? 0;
-            if (price > (Net.Progress?.Fund ?? 0)) return $"The next stall costs {price} coins from the dairy fund.";
+            if (SpareStalls == 0 && price > (Net.Progress?.Fund ?? 0)) return $"The next stall costs {price} coins from the dairy fund.";
         }
         else if (Stalls.Count >= MaxStalls) return $"You have {MaxStalls} stall(s). Buy a Stall kit for more.";
         return null;
     }
+
+    /// <summary>Stalls the owner took down and kept (networked): the next ones placed go up free, at their tier.</summary>
+    public int SpareStalls => Net.Progress?.StallSpares.Sum(x => x.N) ?? 0;
+
+    /// <summary>"1 Comfort, 2 Basic": the spare stalls by tier, best first.</summary>
+    public string SpareStallsText => string.Join(", ", (Net.Progress?.StallSpares ?? new()).Where(x => x.N > 0)
+        .Select(x => $"{x.N} {Catalog.StallTierNames[Math.Clamp(x.Tier, 1, 4)]}"));
 
     public bool AddStallHere()
     {
@@ -3175,7 +3264,9 @@ public sealed partial class DairyGame
         if (Networked)
         {
             var name = $"Stall {Stalls.Count + 1}";
-            Net.AddStall(name, me.Position.X, me.Position.Y, me.Position.Z, MaxStalls, () => Say($"{name} is set up here for everyone in your dairy.", 1), e => Fail(e));
+            Net.AddStall(name, me.Position.X, me.Position.Y, me.Position.Z, MaxStalls, r => Say(r.Free
+                ? $"{name} is set up here, free: one you'd taken down, still {Catalog.StallTierNames[Math.Clamp(r.Tier, 1, 4)]}."
+                : $"{name} is set up here for everyone in your dairy.", 1), e => Fail(e));
             return true;
         }
 
@@ -4247,6 +4338,34 @@ public sealed partial class DairyGame
         F.DayCowsMilked = 0;
         F.DayBreeds = 0;
         F.DaySeedOz = 0;
+        F.DayOvertimeCoins = 0;
+        F.DaySeedOvertimeCoins = 0;
+    }
+
+    // ----- Overtime: what you give past your quota pays a smaller rate, up to a limit a day -----
+
+    /// <summary>Oz of milk past your quota today that pay overtime (0 to OvertimeMaxOz).</summary>
+    public float OvertimeOz => ProducesMilk ? Math.Clamp(F.DayOz - CowQuotaNeed, 0, Catalog.OvertimeMaxOz) : 0;
+    public float SeedOvertimeOz => ProducesSeed ? Math.Clamp(F.DaySeedOz - BullQuotaNeed, 0, Catalog.OvertimeMaxSeed) : 0;
+
+    /// <summary>Overtime coins earned so far today (what's been paid).</summary>
+    private int OvertimeDue => (int)Math.Floor(OvertimeOz * Catalog.OvertimeCoinsPerOz * Catalog.QuotaGradeMult[Math.Clamp(CurrentGrade, 0, 4)] * PriceBonus * DairyPayBonus);
+    private int SeedOvertimeDue => (int)Math.Floor(SeedOvertimeOz * Catalog.OvertimeCoinsPerSeedOz * Catalog.QuotaGradeMult[Math.Clamp(SeedGrade, 0, 4)] * SeedPayBonus * DairyPayBonus);
+
+    /// <summary>Pays the overtime earned since last time (called after each milking). Returns the coins, for the message.</summary>
+    private int PayOvertime(bool seed)
+    {
+        var due = seed ? SeedOvertimeDue : OvertimeDue;
+        var paid = seed ? F.DaySeedOvertimeCoins : F.DayOvertimeCoins;
+        if (due <= paid) return 0;
+        var first = paid == 0;
+        if (seed) F.DaySeedOvertimeCoins = due;
+        else F.DayOvertimeCoins = due;
+        Earn(due - paid);
+        if (first)
+            Say(seed ? $"Bull quota met: seed past it now pays overtime, up to {Units.Oz(Catalog.OvertimeMaxSeed, "0")} more today."
+                     : $"Quota met: milk past it now pays overtime ({Catalog.OvertimeCoinsPerOz:0} coins an oz at Grade C), up to {Units.Oz(Catalog.OvertimeMaxOz, "0")} more today.", 1);
+        return due - paid;
     }
 
     // =================================================================

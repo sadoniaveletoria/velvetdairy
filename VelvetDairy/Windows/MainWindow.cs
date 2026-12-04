@@ -1078,6 +1078,12 @@ public sealed partial class MainWindow : Window
         var wetFull = !G.CanTakeBonus("Watered", Catalog.TroughBonus);
         cells.Add(("##drink", "water", "Drink", wetFull ? "Watered bonus going" : wcd > TimeSpan.Zero ? $"Ready in {DairyGame.Wait(wcd)}" : $"Free · Watered +{Catalog.TroughBonus * 100:0}%",
             "Drink", "blue", ok && wcd <= TimeSpan.Zero && !wetFull, problem ?? (wetFull ? "Your Watered bonus is going. Drink again once it runs out (a bigger one, like a farmer's fresh water, can still take over)." : $"Free. Watered +{Catalog.TroughBonus * 100:0}% for {G.FillMinutesNow} minutes."), () => G.Drink()));
+        if (G.Networked && G.Producer)
+        {
+            var cp = G.CoolerProblem();
+            cells.Add(("##cooler", "bottle", "Milk cooler", G.CoolerBottles <= 0 ? "Empty" : $"{G.CoolerBottles} left · Free · Fed +{DairyGame.CoolerFed * 100:0}%",
+                "Drink", "honey", cp == null, cp ?? $"Free: a bottle a farmer filled from the dairy's milk tank. Fed +{DairyGame.CoolerFed * 100:0}% (the same as the plainest feed).", () => G.DrinkCoolerBottle()));
+        }
         foreach (var item in Catalog.Feed)
         {
             if (!G.FeedUnlocked(item) || F.HiddenFeed!.Contains(item.Id)) continue;
@@ -1104,8 +1110,16 @@ public sealed partial class MainWindow : Window
             cells.Add(("##careshop", "clover", "No treats", G.Networked ? "Buy treats in the Shop" : "Buy feed in the Shop", "Shop", "cream", true, G.Networked ? "Buy treats and tonics. Farmers feed you from the dairy's feed bin." : "Buy feed and treats.", () => tab = TabShop));
 
         const float cellGap = 10f, cellH = 56f;
-        var fits = Math.Clamp((int)((width + cellGap) / (230 + cellGap)), 2, 6);
+        // Cards down to 175 px wide, so a small window still fits three (Drink, the milk cooler, then the rest)
+        var fits = Math.Clamp((int)((width + cellGap) / (175 + cellGap)), 2, 6);
         var more = cells.Count > fits ? cells.Count - (fits - 1) : 0;
+        // Only two fit: keep the two free ones (Drink and the milk cooler) over a "more in your pantry" card
+        if (more > 0 && fits == 2 && cells.Count > 1 && cells[1].Id == "##cooler")
+        {
+            cells.RemoveRange(2, cells.Count - 2);
+            more = 0;
+        }
+
         var perRow = more > 0 ? fits : Math.Min(fits, Math.Max(cells.Count, 3));   // at least three across, so a short row doesn't stretch
         var shown = more > 0 ? perRow - 1 : cells.Count;
         var cellW = (width - cellGap * (perRow - 1)) / perRow;
@@ -1224,6 +1238,12 @@ public sealed partial class MainWindow : Window
         if (Row("##drink", "water", "Drink", !G.CanTakeBonus("Watered", Catalog.TroughBonus) ? "Watered bonus going" : wcd > TimeSpan.Zero ? $"Ready in {DairyGame.Wait(wcd)}" : $"Free · Watered +{Catalog.TroughBonus * 100:0}% for {G.FillMinutesNow}m", "Drink", "blue",
                 ok && wcd <= TimeSpan.Zero && G.CanTakeBonus("Watered", Catalog.TroughBonus), problem, width))
             G.Drink();
+        if (G.Networked && G.Producer)
+        {
+            var cp = G.CoolerProblem();
+            if (Row("##coolerc", "bottle", "Milk cooler", G.CoolerBottles <= 0 ? "Empty" : $"{G.CoolerBottles} left · Free · Fed +{DairyGame.CoolerFed * 100:0}%", "Drink", "honey", cp == null, cp, width))
+                G.DrinkCoolerBottle();
+        }
 
         var shown = 0;
         foreach (var item in Catalog.Feed)
@@ -1895,7 +1915,9 @@ public sealed partial class MainWindow : Window
             var pr = G.Net.Progress;
             Ui.Wrapped(G.IsOwner
                 ? $"A stall is a seat in your dairy or its private place: a chair, bench or bed. Sit on it and press Add. " +
-                  $"Put as many as you like wherever you like (up to {G.MaxStalls}); the next costs {pr?.NextStallPrice ?? 0:N0} coins from the dairy fund, and each one costs more than the last."
+                  (G.SpareStalls > 0
+                      ? $"Put as many as you like wherever you like (up to {G.MaxStalls}). You have {G.SpareStalls} you took down ({G.SpareStallsText}): the next {(G.SpareStalls == 1 ? "one goes" : "ones go")} up free, at {(G.SpareStalls == 1 ? "its" : "their")} tier, best first."
+                      : $"Put as many as you like wherever you like (up to {G.MaxStalls}); the next costs {pr?.NextStallPrice ?? 0:N0} coins from the dairy fund, and each one costs more than the last. A stall you remove is kept: placing one again is free.")
                 : "Your dairy's stalls. Sit on one to get milked.", Theme.InkSoft, width);
         }
         else Ui.Wrapped($"A stall is a seat in your dairy: a chair, bench or bed. Sit on it and press Add. You can have {G.MaxStalls}.", Theme.InkSoft, width);
@@ -1919,7 +1941,9 @@ public sealed partial class MainWindow : Window
             {
                 var mp = G.MoveStallProblem(s);
                 buttons.Add(new Btn($"##mvstall{s.Id}", "Move here", "blue", mp == null, mp ?? "Move this stall to the seat you're sitting on. It keeps its name and tier."));
-                buttons.Add(new Btn($"##rmstall{s.Id}", "Remove", "cream", true, "Forget this stall."));
+                buttons.Add(new Btn($"##rmstall{s.Id}", "Remove", "cream", true, G.Networked
+                    ? "Take this stall down. It's kept: the next stall you place goes up free, at its tier. (To move it, sit on the new seat and use Move here.)"
+                    : "Forget this stall."));
                 if (G.Networked)
                     buttons.Add(new Btn($"##brstall{s.Id}", s.Breed ? "Make it milk" : "Make it breed", s.Breed ? "cream" : "rose", true,
                         s.Breed ? "Switch it back to a milking stall." : $"Switch it to a breeding stall: it stops milking, and a cow who sits in it for {DairyGame.BreedStallMinutes} minutes is bred, using {Units.Oz(DairyGame.BreedStallSeedOz)} of the dairy's seed."));
@@ -1959,7 +1983,8 @@ public sealed partial class MainWindow : Window
         if (G.Networked && !G.IsOwner) return;
         var problem = G.StallHereProblem();
         Gap(4);
-        if (Ui.Button("##addstall", "Add the seat I'm on", new Vector2(220, 36), "rose", problem == null, problem)) G.AddStallHere();
+        if (Ui.Button("##addstall", G.SpareStalls > 0 ? "Add the seat I'm on (free)" : "Add the seat I'm on", new Vector2(220, 36), "rose", problem == null,
+                problem ?? (G.SpareStalls > 0 ? $"Puts back one you took down, free ({G.SpareStallsText}; the best first)." : null))) G.AddStallHere();
     }
 
     private void DrawFarmhands(float width)

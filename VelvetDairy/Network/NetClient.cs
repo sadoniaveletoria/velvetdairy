@@ -810,6 +810,27 @@ public sealed class NetClient : IDisposable
     public void SetBots(bool on, Action ok, Action<string> failed) =>
         Call<object>("POST", "/v1/dev/bots", new { on }, _ => { nextMine = 0; ok(); }, failed);
 
+    /// <summary>Farmers and the owner: fill the milk cooler's bottles from the dairy tank (as many as fit and the tank has).</summary>
+    public void FillCooler(Action<CoolerReply> ok, Action<string> failed) =>
+        Call<CoolerReply>("POST", "/v1/cooler/fill", new { }, r =>
+        {
+            if (Progress != null)
+            {
+                Progress.Cooler = r.Bottles;
+                if (Progress.Tank != null) RefreshMine();
+            }
+
+            ok(r);
+        }, failed);
+
+    /// <summary>A cow or bull takes one bottle from the milk cooler (free).</summary>
+    public void TakeCooler(Action<CoolerReply> ok, Action<string> failed) =>
+        Call<CoolerReply>("POST", "/v1/cooler/take", new { }, r =>
+        {
+            if (Progress != null) Progress.Cooler = r.Bottles;
+            ok(r);
+        }, failed);
+
     /// <summary>Drops milk off at the other dairy you're standing in (no order needed): their tank gets it, the Grand Creamery pays you.</summary>
     public void DeliverHere(int oz, int level, Action<DropReply> ok, Action<string> failed) =>
         Call<DropReply>("POST", "/v1/deliver", new { oz, grade = 0, level }, r => { Poke(); ok(r); }, failed);
@@ -1034,14 +1055,19 @@ public sealed class NetClient : IDisposable
 
     // ----- Stalls -----
 
-    public void AddStall(string name, float x, float y, float z, int limit, Action ok, Action<string> failed) =>
-        Call<IdReply>("POST", "/v1/stalls", new { name, x, y, z, limit }, _ =>
+    public void AddStall(string name, float x, float y, float z, int limit, Action<AddStallReply> ok, Action<string> failed) =>
+        Call<AddStallReply>("POST", "/v1/stalls", new { name, x, y, z, limit }, r =>
         {
             Poke();
-            ok();
+            RefreshMine();
+            ok(r);
         }, failed);
 
-    public void RemoveStall(string id, Action<string> failed) => Call<object>("DELETE", $"/v1/stalls/{id}", null, _ => Poke(), failed);
+    public void RemoveStall(string id, Action<string> failed) => Call<object>("DELETE", $"/v1/stalls/{id}", null, _ =>
+    {
+        Poke();
+        RefreshMine();
+    }, failed);
 
     /// <summary>Owner: moves a stall to a new seat (keeps its name and tier).</summary>
     public void CleanStall(string id, Action<long> ok, Action<string> failed) =>
