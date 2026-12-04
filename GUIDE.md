@@ -93,6 +93,10 @@ What makes the payment bigger:
 - **Wearables** (free level rewards): Show ribbon +5%, Gold-cap bottles +10%, Silk halter +3%, Velvet bell +5%, Velvet champion sash +10%, Heirloom bell +3%, Royal halter +3%.
 - **The dairy's level**: +2% per dairy level.
 
+**Helping at other dairies:**
+
+- **Visiting farmers can help:** at a public dairy, a visiting farmer sees its cows and bulls in Herd Care and can groom, water and feed them from that dairy's feed bin, and clean its stalls. They get the farmer XP; the dairy they help gets the dairy XP. The owner can turn it off (Dairies > your listing: "Visiting farmers can care for our herd").
+
 **Feeding yourself for free:**
 
 - **The milk cooler:** farmers and the owner fill it in the Kitchen with bottles from the dairy's milk tank (8 oz each, up to 20 bottles, +2 farmer XP a bottle). Cows and bulls drink a bottle to feed themselves for free: **Fed +8%**, the same as the plainest feed. It's the only free way to feed yourself.
