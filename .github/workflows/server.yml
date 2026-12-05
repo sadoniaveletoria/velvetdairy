@@ -25,6 +25,11 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Build Milkers Stats
+        # The Discord Activity's script, bundled with the Discord SDK into the worker (server/src/activity-app.gen.js)
+        working-directory: server/activity
+        run: npm install --no-audit --no-fund --silent && node build.mjs
+
       - name: Test
         run: node --no-warnings server/test/run.mjs
 
@@ -74,8 +79,6 @@ jobs:
           DISCORD_CLIENT_SECRET: ${{ secrets.DISCORD_CLIENT_SECRET }}
         run: |
           set -e
-          # Milkers Stats (the Discord Activity): bundle its script with the Discord SDK into the worker
-          (cd activity && npm install --no-audit --no-fund --silent && node build.mjs)
           npx --yes wrangler@4 deploy | tee deploy.log
           # The Discord bot's key for handing out restore codes (repository secret MILKERS_BOT_KEY; the bot's .env has the same)
           if [ -n "$BOT_KEY" ]; then printf '%s' "$BOT_KEY" | npx --yes wrangler@4 secret put BOT_KEY; fi
