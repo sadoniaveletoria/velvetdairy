@@ -1941,7 +1941,11 @@ async function activityApi(request, env, url, what) {
       body: new URLSearchParams({ client_id: env.DISCORD_CLIENT_ID, client_secret: env.DISCORD_CLIENT_SECRET, grant_type: "authorization_code", code: String(b.code || "") }),
     });
     const t = await r.json().catch(() => ({}));
-    if (!r.ok || !t.access_token) fail(401, "Discord didn't sign you in. Close and open Milkers Stats again.");
+    if (!r.ok || !t.access_token) {
+      // Discord's own reason (never the secret), so a wrong app id or secret shows up on the page
+      const why = [r.status, t.error, t.error_description || t.message].filter(Boolean).join(": ");
+      fail(401, `Discord didn't sign you in (${why}). Close and open Milkers Stats again.`);
+    }
     return { access_token: t.access_token };
   }
   if (what === "config") return { clientId: env.DISCORD_CLIENT_ID || "" };
