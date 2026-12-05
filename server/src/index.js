@@ -414,6 +414,8 @@ async function route(request, env) {
     ["POST", /^\/v1\/dairy\/fund$/, () => donate(env, me, request)],
     ["POST", /^\/v1\/dairy\/tank\/take$/, () => takeFromTank(env, me, request)],
     ["POST", /^\/v1\/cooler\/fill$/, () => fillCooler(env, me, request)],
+    ["GET", /^\/v1\/visit\/herd$/, () => visitHerd(env, me)],
+    ["POST", /^\/v1\/dairy\/visitor-care$/, () => setVisitorCare(env, me, request)],
     ["POST", /^\/v1\/cooler\/take$/, () => takeCooler(env, me)],
     ["POST", /^\/v1\/handpay$/, () => handPay(env, me, request)],
     ["POST", /^\/v1\/dairy\/notice$/, () => postNotice(env, me, request)],
@@ -1224,7 +1226,7 @@ async function progressOut(env, dairyId, stallCount) {
     xp: p.xp, level: p.level, levelXp: Math.min(p.xp, xpToReach(p.level)), nextXp: p.level >= MAX_LEVEL ? null : xpToReach(p.level + 1),
     fund: p.fund, weekXp: p.weekXp, week: weekKey(),
     stallSlots: stallSlots(p.level), maxTier: maxTier(p.level), nextStallPrice: stallPrice(stallCount), tierPrices: TIER_PRICE,
-    cooler: await coolerOf(env, dairyId), coolerMax: COOLER_MAX, coolerOz: COOLER_OZ,
+    cooler: await coolerOf(env, dairyId), coolerMax: COOLER_MAX, coolerOz: COOLER_OZ, visitorCare: await visitorCareOn(env, dairyId),
     // Stalls removed and kept: placing a stall uses the best of these first, free
     stallSpares: (await env.DB.prepare("SELECT tier, n FROM stall_spares WHERE dairy_id = ? AND n > 0 ORDER BY tier DESC").bind(dairyId).all()).results,
     donors: donors.map(x => ({ name: x.name, coins: x.coins })),
@@ -1667,8 +1669,8 @@ async function cleanStall(env, me, id) {
   const mem = await membership(env, me.id);
   if (!mem) fail(400, "Join a dairy first.");
   if (!mem.is_owner && !hasRole(mem, "farmer")) fail(403, "Only farmers and the owner clean stalls.");
-  if (!inOwnDairy(me, mem)) fail(400, "Go to your dairy to clean its stalls.");
-  const s = await env.DB.prepare("SELECT id FROM stalls WHERE id = ? AND dairy_id = ?").bind(id, mem.dairy_id).first();
+  const at = await careDairy(env, me, mem, "clean its stalls");
+  const s = await env.DB.prepare("SELECT id FROM stalls WHERE id = ? AND dairy_id = ?").bind(id, at.id).first();
   if (!s) fail(404, "That stall is gone.");
   const t = now();
   const u = await env.DB.prepare("SELECT cleaned, used, tracked FROM stall_use WHERE stall_id = ?").bind(id).first();
@@ -1678,9 +1680,10 @@ async function cleanStall(env, me, id) {
   const until = t + CLEAN_SECONDS;
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO stall_clean (stall_id, dairy_id, until, by_name) VALUES (?, ?, ?, ?)
-      ON CONFLICT(stall_id) DO UPDATE SET until = excluded.until, by_name = excluded.by_name`).bind(id, mem.dairy_id, until, mem.name || ""),
+      ON CONFLICT(stall_id) DO UPDATE SET until = excluded.until, by_name = excluded.by_name`).bind(id, at.id, until, mem.name || ""),
     env.DB.prepare(`INSERT INTO stall_use (stall_id, dairy_id, cleaned) VALUES (?, ?, ?)
-      ON CONFLICT(stall_id) DO UPDATE SET cleaned = excluded.cleaned`).bind(id, mem.dairy_id, t),
+      ON CONFLICT(stall_id) DO UPDATE SET cleaned = excluded.cleaned`).bind(id, at.id, t),
+    ...(at.own ? [] : [addXpStmt(env, at.id, VISIT_CARE_XP)]),
   ]);
   return { ok: true, until, cleanAgain: t + CLEAN_EVERY };
 }
@@ -1690,7 +1693,7 @@ async function groom(env, me, request) {
   const b = await body(request);
   const mem = await membership(env, me.id);
   if (!mem || !hasRole(mem, "farmer")) fail(403, "Only farmers groom cows and bulls.");
-  if (!inOwnDairy(me, mem)) fail(400, "Go to your dairy to groom its cows and bulls.");
+  const at = await careDairy(env, me, mem, "groom its cows and bulls");
   const cowId = String(b.cow || "");
   if (cowId === me.id) fail(400, "You can't groom yourself.");
   // Cows and bulls (bulls make seed with the same needs, so grooming helps them the same way)
@@ -1698,15 +1701,16 @@ async function groom(env, me, request) {
   const cow = await env.DB.prepare(`SELECT install, name FROM memberships WHERE install = ? AND (${ROLE_SQL} OR ${ROLE_SQL})
       AND (dairy_id = ? OR (install IN (SELECT id FROM installs WHERE at_dairy = ? AND last_seen >= ?)
         AND EXISTS (SELECT 1 FROM dairies WHERE id = ? AND is_public = 1)))`)
-    .bind(cowId, "cow", "bull", mem.dairy_id, mem.dairy_id, now() - ONLINE_WINDOW, mem.dairy_id).first();
-  if (!cow) fail(400, "They aren't a cow or bull in your dairy (or visiting it).");
+    .bind(cowId, "cow", "bull", at.id, at.id, now() - ONLINE_WINDOW, at.id).first();
+  if (!cow) fail(400, "They aren't a cow or bull in this dairy (or visiting it).");
   const t = now();
-  const silk = await labCareFlag(env, mem.dairy_id, "silkbrush");   // Silk brushes (a lab find): a better groom
+  const silk = await labCareFlag(env, at.id, "silkbrush");   // Silk brushes (a lab find): a better groom
   const last = await env.DB.prepare("SELECT at FROM grooms WHERE farmer = ? AND cow = ?").bind(me.id, cow.install).first();
   if (last && t - last.at < GROOM_COOLDOWN) fail(400, `You can groom ${cow.name} again in ${Math.ceil((GROOM_COOLDOWN - (t - last.at)) / 60)} min.`);
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO grooms (farmer, cow, at) VALUES (?, ?, ?) ON CONFLICT(farmer, cow) DO UPDATE SET at = excluded.at`).bind(me.id, cow.install, t),
     inboxStmt(env, cow.install, "groom", 0, 0, silk, `${mem.name || "A farmer"} groomed you: Happy +${silk ? 8 : 6}% and Comfy +${silk ? 6 : 4}% for 20 minutes.`),
+    ...(at.own ? [] : [addXpStmt(env, at.id, VISIT_CARE_XP)]),
   ]);
   return { ok: true, next: t + GROOM_COOLDOWN };
 }
@@ -1896,6 +1900,64 @@ async function guestDairyOf(env, me, mem) {
   if (!me.at_dairy || me.last_seen < now() - ONLINE_WINDOW || (mem && me.at_dairy === mem.dairy_id)) return null;
   const d = await env.DB.prepare("SELECT * FROM dairies WHERE id = ? AND is_public = 1").bind(me.at_dairy).first();
   return d || null;
+}
+
+async function visitorCareOn(env, dairyId) {
+  const r = await env.DB.prepare("SELECT visitor_care FROM dairy_settings WHERE dairy_id = ?").bind(dairyId).first();
+  return r ? !!r.visitor_care : true;
+}
+
+// A visiting farmer's care (groom, water, feed, clean) gives the host dairy this much dairy xp (their own dairy none)
+const VISIT_CARE_XP = 2;
+
+/**
+ * Where a farmer is caring right now: their own dairy (own: true), or a public dairy they're visiting whose owner lets
+ * visiting farmers care for the herd (own: false). Null when neither. `what` names the care, for the error.
+ */
+async function careDairy(env, me, mem, what) {
+  if (inOwnDairy(me, mem)) return { id: mem.dairy_id, own: true };
+  const host = mem && hasRole(mem, "farmer") ? await guestDairyOf(env, me, mem) : null;
+  if (host && await visitorCareOn(env, host.id)) return { id: host.id, own: false, name: host.name };
+  if (host) fail(403, `${host.name}'s owner doesn't let visiting farmers care for their herd.`);
+  fail(400, `Go to your dairy (or a public dairy that lets visiting farmers help) to ${what}.`);
+}
+
+/** The owner turns visiting farmers' care for their herd on or off. */
+async function setVisitorCare(env, me, request) {
+  const b = await body(request);
+  const d = await ownedDairy(env, me);
+  const on = b.on === true;
+  await env.DB.prepare("INSERT INTO dairy_settings (dairy_id, visitor_care) VALUES (?, ?) ON CONFLICT(dairy_id) DO UPDATE SET visitor_care = excluded.visitor_care")
+    .bind(d.id, on ? 1 : 0).run();
+  return { ok: true, visitorCare: on };
+}
+
+/** A farmer visiting a public dairy: its cows and bulls there now, its feed bin and stalls (to care for them). */
+async function visitHerd(env, me) {
+  const mem = await membership(env, me.id);
+  const host = mem && hasRole(mem, "farmer") ? await guestDairyOf(env, me, mem) : null;
+  if (!host) return { dairy: "", care: false, members: [], feedBin: [], stalls: [] };
+  const care = await visitorCareOn(env, host.id);
+  const t = now();
+  const rows = (await env.DB.prepare(`
+      SELECT m.install, m.role, m.name, m.world_name, m.status, COALESCE(mk.until, 0) AS musk_until, i.last_seen, i.version, (m.dairy_id = ?) AS own
+      FROM installs i JOIN memberships m ON m.install = i.id LEFT JOIN musks mk ON mk.install = m.install
+      WHERE i.at_dairy = ? AND i.last_seen >= ? AND i.id != ?
+        AND (m.dairy_id = ? OR NOT EXISTS (SELECT 1 FROM memberships x WHERE x.install = i.id AND x.dairy_id = ?))
+      GROUP BY i.id`).bind(host.id, host.id, t - ONLINE_WINDOW, me.id, host.id, host.id).all()).results
+    .filter(m => hasRole(m, "cow") || hasRole(m, "bull"));
+  const stalls = (await env.DB.prepare("SELECT s.*, COALESCE(c.until, 0) AS clean_until, u.cleaned AS u_cleaned, u.used AS u_used, u.tracked AS u_tracked FROM stalls s LEFT JOIN stall_clean c ON c.stall_id = s.id LEFT JOIN stall_use u ON u.stall_id = s.id WHERE s.dairy_id = ? ORDER BY s.created")
+    .bind(host.id).all()).results;
+  return {
+    dairy: host.name, care,
+    members: rows.map(m => ({
+      id: m.install, name: m.name, world: m.world_name, role: primaryRole(m.role), roles: roleList(m.role), isOwner: false,
+      online: true, lastSeen: m.last_seen || 0, version: m.version || "", status: safeParse(m.status), here: true, guest: !m.own,
+      muskUntil: m.musk_until || 0,
+    })),
+    feedBin: await feedBinOf(env, host.id),
+    stalls: stalls.map(s => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, tier: s.tier, cleanUntil: s.clean_until > t ? s.clean_until : 0, ...stallUseOf(s) })),
+  };
 }
 
 /** Farmers and owners fill jugs from the dairy's tank to deliver to orders. */
@@ -2348,23 +2410,25 @@ async function binFeed(env, me, request) {
   if (!water && !FEED_BIN[item]) fail(400, "That isn't a feed.");
   const mem = await membership(env, me.id);
   if (!mem || !(hasRole(mem, "farmer") || mem.is_owner)) fail(403, "Only farmers and the owner feed from the feed bin.");
-  if (!inOwnDairy(me, mem)) fail(400, "Go to your dairy to use its feed bin.");
-  if (!water && !(await feedBinOf(env, mem.dairy_id)).includes(item)) fail(400, `The bin doesn't have ${FEED_BIN[item].name.toLowerCase()} yet.`);
+  const at = await careDairy(env, me, mem, water ? "water its cows and bulls" : "use its feed bin");
+  if (!water && !(await feedBinOf(env, at.id)).includes(item)) fail(400, `The bin doesn't have ${FEED_BIN[item].name.toLowerCase()} yet.`);
   const toId = String(b.to || "");
   const to = await env.DB.prepare(`SELECT install, name, role FROM memberships WHERE install = ?
       AND (dairy_id = ? OR (install IN (SELECT id FROM installs WHERE at_dairy = ? AND last_seen >= ?)
         AND EXISTS (SELECT 1 FROM dairies WHERE id = ? AND is_public = 1)))`)
-    .bind(toId, mem.dairy_id, mem.dairy_id, now() - ONLINE_WINDOW, mem.dairy_id).first();
-  if (!to || !(hasRole(to, "cow") || hasRole(to, "bull"))) fail(400, "You can feed your dairy's cows and bulls (and guests visiting it).");
+    .bind(toId, at.id, at.id, now() - ONLINE_WINDOW, at.id).first();
+  if (!to || !(hasRole(to, "cow") || hasRole(to, "bull"))) fail(400, "You can feed this dairy's cows and bulls (and guests visiting it).");
+  const hostXp = at.own ? [] : [addXpStmt(env, at.id, VISIT_CARE_XP)];
   const t = now();
   const key = water ? `${to.install}:water` : to.install;
   const last = await env.DB.prepare("SELECT at FROM bin_feeds WHERE member = ?").bind(key).first();
   if (last && last.at + FEED_COOLDOWN > t) fail(400, `${to.name} can be ${water ? "watered" : "fed"} again in ${Math.ceil((last.at + FEED_COOLDOWN - t) / 60)} min.`);
   if (water) {
-    const spring = await labCareFlag(env, mem.dairy_id, "springwater");   // Spring water (a lab find): better water
+    const spring = await labCareFlag(env, at.id, "springwater");   // Spring water (a lab find): better water
     await env.DB.batch([
       env.DB.prepare("INSERT INTO bin_feeds (member, at) VALUES (?, ?) ON CONFLICT(member) DO UPDATE SET at = excluded.at").bind(key, t),
       inboxStmt(env, to.install, "watered", 0, 0, spring, `${mem.name || "A farmer"} brought you ${spring ? "spring water" : "fresh water"}.`),
+      ...hostXp,
     ]);
     return { ok: true, next: t + FEED_COOLDOWN };
   }
@@ -2373,6 +2437,7 @@ async function binFeed(env, me, request) {
     // grade carries which feed it was (its place in FEED_BIN)
     inboxStmt(env, to.install, "binfed", 0, 0, Object.keys(FEED_BIN).indexOf(item),
       `${mem.name || "A farmer"} fed you ${FEED_BIN[item].name.toLowerCase()} from the feed bin.`),
+    ...hostXp,
   ]);
   return { ok: true, next: t + FEED_COOLDOWN };
 }
