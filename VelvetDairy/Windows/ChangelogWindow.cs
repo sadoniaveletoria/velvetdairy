@@ -23,6 +23,11 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.21", "Getting ready for Milkers Stats", new[]
+        {
+            "Milkers Stats is coming: a searchable stats page for dairies and players that opens inside the Milkers Discord. It's being tested now.",
+            "Settings has a new choice, \"Others can see my lifetime stats on Milkers Stats\" (off by default). Your name, dairy, roles, levels and this week's milk show there either way; turning it on adds your lifetime totals.",
+        }),
         new("0.9.99.20", "Breeding counts on the Cow and Bull tabs", new[]
         {
             "The Bull tab shows how many cows you've bred today and in all time, under Breeding output.",

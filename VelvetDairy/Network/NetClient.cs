@@ -35,7 +35,7 @@ public sealed class NetClient : IDisposable
     private readonly ConcurrentQueue<Action> mainThread = new();
     private readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
 
-    private double nextResolve, nextBeat, nextMine, nextDirectory;
+    private double nextResolve, nextBeat, nextMine, nextDirectory, nextStats;
     private bool beating, claiming;
     private readonly HashSet<long> announcedInvites = new();
 
@@ -591,12 +591,18 @@ public sealed class NetClient : IDisposable
         return e is TaskCanceledException ? "timed out" : e.Message.TrimEnd('.');
     }
 
+    /// <summary>Sends your lifetime stats with the next heartbeat (after changing who can see them).</summary>
+    public void SendStatsSoon() { nextStats = 0; BeatWithin(1); }
+
     private void Heartbeat()
     {
         beating = true;
         nextBeat = Now + 60;
         var here = Estate.Current();
         var g = plugin.Game;
+        // Lifetime stats for Milkers Stats (the Discord page), every 5 minutes or when you change who can see them
+        var sendStats = Now >= nextStats;
+        if (sendStats) nextStats = Now + 300;
         var body = new
         {
             version = Plugin.Version,
@@ -611,6 +617,15 @@ public sealed class NetClient : IDisposable
             noticeAfter = lastNotice,
             pumpAfter = lastPump,
             stallUsed = g.StallInUse,
+            stats = sendStats ? new
+            {
+                cowLevel = g.Level, farmerLevel = g.FarmerLevel, bullLevel = g.BullLevel, milkGrade = g.CurrentGrade, seedGrade = g.SeedGrade,
+                totalOz = Math.Round(F.Stats.TotalOz, 1), totalSeedOz = Math.Round(F.Stats.TotalSeedOz, 1), bestSessionOz = Math.Round(F.Stats.BestSessionOz, 1),
+                stallSessions = F.Stats.StallSessions, handSessions = F.Stats.HandSessions, ordersFilled = F.Stats.OrdersFilled,
+                bottlesSold = F.Stats.BottlesSold, coinsEarned = F.Stats.CoinsEarned, careTasks = F.Stats.CareTasks, dailiesDone = F.Stats.DailiesDone,
+                timesBred = F.Stats.TimesBred, dayTimesBred = F.DayTimesBred, calves = F.Stats.Calves, cowsBred = F.Stats.CowsBred, dayCowsBred = F.DayCowsBred,
+            } : null,
+            shareStats = F.ShareStats,
             pumped = g.Wake == DairyGame.Wakefulness.Awake ? g.TakePumped() : null,
             seedPumped = g.Wake == DairyGame.Wakefulness.Awake ? g.TakeSeedPumped() : 0,
             atCreamery = g.AtCreamery,

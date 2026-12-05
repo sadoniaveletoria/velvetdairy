@@ -2263,6 +2263,11 @@ public sealed partial class MainWindow : Window
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(Units.Text("A scan shows your milk and seed, what's speeding them up, your bred bonus, pregnancy and when you can be bred again."));
 
+        b = F.ShareStats;
+        if (ImGui.Checkbox("Others can see my lifetime stats on Milkers Stats", ref b)) { F.ShareStats = b; changed = true; G.Net.SendStatsSoon(); }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(Units.Text("Milkers Stats is the stats page in the Milkers Discord. Your name, dairy, roles, levels and this week's milk show there either way; this adds your lifetime totals (milk made, sessions, orders, bottles, coins, breedings, calves)."));
+
         b = F.ShowStallMarkers;
         if (ImGui.Checkbox("Show stall markers (only you see them)", ref b)) { F.ShowStallMarkers = b; changed = true; }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("A small dot above each of your dairy's stalls while you're in the dairy: green for a stall that milks you, orange for a breeding stall."));
