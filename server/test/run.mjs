@@ -1429,6 +1429,32 @@ await test("seed uses: Velvet musk, the breeding season and the Experimental lab
   assert.ok(sql.prepare("SELECT note FROM inbox WHERE install = ? AND kind = 'notice'").all(cleo.id).some(r => /Last week's best/.test(r.note)), "everyone hears who won");
   await beat(fern);
   assert.deepEqual(pay(ola.id), [300], "paid once");
+  // Milkers Stats: the plugin reports lifetime stats; others see them only when shared, and only testers get in
+  await beat(cleo, { stats: { totalOz: 123.45, calves: 2, junk: 5, cowLevel: -1 }, shareStats: false });
+  assert.deepEqual(JSON.parse(sql.prepare("SELECT stats FROM player_stats WHERE install = ?").get(cleo.id).stats), { totalOz: 123.5, calves: 2 });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u, o) => {
+    const who = { "Bearer tok-sad": "322770478970306562", "Bearer tok-other": "1" }[o?.headers?.authorization];
+    return new Response(JSON.stringify(who ? { id: who, username: "x" } : {}), { status: who ? 200 : 401 });
+  };
+  const act = async (path, tok) => { const r = await worker.fetch(new Request(`https://x${path}`, { headers: tok ? { authorization: `Bearer ${tok}` } : {} }), { ...env, STATS_TESTERS: "322770478970306562" }); return { status: r.status, data: await r.json().catch(() => null), text: r.status === 200 && !r.headers.get("content-type")?.includes("json") ? await r.text() : "" }; };
+  try {
+    assert.equal((await act("/activity/api/home")).status, 401, "needs Discord");
+    assert.equal((await act("/activity/api/home", "tok-other")).status, 403, "testers only");
+    const home = (await act("/activity/.proxy/api/home", "tok-sad")).data;
+    assert.ok(Array.isArray(home.topCows) && home.topDairies.some(d => d.id === did));
+    const d = (await act(`/activity/api/dairy/${did}`, "tok-sad")).data;
+    assert.ok(d.members.some(m => m.id === cleo.id));
+    let pl = (await act(`/activity/api/player/${cleo.id}`, "tok-sad")).data;
+    assert.equal(pl.stats, null, "private by default");
+    assert.equal(pl.hasStats, true);
+    await beat(cleo, { stats: { totalOz: 130 }, shareStats: true });
+    pl = (await act(`/activity/api/player/${cleo.id}`, "tok-sad")).data;
+    assert.equal(pl.stats.totalOz, 130, "shared");
+    const name = sql.prepare("SELECT name FROM memberships WHERE install = ?").get(cleo.id).name;
+    assert.ok((await act(`/activity/api/search?q=${encodeURIComponent(name.slice(0, 3))}`, "tok-sad")).data.players.some(p => p.id === cleo.id));
+    assert.equal((await act("/activity/api/config")).data.clientId, "");
+  } finally { globalThis.fetch = realFetch; }
 });
 
 console.log(`\n${passed} passed`);

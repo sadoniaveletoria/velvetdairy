@@ -8,3 +8,7 @@ compatibility_date = "2025-06-01"
 binding = "DB"
 database_name = "velvet-dairy"
 database_id = "REPLACED_BY_DEPLOY"
+
+[vars]
+# Discord accounts that can open Milkers Stats (the Discord Activity) while it's being tested, comma-separated
+STATS_TESTERS = "322770478970306562"

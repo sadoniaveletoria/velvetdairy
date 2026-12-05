@@ -310,6 +310,15 @@ CREATE TABLE IF NOT EXISTS stall_clean (
   by_name   TEXT NOT NULL DEFAULT ''
 );
 
+-- Each player's own stats, as their plugin reports them every few minutes (levels, grades, lifetime totals), for the
+-- Milkers Stats page in Discord. share: they let other players see them (otherwise only testers see them, for now).
+CREATE TABLE IF NOT EXISTS player_stats (
+  install  TEXT PRIMARY KEY,
+  share    INTEGER NOT NULL DEFAULT 0,
+  stats    TEXT NOT NULL DEFAULT '{}',
+  updated  INTEGER NOT NULL
+);
+
 -- Owner settings that don't fit on dairies. visitor_care: farmers visiting this public dairy can groom, water and
 -- feed its herd and clean its stalls (on unless the owner turns it off)
 CREATE TABLE IF NOT EXISTS dairy_settings (

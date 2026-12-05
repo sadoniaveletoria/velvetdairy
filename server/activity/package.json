@@ -1,0 +1,7 @@
+{
+  "name": "milkers-stats",
+  "private": true,
+  "description": "Milkers Stats, the Discord Activity. Built by the server deploy into server/src/activity-app.gen.js.",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": { "@discord/embedded-app-sdk": "^2.0.0", "esbuild": "^0.24.0" }
+}
