@@ -591,6 +591,7 @@ public sealed partial class DairyGame
         F.StudTonic = false;
         var output = SeedFor(F.DayBreeds);
         F.DayBreeds++;
+        F.DayCowsBred++;
         var xp = Math.Max(1, (int)Math.Round(BreedXp * output * (Owned("prizestud") > 0 ? 1.25f : 1f)));
         if (Owned("breedpen") > 0) EarnDairyXp(BreedPenDairyXp);   // the dairy only counts it while you're in it
         AddBullXp(xp);

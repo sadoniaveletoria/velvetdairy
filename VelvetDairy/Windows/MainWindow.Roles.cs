@@ -538,7 +538,8 @@ public sealed partial class MainWindow
 
         SubHeading("Breeding output", width);
         var seed = G.SeedNow;
-        TextLine(seed >= 100 ? Theme.SageDeep : Theme.HoneyDeep, $"{seed}% for your next breeding · bred today: {F.DayBreeds}");
+        TextLine(Theme.Ink, $"Cows bred: {F.DayCowsBred} today · {F.Stats.CowsBred:N0} all time");
+        TextLine(seed >= 100 ? Theme.SageDeep : Theme.HoneyDeep, $"{seed}% for your next breeding");
         TextLine(Theme.InkSoft, F.DayBreeds < G.FreshBreedsNow
             ? $"{G.FreshBreedsNow - F.DayBreeds} more at full output today"
             : "You're tired: each breeding today gives a bit less. Full again at midnight Central time.");

@@ -169,7 +169,8 @@ public class FarmSave
     public DateTime BredUntilUtc { get; set; }         // ...and when its milk bonus ends
     public float BredStrength { get; set; } = 1f;      // ...scaled by that bull's seed output (0.2 to 1)
     public string BredBy { get; set; } = "";
-    public int DayBreeds { get; set; }                 // a bull: cows bred today (seed output drops after a few)
+    public int DayBreeds { get; set; }                 // a bull: cows bred today (seed output drops after a few; tonics take some back)
+    public int DayCowsBred { get; set; }               // a bull: cows bred today, the true count (shown on the Bull tab)
     public DateTime XpBoostUntilUtc { get; set; } = DateTime.MinValue;   // Bull's salt lick, bonbon: more cow and bull xp until then
     public float XpBoost { get; set; }
     public float SeedTea { get; set; }                 // Seed tea: the next seed milking gives this much more

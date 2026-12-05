@@ -23,6 +23,10 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.20", "Cows bred, on the Bull tab", new[]
+        {
+            "The Bull tab shows how many cows you've bred today and in all time, under Breeding output.",
+        }),
         new("0.9.99.19", "Visiting farmers can help", new[]
         {
             "Farmers visiting a public dairy can care for its herd: in Herd Care they see its cows and bulls there and can groom, water and feed them from that dairy's feed bin, and they can clean its stalls (Farmer > Clean the stalls). The visiting farmer gets the farmer xp; the dairy they help gets the dairy xp.",

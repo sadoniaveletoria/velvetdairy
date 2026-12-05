@@ -4375,6 +4375,7 @@ public sealed partial class DairyGame
         F.DayDeliveredOz = 0;
         F.DayCowsMilked = 0;
         F.DayBreeds = 0;
+        F.DayCowsBred = 0;
         F.DaySeedOz = 0;
         F.DayOvertimeCoins = 0;
         F.DaySeedOvertimeCoins = 0;
