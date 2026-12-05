@@ -4250,7 +4250,7 @@ public sealed partial class DairyGame
             AddFarmerXp(xp);
             Say($"Delivered {Units.Oz(r.Oz, "0.#")} of seed to {r.Dairy}{(r.Needed ? " (they needed seed: +50%)" : "")}. {r.Coins} coins are on the way from the Grand Creamery, and your dairy fund gets {r.Fund}. +{xp} farmer xp", 1);
             plugin.SaveConfig();
-        }, Fail);
+        }, e => Fail(e));
     }
 
     public string? DropProblem(float oz)
