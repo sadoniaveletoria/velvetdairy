@@ -171,6 +171,7 @@ public class FarmSave
     public string BredBy { get; set; } = "";
     public int DayBreeds { get; set; }                 // a bull: cows bred today (seed output drops after a few; tonics take some back)
     public int DayCowsBred { get; set; }               // a bull: cows bred today, the true count (shown on the Bull tab)
+    public int DayTimesBred { get; set; }              // a cow: times a bull bred her today (shown on the Cow tab)
     public DateTime XpBoostUntilUtc { get; set; } = DateTime.MinValue;   // Bull's salt lick, bonbon: more cow and bull xp until then
     public float XpBoost { get; set; }
     public float SeedTea { get; set; }                 // Seed tea: the next seed milking gives this much more
@@ -391,6 +392,7 @@ public class FarmStats
     public int TimesDumped { get; set; }
     public float OzDumped { get; set; }
     public int TimesBred { get; set; }                // as a cow: times a bull bred you in a scene
+    public int Calves { get; set; }                   // as a cow: births seen by this plugin (Corruption's own list may know more)
     public int CowsBred { get; set; }                 // as a bull: times you bred a cow in a scene
 }
 

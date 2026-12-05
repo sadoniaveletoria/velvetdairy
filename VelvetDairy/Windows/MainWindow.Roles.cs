@@ -595,6 +595,7 @@ public sealed partial class MainWindow
     private void DrawCowBreeding(float width)
     {
         SubHeading("Breeding and pregnancy", width);
+        TextLine(Theme.Ink, $"Times bred: {F.DayTimesBred} today · {F.Stats.TimesBred:N0} all time · Calves: {G.Calves:N0}");
         if (!G.CorruptionOn)
         {
             Ui.Wrapped("With the Corruption plugin, a bull of your dairy can breed you (+5% milk for 30 minutes), and a pregnancy adds milk too. It's on GitHub: RaylaPetal/corruption.", Theme.InkSoft, width);

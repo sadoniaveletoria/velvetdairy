@@ -23,9 +23,10 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
-        new("0.9.99.20", "Cows bred, on the Bull tab", new[]
+        new("0.9.99.20", "Breeding counts on the Cow and Bull tabs", new[]
         {
             "The Bull tab shows how many cows you've bred today and in all time, under Breeding output.",
+            "The Cow tab shows how many times you've been bred today and in all time, and how many calves you've had, under Breeding and pregnancy.",
         }),
         new("0.9.99.19", "Visiting farmers can help", new[]
         {

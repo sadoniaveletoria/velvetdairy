@@ -108,6 +108,9 @@ public sealed partial class DairyGame
     /// <summary>Your past births from Corruption (read with your pregnancy, every 30 seconds).</summary>
     public List<CorruptionLink.Birth> BirthsNow { get; private set; } = new();
 
+    /// <summary>Calves you've had: Corruption's birth list, or the births this plugin saw, whichever knows more.</summary>
+    public int Calves => Math.Max(F.Stats.Calves, BirthsNow.Count);
+
     /// <summary>Cows of your dairy who are pregnant by you (confirmed), from their status: (name, stage).</summary>
     public List<(string Name, string Stage)> PregnantByMe()
     {
@@ -449,7 +452,10 @@ public sealed partial class DairyGame
         else if (Pregnant && was is "first" or "second")
             Say($"Your pregnancy is in its {StageName(p.Stage)}: milk +{PregnancyBonus * 100:0}%.", 1);
         else if (p.Stage == "recovering" && was is "first" or "second" or "third")
+        {
+            F.Stats.Calves++;
             Say("You gave birth! The pregnancy milk bonus has ended.", 1);
+        }
         Diag.Info("breed", $"Pregnancy stage {was} -> {p.Stage}");
     }
 
@@ -516,6 +522,7 @@ public sealed partial class DairyGame
         F.BredStrength = Math.Clamp(seed / 100f, 0.2f, 1f) * (stud ? 1.5f : 1f);
         F.BredBy = bullName;
         F.Stats.TimesBred++;
+        F.DayTimesBred++;
         Say($"{bullName} bred you: +{BredBonusNow * 100:0.#}% milk for {BredMinutesNow + (stud ? 15 : 0)} minutes{(stud ? " (they had a Stud draught)" : "")}{(seed < 100 ? $" (their breeding output is at {seed}% today)" : "")}.", 1);
         plugin.SaveConfig();
     }
