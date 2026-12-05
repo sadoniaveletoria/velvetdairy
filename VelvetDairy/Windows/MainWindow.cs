@@ -26,6 +26,8 @@ public static class Toasts
 
 public sealed partial class MainWindow : Window
 {
+    private bool discordChecked, discordBusy;   // Milkers Stats: the Discord link's status was asked for; a link is being made
+
     private readonly Plugin plugin;
     private readonly Art art;
     private readonly Fonts fonts;
@@ -2263,10 +2265,32 @@ public sealed partial class MainWindow : Window
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(Units.Text("A scan shows your milk and seed, what's speeding them up, your bred bonus, pregnancy and when you can be bred again."));
 
-        b = F.ShareStats;
-        if (ImGui.Checkbox("Others can see my lifetime stats on Milkers Stats", ref b)) { F.ShareStats = b; changed = true; G.Net.SendStatsSoon(); }
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(Units.Text("Milkers Stats is the stats page in the Milkers Discord. Your name, dairy, roles, levels and this week's milk show there either way; this adds your lifetime totals (milk made, sessions, orders, bottles, coins, breedings, calves)."));
+        // Milkers Stats, the website: link this character to your Discord account to see "My stats" there
+        if (F.NetEnabled)
+        {
+            if (!discordChecked) { discordChecked = true; G.Net.RefreshDiscord(); }
+            var ds = G.Net.Discord;
+            TextLine(Theme.Ink, ds?.Linked == true ? $"Milkers Stats: linked to Discord ({ds.Name})" : "Milkers Stats: not linked to Discord");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(Units.Text("Milkers Stats is the network's website: leaderboards, dairies and players. Your levels, this week's milk and your lifetime totals show there for players in public dairies. Linking your Discord lets you sign in and see all of your own stats, private dairies too."));
+            if (Ui.Button("##discordlink", ds?.Linked == true ? "Link again" : "Link my Discord", new Vector2(150, 26), "rose", !discordBusy))
+            {
+                discordBusy = true;
+                G.Net.DiscordLink(url => { discordBusy = false; Dalamud.Utility.Util.OpenLink(url); G.Notify("Your browser opened Milkers Stats: sign in with Discord there to finish linking.", 1); discordChecked = false; },
+                    e => { discordBusy = false; G.Notify(e, 2); });
+            }
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("Opens Milkers Stats in your browser. Sign in with Discord there and this character is linked (the link works once, for 15 minutes)."));
+            if (ds is { Page.Length: > 0 })
+            {
+                ImGui.SameLine();
+                if (Ui.Button("##statspage", "Open Milkers Stats", new Vector2(150, 26), "sage")) Dalamud.Utility.Util.OpenLink(ds.Page);
+            }
+            if (ds?.Linked == true)
+            {
+                ImGui.SameLine();
+                if (Ui.Button("##discordunlink", "Unlink", new Vector2(80, 26), "mauve")) G.Net.DiscordUnlink(e => G.Notify(e, 2));
+            }
+        }
 
         b = F.ShowStallMarkers;
         if (ImGui.Checkbox("Show stall markers (only you see them)", ref b)) { F.ShowStallMarkers = b; changed = true; }

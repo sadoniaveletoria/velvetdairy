@@ -340,8 +340,8 @@ async function route(request, env) {
   if (method === "POST" && path === "/v1/bot/restore/start") return json(await botRestoreStart(env, request));
   if (method === "POST" && path === "/v1/bot/restore/verify") return json(await botRestoreVerify(env, request));
 
-  // Milkers Stats, the Discord Activity: its page, and its API (Discord sign-in, not a plugin install)
-  if (path === "/activity" || path.startsWith("/activity/")) return await activityRoute(request, env, url, path);
+  // Milkers Stats, the public stats website (Discord sign-in, not a plugin install)
+  if (path === "/stats" || path.startsWith("/stats/")) return await statsRoute(request, env, url, path);
 
   const me = await auth(request, env);
   await expireOrders(env);
@@ -426,6 +426,11 @@ async function route(request, env) {
     ["POST", /^\/v1\/dairy\/contract\/ship$/, () => shipToContract(env, me, request)],
     ["POST", /^\/v1\/carry\/use$/, () => useCarried(env, me, request)],
     ["POST", /^\/v1\/deliver$/, () => deliverHere(env, me, request)],
+    ["POST", /^\/v1\/deliver-seed$/, () => deliverSeedHere(env, me, request)],
+    ["POST", /^\/v1\/dairy\/needs$/, () => setNeeds(env, me, request)],
+    ["POST", /^\/v1\/discord\/link$/, () => discordLinkStart(env, me, request)],
+    ["GET", /^\/v1\/discord\/link$/, () => discordLinkStatus(env, me, request)],
+    ["POST", /^\/v1\/discord\/unlink$/, () => discordUnlink(env, me)],
     ["PUT", /^\/v1\/dev\/creamery$/, () => setCreamery(env, request)],
     ["DELETE", /^\/v1\/dev\/creamery\/(\d)$/, m => removeCreamery(env, request, Number(m[1]))],
     ["GET", /^\/v1\/leaderboard$/, () => leaderboard(env, me)],
@@ -939,7 +944,7 @@ async function heartbeat(env, me, request) {
 
   const waiting = await env.DB.prepare("SELECT COUNT(*) AS n FROM inbox WHERE install = ? AND claimed IS NULL").bind(me.id).first();
   // Your own stats for the Milkers Stats page (the plugin sends them every few minutes)
-  if (b.stats && typeof b.stats === "object") await savePlayerStats(env, me, b.stats, b.shareStats === true);
+  if (b.stats && typeof b.stats === "object") await savePlayerStats(env, me, b.stats, clean(b.name, 40) || mem?.name || "", clean(b.worldName, 30));
 
   // A new week: last week's best-cow awards for your dairy (paid once, by whoever checks in first)
   if (mem) await weeklyAwards(env, mem.dairy_id);
@@ -951,6 +956,7 @@ async function heartbeat(env, me, request) {
   return {
     online: await onlineCount(env),
     here: here ? { id: here.id, name: here.name, isPublic: !!here.is_public && !here.in_private, mine: !!mem && mem.dairy_id === here.id, private: !!here.in_private,
+      ...(mem && mem.dairy_id !== here.id ? await needsOf(env, here.id) : {}),   // another dairy: does it need milk or seed (deliveries pay more)
       ...(guest ? await guestInfo(env, here, t) : {}) } : null,
     membership: mem ? { dairyId: mem.dairy_id, dairy: mem.dairy_name, role: primaryRole(mem.role), roles: roleList(mem.role), isOwner: !!mem.is_owner, level: (await progressOf(env, mem.dairy_id)).level } : null,
     dairies: mine.length > 1 || (mem && mine.length) ? await myDairies(env, me.id) : [],
@@ -1145,6 +1151,7 @@ function listing(row, me) {
     level: levelWithFloor(row.xp || 0, row.level_floor),
     weekXp: row.week === weekKey() ? row.week_xp || 0 : 0,
     pumpUntil: (row.pump_until || 0) > now() ? row.pump_until : 0,   // the Velvet pump is running until then
+    needsMilk: !!row.needs?.milk, needsSeed: !!row.needs?.seed,      // asking for deliveries (they pay 50% more)
     updated: row.updated,
   };
 }
@@ -1167,7 +1174,8 @@ async function listDairies(env, me) {
   const { cur } = seasonAt(env, t);
   const titles = t >= cur.closes ? Object.fromEntries((await env.DB.prepare(`SELECT dairy_id, SUM(oz) AS oz FROM season_pours WHERE season = ?
       GROUP BY dairy_id ORDER BY oz DESC LIMIT 3`).bind(cur.id).all()).results.map((r, i) => [r.dairy_id, SEASON_TITLES[i]])) : {};
-  return { online: await onlineCount(env), dairies: rows.results.map(r => ({ ...listing(r, me), seasonTitle: titles[r.id] || "" })), applications: await myApplications(env, me) };
+  const needs = await needsMap(env);
+  return { online: await onlineCount(env), dairies: rows.results.map(r => ({ ...listing({ ...r, needs: needs[r.id] }, me), seasonTitle: titles[r.id] || "" })), applications: await myApplications(env, me) };
 }
 
 /** Everything about the dairy you belong to: members (with their shared status), stalls, pending invites. */
@@ -1233,6 +1241,7 @@ async function progressOut(env, dairyId, stallCount) {
     fund: p.fund, weekXp: p.weekXp, week: weekKey(),
     stallSlots: stallSlots(p.level), maxTier: maxTier(p.level), nextStallPrice: stallPrice(stallCount), tierPrices: TIER_PRICE,
     cooler: await coolerOf(env, dairyId), coolerMax: COOLER_MAX, coolerOz: COOLER_OZ, visitorCare: await visitorCareOn(env, dairyId),
+    needs: (await needsMap(env, dairyId))[dairyId] || { milk: false, seed: false, milkAuto: false, seedAuto: false, milkAsked: false, seedAsked: false },
     // Stalls removed and kept: placing a stall uses the best of these first, free
     stallSpares: (await env.DB.prepare("SELECT tier, n FROM stall_spares WHERE dairy_id = ? AND n > 0 ORDER BY tier DESC").bind(dairyId).all()).results,
     donors: donors.map(x => ({ name: x.name, coins: x.coins })),
@@ -1908,71 +1917,148 @@ async function guestDairyOf(env, me, mem) {
   return d || null;
 }
 
-// ===== Milkers Stats: the Discord Activity =====
-// A page that opens inside Discord (the Milkers Helper app's Activity). Discord signs the viewer in; for now only the
-// Discord accounts in STATS_TESTERS can use it. Its page and script are served from here (activity-page.js, the script
-// built from server/activity by the deploy).
+// ===== Milkers Stats: the public stats website =====
+// /stats on this server: leaderboards, dairies and players anyone can look at, and "My stats" for players who signed in
+// with Discord and linked their install (the plugin's Link my Discord button). Private dairies and the players only in
+// private dairies stay off it. Lifetime totals are public.
 
-const discordUsers = new Map();   // access token -> { id, until } (this isolate only)
+const LINK_LIFE = 15 * 60, LOGIN_LIFE = 10 * 60, SESSION_LIFE = 30 * 86400;
+const STATS_COOKIE = "ms_session";
+const BOARDS = {
+  totalOz: "Milk made", totalSeedOz: "Seed made", bestSessionOz: "Best milking", coinsEarned: "Coins earned",
+  calves: "Calves", timesBred: "Times bred", cowsBred: "Cows bred", ordersFilled: "Orders filled",
+  cowLevel: "Cow level", farmerLevel: "Farmer level", bullLevel: "Bull level",
+};
+// A player shows on the website if they're in a public dairy, or in no dairy at all (and not blocked)
+const SHOWN = `NOT EXISTS (SELECT 1 FROM installs bi WHERE bi.id = %I AND bi.banned = 1)
+  AND (NOT EXISTS (SELECT 1 FROM memberships vm WHERE vm.install = %I)
+    OR EXISTS (SELECT 1 FROM memberships vm JOIN dairies vd ON vd.id = vm.dairy_id WHERE vm.install = %I AND vd.is_public = 1))`;
+const shown = col => SHOWN.replaceAll("%I", col);
 
-async function activityRoute(request, env, url, path) {
-  const sub = path.replace(/^\/activity/, "").replace(/^\/\.proxy/, "") || "/";
-  if (request.method === "GET" && (sub === "/" || sub === "/app.js")) {
-    const page = await import("./activity-page.js");
-    return sub === "/" ? page.html(env) : page.script();
-  }
-  const api = sub.match(/^\/api\/(.+)$/);
-  if (!api) return json({ error: "Not found." }, 404);
+const randomHex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, "0")).join("");
+
+async function statsRoute(request, env, url, path) {
+  const sub = path.replace(/^\/stats/, "") || "/";
   try {
-    return json(await activityApi(request, env, url, api[1]));
+    if (request.method === "GET" && sub === "/") return (await import("./stats-page.js")).page();
+    if (request.method === "GET" && sub === "/login") return await statsLogin(env, url);
+    if (request.method === "GET" && sub === "/auth") return await statsAuth(env, url);
+    if (request.method === "POST" && sub === "/logout") return await statsLogout(request, env);
+    const api = sub.match(/^\/api\/(.+)$/);
+    if (!api) return json({ error: "Not found." }, 404);
+    const viewer = await statsViewer(request, env);
+    let m;
+    const what = api[1];
+    if (what === "home") return json(await statsHome(env));
+    if (what === "board") return json(await statsBoard(env, String(url.searchParams.get("b") || "")));
+    if (what === "search") return json(await statsSearch(env, String(url.searchParams.get("q") || "")));
+    if (what === "me") return json(await statsMe(env, viewer));
+    if ((m = what.match(/^dairy\/([A-Za-z0-9_-]{1,64})$/))) return json(await statsDairy(env, m[1], viewer));
+    if ((m = what.match(/^player\/([0-9a-f]{16})$/))) return json(await statsPlayer(env, m[1], viewer));
+    return json({ error: "Not found." }, 404);
   } catch (e) {
     if (e instanceof HttpError) return json({ error: e.message }, e.status);
     throw e;
   }
 }
 
-async function activityApi(request, env, url, what) {
-  // Discord sign-in: the Activity hands over its code, we trade it for a token with the app's secret
-  if (what === "token" && request.method === "POST") {
-    const b = await body(request);
-    if (!env.DISCORD_CLIENT_ID || !env.DISCORD_CLIENT_SECRET) fail(503, "Milkers Stats isn't set up yet (the app's Discord keys are missing).");
-    const r = await fetch("https://discord.com/api/oauth2/token", {
-      method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ client_id: env.DISCORD_CLIENT_ID, client_secret: env.DISCORD_CLIENT_SECRET, grant_type: "authorization_code", code: String(b.code || "") }),
-    });
-    const t = await r.json().catch(() => ({}));
-    if (!r.ok || !t.access_token) {
-      // Discord's own reason (never the secret), so a wrong app id or secret shows up on the page
-      const why = [r.status, t.error, t.error_description || t.message].filter(Boolean).join(": ");
-      fail(401, `Discord didn't sign you in (${why}). Close and open Milkers Stats again.`);
-    }
-    return { access_token: t.access_token };
-  }
-  if (what === "config") return { clientId: env.DISCORD_CLIENT_ID || "" };
+const redirect = (to, cookie) => new Response(null, { status: 302, headers: { location: to, ...(cookie ? { "set-cookie": cookie } : {}) } });
+const pageMessage = (env, text) => redirect(`/stats#/msg/${encodeURIComponent(text)}`);
 
-  const user = await discordUser(request, env);
-  const testers = String(env.STATS_TESTERS || "").split(",").map(s => s.trim()).filter(Boolean);
-  if (!testers.includes(user.id)) fail(403, "Milkers Stats is still being tested. It'll open for everyone soon.");
-
-  let m;
-  if (what === "home") return statsHome(env);
-  if (what === "search") return statsSearch(env, String(url.searchParams.get("q") || ""));
-  if ((m = what.match(/^dairy\/([A-Za-z0-9_-]{1,64})$/))) return statsDairy(env, m[1]);
-  if ((m = what.match(/^player\/([A-Za-z0-9_-]{1,64})$/))) return statsPlayer(env, m[1]);
-  fail(404, "Not found.");
+/** Sign in with Discord (and, from the plugin's link, link this install). */
+async function statsLogin(env, url) {
+  if (!env.DISCORD_CLIENT_ID || !env.DISCORD_CLIENT_SECRET) return pageMessage(env, "Signing in isn't set up yet.");
+  const state = randomHex(16), link = String(url.searchParams.get("link") || "").slice(0, 64);
+  const t = now();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM web_logins WHERE expires < ?").bind(t),
+    env.DB.prepare("INSERT INTO web_logins (state, link, expires) VALUES (?, ?, ?)").bind(state, /^[0-9a-f]{64}$/.test(link) ? link : "", t + LOGIN_LIFE),
+  ]);
+  const q = new URLSearchParams({ client_id: env.DISCORD_CLIENT_ID, response_type: "code", scope: "identify", state,
+    redirect_uri: `${url.origin}/stats/auth`, prompt: "none" });
+  return redirect(`https://discord.com/oauth2/authorize?${q}`);
 }
 
-async function discordUser(request, env) {
-  const token = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  if (!token) fail(401, "Sign in through Discord.");
-  const hit = discordUsers.get(token);
-  if (hit && hit.until > Date.now()) return hit;
-  const r = await fetch("https://discord.com/api/users/@me", { headers: { authorization: `Bearer ${token}` } });
-  if (!r.ok) fail(401, "Your Discord sign-in ran out. Close and open Milkers Stats again.");
-  const u = await r.json();
-  const user = { id: String(u.id), name: u.global_name || u.username || "", until: Date.now() + 10 * 60 * 1000 };
-  discordUsers.set(token, user);
-  return user;
+async function statsAuth(env, url) {
+  const state = String(url.searchParams.get("state") || ""), code = String(url.searchParams.get("code") || "");
+  const login = await env.DB.prepare("DELETE FROM web_logins WHERE state = ? AND expires >= ? RETURNING link").bind(state, now()).first();
+  if (!login) return pageMessage(env, "That sign-in ran out. Try again.");
+  if (!code) return pageMessage(env, "Discord didn't sign you in.");
+  const r = await fetch("https://discord.com/api/oauth2/token", {
+    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: env.DISCORD_CLIENT_ID, client_secret: env.DISCORD_CLIENT_SECRET, grant_type: "authorization_code",
+      code, redirect_uri: `${url.origin}/stats/auth` }),
+  });
+  const tok = await r.json().catch(() => ({}));
+  if (!r.ok || !tok.access_token) return pageMessage(env, `Discord didn't sign you in (${[r.status, tok.error, tok.error_description].filter(Boolean).join(": ")}).`);
+  const u = await (await fetch("https://discord.com/api/users/@me", { headers: { authorization: `Bearer ${tok.access_token}` } })).json().catch(() => ({}));
+  if (!u.id) return pageMessage(env, "Discord didn't say who you are. Try again.");
+  const name = clean(u.global_name || u.username || "", 40);
+  const session = randomHex(32), t = now();
+  const stmts = [
+    env.DB.prepare("DELETE FROM web_sessions WHERE expires < ?").bind(t),
+    env.DB.prepare("INSERT INTO web_sessions (token, discord_id, name, expires) VALUES (?, ?, ?, ?)").bind(await sha256(session), String(u.id), name, t + SESSION_LIFE),
+  ];
+  let after = "/stats#/me";
+  if (login.link) {
+    const lt = await env.DB.prepare("DELETE FROM link_tokens WHERE token = ? AND expires >= ? RETURNING install").bind(login.link, t).first();
+    if (lt) {
+      stmts.push(env.DB.prepare(`INSERT INTO discord_links (install, discord_id, discord_name, linked) VALUES (?, ?, ?, ?)
+        ON CONFLICT(install) DO UPDATE SET discord_id = excluded.discord_id, discord_name = excluded.discord_name, linked = excluded.linked`).bind(lt.install, String(u.id), name, t));
+      after = "/stats#/me/linked";
+    } else after = `/stats#/msg/${encodeURIComponent("That link from the plugin ran out. Press Link my Discord in the plugin again.")}`;
+  }
+  await env.DB.batch(stmts);
+  return redirect(after, `${STATS_COOKIE}=${session}; Path=/stats; Max-Age=${SESSION_LIFE}; HttpOnly; Secure; SameSite=Lax`);
+}
+
+async function statsLogout(request, env) {
+  const tok = cookieOf(request, STATS_COOKIE);
+  if (tok) await env.DB.prepare("DELETE FROM web_sessions WHERE token = ?").bind(await sha256(tok)).run();
+  return new Response(JSON.stringify({ ok: true }), { headers: { "content-type": "application/json", "set-cookie": `${STATS_COOKIE}=; Path=/stats; Max-Age=0; HttpOnly; Secure; SameSite=Lax` } });
+}
+
+function cookieOf(request, name) {
+  const m = (request.headers.get("cookie") || "").match(new RegExp(`(?:^|;\\s*)${name}=([0-9a-f]{64})`));
+  return m ? m[1] : "";
+}
+
+/** Who's looking: their Discord account and the installs they linked (or nobody). */
+async function statsViewer(request, env) {
+  const tok = cookieOf(request, STATS_COOKIE);
+  if (!tok) return null;
+  const s = await env.DB.prepare("SELECT discord_id, name FROM web_sessions WHERE token = ? AND expires >= ?").bind(await sha256(tok), now()).first();
+  if (!s) return null;
+  const installs = (await env.DB.prepare("SELECT install FROM discord_links WHERE discord_id = ?").bind(s.discord_id).all()).results.map(r => r.install);
+  return { discordId: s.discord_id, name: s.name, installs };
+}
+
+/** The plugin's Link my Discord button: a one-time link to open in the browser. */
+async function discordLinkStart(env, me, request) {
+  const token = randomHex(32), t = now();
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM link_tokens WHERE expires < ? OR install = ?").bind(t, me.id),
+    env.DB.prepare("INSERT INTO link_tokens (token, install, expires) VALUES (?, ?, ?)").bind(token, me.id, t + LINK_LIFE),
+  ]);
+  return { url: `${new URL(request.url).origin}/stats/login?link=${token}` };
+}
+
+async function discordLinkStatus(env, me, request) {
+  const l = await env.DB.prepare("SELECT discord_name, linked FROM discord_links WHERE install = ?").bind(me.id).first();
+  return { linked: !!l, name: l?.discord_name || "", page: `${new URL(request.url).origin}/stats`, since: l?.linked || 0 };
+}
+
+async function discordUnlink(env, me) {
+  await env.DB.prepare("DELETE FROM discord_links WHERE install = ?").bind(me.id).run();
+  return { ok: true };
+}
+
+async function publicIdOf(env, install) {
+  const r = await env.DB.prepare("SELECT pid FROM public_ids WHERE install = ?").bind(install).first();
+  if (r) return r.pid;
+  const pid = randomHex(8);
+  await env.DB.prepare("INSERT OR IGNORE INTO public_ids (install, pid) VALUES (?, ?)").bind(install, pid).run();
+  return (await env.DB.prepare("SELECT pid FROM public_ids WHERE install = ?").bind(install).first()).pid;
 }
 
 const statGrade = g => (Number.isInteger(g) && g >= 0 && g <= 4 ? gradeName(g) : "");
@@ -1980,58 +2066,88 @@ const statGrade = g => (Number.isInteger(g) && g >= 0 && g <= 4 ? gradeName(g) :
 /** Home: this week's top cows (milk given to their dairy), the top dairies, last week's best at each dairy. */
 async function statsHome(env) {
   const week = weekKey(), last = weekKey(new Date(Date.now() - 7 * 86400 * 1000));
-  const cows = (await env.DB.prepare(`SELECT w.install, w.name, w.milk, w.dairy_id, d.name AS dairy, m.status
-      FROM week_pump w JOIN dairies d ON d.id = w.dairy_id LEFT JOIN memberships m ON m.install = w.install AND m.dairy_id = w.dairy_id
-      WHERE w.week = ? AND w.milk > 0 ORDER BY w.milk DESC LIMIT 10`).bind(week).all()).results;
-  const dairies = (await env.DB.prepare(`SELECT d.id, d.name, d.world_name, d.is_public, (SELECT COUNT(*) FROM memberships m WHERE m.dairy_id = d.id) AS members,
-      c.oz_need, c.oz_done, c.completed FROM dairies d LEFT JOIN contracts c ON c.dairy_id = d.id AND c.week = ?`).bind(week).all()).results;
-  for (const d of dairies) d.level = (await progressOf(env, d.id)).level;
-  dairies.sort((a, b) => b.level - a.level || b.members - a.members);
-  const best = (await env.DB.prepare(`SELECT w.install, w.name, w.milk, w.seed, d.name AS dairy, w.dairy_id FROM week_pump w JOIN dairies d ON d.id = w.dairy_id
+  const cows = (await env.DB.prepare(`SELECT p.pid, w.name, w.milk, w.dairy_id, d.name AS dairy, m.status
+      FROM week_pump w JOIN dairies d ON d.id = w.dairy_id AND d.is_public = 1 JOIN public_ids p ON p.install = w.install
+      LEFT JOIN memberships m ON m.install = w.install AND m.dairy_id = w.dairy_id
+      WHERE w.week = ? AND w.milk > 0 AND ${shown("w.install")} ORDER BY w.milk DESC LIMIT 25`).bind(week).all()).results;
+  const bulls = (await env.DB.prepare(`SELECT p.pid, w.name, w.seed, w.dairy_id, d.name AS dairy
+      FROM week_pump w JOIN dairies d ON d.id = w.dairy_id AND d.is_public = 1 JOIN public_ids p ON p.install = w.install
+      WHERE w.week = ? AND w.seed > 0 AND ${shown("w.install")} ORDER BY w.seed DESC LIMIT 10`).bind(week).all()).results;
+  const best = (await env.DB.prepare(`SELECT p.pid, w.name, w.milk, d.name AS dairy, w.dairy_id FROM week_pump w JOIN dairies d ON d.id = w.dairy_id AND d.is_public = 1
+      JOIN public_ids p ON p.install = w.install
       WHERE w.week = ? AND w.milk >= 20 AND w.milk = (SELECT MAX(x.milk) FROM week_pump x WHERE x.dairy_id = w.dairy_id AND x.week = w.week)
-      ORDER BY w.milk DESC LIMIT 8`).bind(last).all()).results;
+      ORDER BY w.milk DESC LIMIT 10`).bind(last).all()).results;
   return {
     week,
-    topCows: cows.map(c => ({ id: c.install, name: c.name, dairy: c.dairy, dairyId: c.dairy_id, grade: statGrade(safeParse(c.status)?.grade), milk: Math.round(c.milk) })),
-    topDairies: dairies.slice(0, 9).map(d => ({ id: d.id, name: d.name, world: d.world_name, public: !!d.is_public, level: d.level, members: d.members,
-      contract: d.oz_need ? (d.completed ? 100 : Math.min(100, Math.floor(d.oz_done / d.oz_need * 100))) : null })),
-    lastWeek: best.map(b => ({ id: b.install, name: b.name, dairy: b.dairy, dairyId: b.dairy_id, milk: Math.round(b.milk) })),
+    topCows: cows.map(c => ({ id: c.pid, name: c.name, dairy: c.dairy, dairyId: c.dairy_id, grade: statGrade(safeParse(c.status)?.grade), milk: Math.round(c.milk) })),
+    topBulls: bulls.map(c => ({ id: c.pid, name: c.name, dairy: c.dairy, dairyId: c.dairy_id, seed: Math.round(c.seed * 10) / 10 })),
+    dairies: await publicDairies(env, week),
+    lastWeek: best.map(b => ({ id: b.pid, name: b.name, dairy: b.dairy, dairyId: b.dairy_id, milk: Math.round(b.milk) })),
+    boards: Object.entries(BOARDS).map(([key, name]) => ({ key, name })),
   };
+}
+
+async function publicDairies(env, week) {
+  const rows = (await env.DB.prepare(`SELECT d.id, d.name, d.world_name, (SELECT COUNT(*) FROM memberships m WHERE m.dairy_id = d.id) AS members,
+      c.oz_need, c.oz_done, c.completed FROM dairies d LEFT JOIN contracts c ON c.dairy_id = d.id AND c.week = ? WHERE d.is_public = 1`).bind(week).all()).results;
+  const needs = await needsMap(env);
+  for (const d of rows) d.level = (await progressOf(env, d.id)).level;
+  rows.sort((a, b) => b.level - a.level || b.members - a.members);
+  return rows.slice(0, 30).map(d => ({ id: d.id, name: d.name, world: d.world_name, level: d.level, members: d.members,
+    contract: d.oz_need ? (d.completed ? 100 : Math.min(100, Math.floor(d.oz_done / d.oz_need * 100))) : null,
+    needs: needs[d.id] ? { milk: needs[d.id].milk, seed: needs[d.id].seed } : { milk: false, seed: false } }));
+}
+
+/** A lifetime leaderboard: the top 50 for one stat. */
+async function statsBoard(env, key) {
+  if (!BOARDS[key]) fail(404, "There's no such leaderboard.");
+  const rows = (await env.DB.prepare(`SELECT p.pid, s.name, s.world, json_extract(s.stats, ?) AS v,
+      (SELECT d.name FROM memberships m JOIN dairies d ON d.id = m.dairy_id WHERE m.install = s.install AND d.is_public = 1 ORDER BY m.joined LIMIT 1) AS dairy,
+      (SELECT d.id FROM memberships m JOIN dairies d ON d.id = m.dairy_id WHERE m.install = s.install AND d.is_public = 1 ORDER BY m.joined LIMIT 1) AS dairy_id
+    FROM lifetime_stats s JOIN public_ids p ON p.install = s.install
+    WHERE json_extract(s.stats, ?) > 0 AND ${shown("s.install")} ORDER BY v DESC LIMIT 50`).bind(`$.${key}`, `$.${key}`).all()).results;
+  return { key, name: BOARDS[key], rows: rows.map(r => ({ id: r.pid, name: r.name, world: r.world, dairy: r.dairy || "", dairyId: r.dairy_id || "", value: r.v })) };
 }
 
 async function statsSearch(env, q) {
   q = q.trim().slice(0, 40);
   if (q.length < 2) return { dairies: [], players: [] };
   const like = `%${q.replace(/[%_]/g, "")}%`;
-  const dairies = (await env.DB.prepare("SELECT id, name, world_name FROM dairies WHERE name LIKE ? ORDER BY name LIMIT 15").bind(like).all()).results;
-  const players = (await env.DB.prepare(`SELECT m.install, m.name, m.world_name, m.role, d.name AS dairy, d.id AS dairy_id FROM memberships m JOIN dairies d ON d.id = m.dairy_id
-      WHERE m.name LIKE ? GROUP BY m.install ORDER BY m.name LIMIT 20`).bind(like).all()).results;
+  const dairies = (await env.DB.prepare("SELECT id, name, world_name FROM dairies WHERE is_public = 1 AND name LIKE ? ORDER BY name LIMIT 20").bind(like).all()).results;
+  const players = (await env.DB.prepare(`SELECT p.pid, COALESCE(NULLIF(s.name, ''), (SELECT m.name FROM memberships m WHERE m.install = p.install LIMIT 1)) AS name,
+      COALESCE(NULLIF(s.world, ''), (SELECT m.world_name FROM memberships m WHERE m.install = p.install LIMIT 1)) AS world,
+      (SELECT d.name FROM memberships m JOIN dairies d ON d.id = m.dairy_id WHERE m.install = p.install AND d.is_public = 1 ORDER BY m.joined LIMIT 1) AS dairy
+    FROM public_ids p LEFT JOIN lifetime_stats s ON s.install = p.install
+    WHERE ${shown("p.install")} AND (s.name LIKE ? OR EXISTS (SELECT 1 FROM memberships m WHERE m.install = p.install AND m.name LIKE ?))
+    ORDER BY name LIMIT 25`).bind(like, like).all()).results;
   return {
     dairies: dairies.map(d => ({ id: d.id, name: d.name, world: d.world_name })),
-    players: players.map(p => ({ id: p.install, name: p.name, world: p.world_name, roles: roleList(p.role), dairy: p.dairy, dairyId: p.dairy_id })),
+    players: players.filter(p => p.name).map(p => ({ id: p.pid, name: p.name, world: p.world || "", dairy: p.dairy || "" })),
   };
 }
 
-async function statsDairy(env, id) {
+async function statsDairy(env, id, viewer) {
   const d = await env.DB.prepare("SELECT * FROM dairies WHERE id = ?").bind(id).first();
-  if (!d) fail(404, "That dairy isn't there any more.");
+  const member = viewer?.installs.length ? await env.DB.prepare(`SELECT 1 AS y FROM memberships WHERE dairy_id = ? AND install IN (${viewer.installs.map(() => "?").join(",")})`).bind(id, ...viewer.installs).first() : null;
+  if (!d || (!d.is_public && !member)) fail(404, "There's no public dairy there.");
   const week = weekKey(), t = now();
   const p = await progressOf(env, id);
-  const members = (await env.DB.prepare(`SELECT m.install, m.name, m.world_name, m.role, m.status, i.last_seen, w.milk, w.seed, s.share
+  const members = (await env.DB.prepare(`SELECT m.install, m.name, m.world_name, m.role, m.status, i.last_seen, w.milk, w.seed, pi.pid
       FROM memberships m LEFT JOIN installs i ON i.id = m.install LEFT JOIN week_pump w ON w.install = m.install AND w.dairy_id = m.dairy_id AND w.week = ?
-      LEFT JOIN player_stats s ON s.install = m.install WHERE m.dairy_id = ? ORDER BY COALESCE(w.milk, 0) DESC, m.name`).bind(week, id).all()).results;
+      LEFT JOIN public_ids pi ON pi.install = m.install WHERE m.dairy_id = ? AND COALESCE(i.banned, 0) = 0 ORDER BY COALESCE(w.milk, 0) DESC, m.name`).bind(week, id).all()).results;
   const contracts = (await env.DB.prepare("SELECT week, oz_need, oz_done, completed FROM contracts WHERE dairy_id = ? ORDER BY week DESC LIMIT 8").bind(id).all()).results;
   const lab = (await env.DB.prepare("SELECT project FROM lab_research WHERE dairy_id = ? AND points >= ?").bind(id, LAB_NEED).all()).results;
   const stalls = await env.DB.prepare("SELECT COUNT(*) AS n FROM stalls WHERE dairy_id = ?").bind(id).first();
+  const needs = (await needsMap(env, id))[id] || { milk: false, seed: false };
   return {
     id: d.id, name: d.name, description: d.description, public: !!d.is_public, owner: d.show_owner ? d.owner_name : "",
-    world: d.world_name, address: d.is_public ? `${d.district}, Ward ${d.ward}, Plot ${d.plot}${d.room ? `, Room ${d.room}` : ""}` : "",
-    level: p.level, fund: p.fund, stalls: stalls?.n || 0, cooler: await coolerOf(env, id),
+    world: d.world_name, address: d.is_public && d.ward ? `${d.district}, Ward ${d.ward}${d.plot ? `, Plot ${d.plot}` : ""}${d.room ? `, Room ${d.room}` : ""}` : "",
+    level: p.level, stalls: stalls?.n || 0, cooler: await coolerOf(env, id), needs: { milk: needs.milk, seed: needs.seed },
     online: members.filter(m => (m.last_seen || 0) >= t - ONLINE_WINDOW).length,
     labFound: lab.map(r => LAB_POOL[r.project]?.name || r.project), labTotal: Object.keys(LAB_POOL).length,
     members: members.map(m => {
       const st = safeParse(m.status) || {};
-      return { id: m.install, name: m.name, roles: roleList(m.role), owner: m.install === d.owner, shared: !!m.share,
+      return { id: m.pid || "", name: m.name, roles: roleList(m.role), owner: m.install === d.owner,
         cowLevel: st.level || 0, farmerLevel: st.farmerLevel || 0, bullLevel: st.bullLevel || 0, grade: statGrade(st.grade),
         milk: Math.round(m.milk || 0), seed: Math.round((m.seed || 0) * 10) / 10, online: (m.last_seen || 0) >= t - ONLINE_WINDOW };
     }),
@@ -2039,36 +2155,143 @@ async function statsDairy(env, id) {
   };
 }
 
-async function statsPlayer(env, id) {
-  const m = await env.DB.prepare(`SELECT m.*, d.name AS dairy, i.last_seen FROM memberships m JOIN dairies d ON d.id = m.dairy_id
-      LEFT JOIN installs i ON i.id = m.install WHERE m.install = ? ORDER BY m.joined LIMIT 1`).bind(id).first();
-  if (!m) fail(404, "That player isn't in a dairy any more.");
-  const st = safeParse(m.status) || {};
-  const s = await env.DB.prepare("SELECT share, stats, updated FROM player_stats WHERE install = ?").bind(id).first();
-  const week = (await env.DB.prepare("SELECT milk, seed FROM week_pump WHERE install = ? AND dairy_id = ? AND week = ?").bind(id, m.dairy_id, weekKey()).first());
-  const rank = week ? (await env.DB.prepare("SELECT COUNT(*) AS n FROM week_pump WHERE dairy_id = ? AND week = ? AND milk > ?").bind(m.dairy_id, weekKey(), week.milk).first()).n + 1 : 0;
+async function statsPlayer(env, pid, viewer) {
+  const row = await env.DB.prepare("SELECT install FROM public_ids WHERE pid = ?").bind(pid).first();
+  if (!row) fail(404, "There's no player there.");
+  const mine = !!viewer?.installs.includes(row.install);
+  if (!mine && !(await env.DB.prepare(`SELECT 1 AS y FROM public_ids p WHERE p.install = ? AND ${shown("p.install")}`).bind(row.install).first()))
+    fail(404, "That player isn't on the public site.");
+  return playerCard(env, row.install, pid, mine);
+}
+
+async function playerCard(env, install, pid, mine) {
+  const mems = (await env.DB.prepare(`SELECT m.*, d.name AS dairy, d.is_public FROM memberships m JOIN dairies d ON d.id = m.dairy_id WHERE m.install = ? ORDER BY m.joined`).bind(install).all()).results
+    .filter(m => mine || m.is_public);
+  const s = await env.DB.prepare("SELECT name, world, stats, updated FROM lifetime_stats WHERE install = ?").bind(install).first();
+  const i = await env.DB.prepare("SELECT last_seen FROM installs WHERE id = ?").bind(install).first();
+  const st = safeParse(mems[0]?.status) || {};
+  const stats = s ? safeParse(s.stats) || {} : {};
+  const week = weekKey();
+  const dairies = [];
+  for (const m of mems) {
+    const w = await env.DB.prepare("SELECT milk, seed FROM week_pump WHERE install = ? AND dairy_id = ? AND week = ?").bind(install, m.dairy_id, week).first();
+    const rank = w ? (await env.DB.prepare("SELECT COUNT(*) AS n FROM week_pump WHERE dairy_id = ? AND week = ? AND milk > ?").bind(m.dairy_id, week, w.milk).first()).n + 1 : 0;
+    dairies.push({ id: m.dairy_id, name: m.dairy, roles: roleList(m.role), milk: Math.round(w?.milk || 0), seed: Math.round((w?.seed || 0) * 10) / 10, rank });
+  }
   return {
-    id, name: m.name, world: m.world_name, dairy: m.dairy, dairyId: m.dairy_id, roles: roleList(m.role), online: (m.last_seen || 0) >= now() - ONLINE_WINDOW,
-    cowLevel: st.level || 0, farmerLevel: st.farmerLevel || 0, bullLevel: st.bullLevel || 0, grade: statGrade(st.grade), seedGrade: statGrade(st.seedGrade),
-    shared: !!s?.share, hasStats: !!s, stats: s?.share ? safeParse(s.stats) || {} : null, statsUpdated: s?.share ? s.updated : 0,   // only when they said others may see
-    week: { milk: Math.round(week?.milk || 0), seed: Math.round((week?.seed || 0) * 10) / 10, rank },
+    id: pid, mine, name: s?.name || mems[0]?.name || "", world: s?.world || mems[0]?.world_name || "",
+    online: (i?.last_seen || 0) >= now() - ONLINE_WINDOW,
+    cowLevel: stats.cowLevel ?? st.level ?? 0, farmerLevel: stats.farmerLevel ?? st.farmerLevel ?? 0, bullLevel: stats.bullLevel ?? st.bullLevel ?? 0,
+    grade: statGrade(stats.milkGrade ?? st.grade), seedGrade: statGrade(stats.seedGrade ?? st.seedGrade),
+    roles: [...new Set(mems.flatMap(m => roleList(m.role)))],
+    dairies, stats: s ? stats : null, statsUpdated: s?.updated || 0,
   };
 }
 
-// The numbers a plugin may report for the stats page: whole numbers or decimals, nothing else is kept
+/** My stats: every install linked to this Discord account. */
+async function statsMe(env, viewer) {
+  if (!viewer) return { signedIn: false };
+  const players = [];
+  for (const install of viewer.installs) players.push(await playerCard(env, install, await publicIdOf(env, install), true));
+  return { signedIn: true, name: viewer.name, players };
+}
+
+// ----- Dairies in need of milk or seed
+const NEED_BONUS = 0.5;           // a delivery to a dairy in need of it pays this much more (the Grand Creamery pays)
+const NEED_BEHIND = 0.1;          // the contract is behind: less done than this much under the share of the week gone by
+const NEED_SEED_OZ = 15;          // a dairy with a breeding stall and less seed than this asks for seed
+
+/** Which dairies need milk or seed now: { id: { milk, seed, milkAuto, seedAuto, milkAsked, seedAsked } }. */
+async function needsMap(env, dairyId = null) {
+  const week = weekKey();
+  const gone = Math.min(1, (Date.now() - Date.parse(`${week}T00:00:00Z`)) / (7 * 86400 * 1000));
+  const one = dairyId ? " AND dairy_id = ?" : "";
+  const bind = (st, ...a) => (dairyId ? st.bind(...a, dairyId) : a.length ? st.bind(...a) : st);
+  const out = {};
+  const get = id => (out[id] ??= { milk: false, seed: false, milkAuto: false, seedAuto: false, milkAsked: false, seedAsked: false });
+  for (const r of (await bind(env.DB.prepare(`SELECT dairy_id, milk, seed FROM dairy_needs WHERE (milk = 1 OR seed = 1)${one}`)).all()).results) {
+    if (r.milk) get(r.dairy_id).milkAsked = true;
+    if (r.seed) get(r.dairy_id).seedAsked = true;
+  }
+  for (const r of (await bind(env.DB.prepare(`SELECT dairy_id, oz_need, oz_done FROM contracts WHERE week = ? AND completed IS NULL AND oz_need > 0${one}`), week).all()).results)
+    if (r.oz_done < r.oz_need * (gone - NEED_BEHIND)) get(r.dairy_id).milkAuto = true;
+  for (const r of (await bind(env.DB.prepare(`SELECT b.dairy_id, COALESCE((SELECT t.oz FROM dairy_tank t WHERE t.dairy_id = b.dairy_id AND t.grade = ?), 0) AS oz
+      FROM (SELECT DISTINCT dairy_id FROM breed_stalls) b WHERE 1 = 1${one.replace("dairy_id", "b.dairy_id")}`), SEED_TANK_GRADE).all()).results)
+    if (r.oz < NEED_SEED_OZ) get(r.dairy_id).seedAuto = true;
+  for (const n of Object.values(out)) { n.milk = n.milkAuto || n.milkAsked; n.seed = n.seedAuto || n.seedAsked; }
+  return out;
+}
+
+async function needsOf(env, dairyId) {
+  const n = (await needsMap(env, dairyId))[dairyId];
+  return { needsMilk: !!n?.milk, needsSeed: !!n?.seed };
+}
+
+/** The owner or a farmer asks other dairies for milk or seed (or stops asking). */
+async function setNeeds(env, me, request) {
+  const b = await body(request);
+  const mem = await membership(env, me.id);
+  if (!mem || !(mem.is_owner || hasRole(mem, "farmer"))) fail(403, "Only farmers and the owner ask for deliveries.");
+  const cur = await env.DB.prepare("SELECT milk, seed FROM dairy_needs WHERE dairy_id = ?").bind(mem.dairy_id).first();
+  const milk = typeof b.milk === "boolean" ? b.milk : !!cur?.milk, seed = typeof b.seed === "boolean" ? b.seed : !!cur?.seed;
+  await env.DB.prepare("INSERT INTO dairy_needs (dairy_id, milk, seed) VALUES (?, ?, ?) ON CONFLICT(dairy_id) DO UPDATE SET milk = excluded.milk, seed = excluded.seed")
+    .bind(mem.dairy_id, milk ? 1 : 0, seed ? 1 : 0).run();
+  return { ok: true, needs: (await needsMap(env, mem.dairy_id))[mem.dairy_id] || { milk: false, seed: false, milkAuto: false, seedAuto: false, milkAsked: false, seedAsked: false } };
+}
+
+/** A farmer standing in another dairy delivers seed to it from their own dairy's seed tank. */
+async function deliverSeedHere(env, me, request) {
+  const b = await body(request);
+  const mem = await membership(env, me.id);
+  if (!mem || !(mem.is_owner || hasRole(mem, "farmer"))) fail(403, "Only farmers and owners deliver seed.");
+  const oz = Math.round(Math.max(0, Math.min(100, Number(b.oz) || 0)) * 10) / 10;
+  if (oz < 1) fail(400, "Deliver at least 1 oz of seed.");
+  if (!me.at_dairy || me.last_seen < now() - ONLINE_WINDOW) fail(400, "Stand inside the dairy you're delivering to.");
+  if (me.at_dairy === mem.dairy_id) fail(400, "That's your own dairy: deliver to another one.");
+  const d = await env.DB.prepare("SELECT * FROM dairies WHERE id = ?").bind(me.at_dairy).first();
+  if (!d) fail(400, "Stand inside the dairy you're delivering to.");
+  const day = today();
+  const delivered = me.deliver_day === day ? me.deliver_oz : 0;
+  const cap = deliverCap(b.level), counts = oz * SEED_PRICE_MULT;   // an oz of seed counts as 5 oz of milk toward the daily limit
+  if (delivered + counts > cap) fail(400, `At your farmer level you can deliver up to ${cap} oz of milk a day to other dairies, and an oz of seed counts as ${SEED_PRICE_MULT}: ${Math.max(0, Math.floor((cap - delivered) / SEED_PRICE_MULT * 10) / 10)} oz of seed left today.`);
+  const done = await deliveriesToday(env, me.id, day);
+  if (done.includes(d.id)) fail(400, `You already delivered to ${d.name} today. Try another dairy, or come back after the daily reset.`);
+  if (done.length >= DELIVERIES_PER_DAY) fail(400, `You can make ${DELIVERIES_PER_DAY} deliveries a day.`);
+  if (!(await takeSeed(env, mem.dairy_id, oz))) fail(400, `Your dairy's seed tank doesn't have ${oz} oz.`);
+  const needed = !!(await needsMap(env, d.id))[d.id]?.seed;
+  const coins = Math.round(oz * GRADE_PRICE[0] * SEED_PRICE_MULT * DELIVER_PAY * (needed ? 1 + NEED_BONUS : 1));
+  const fund = Math.round(oz * SEED_PRICE_MULT * ORDER_FUND_PER_OZ);
+  await env.DB.batch([
+    env.DB.prepare("UPDATE installs SET deliver_day = ?, deliver_oz = ? WHERE id = ?").bind(day, delivered + counts, me.id),
+    env.DB.prepare("INSERT OR IGNORE INTO deliveries (install, day, target) VALUES (?, ?, ?)").bind(me.id, day, d.id),
+    inboxStmt(env, me.id, "payout", coins, 0, 1, `The Grand Creamery paid you ${coins} coins for ${oz} oz of seed delivered to ${d.name}${needed ? " (they needed seed: +50%)" : ""}.`),
+    env.DB.prepare(`INSERT INTO dairy_tank (dairy_id, grade, oz) VALUES (?, ?, ?) ON CONFLICT(dairy_id, grade) DO UPDATE SET oz = oz + excluded.oz`).bind(d.id, SEED_TANK_GRADE, oz),
+    inboxStmt(env, d.owner, "notice", 0, 0, 0, `${mem.name || "A farmer"} delivered ${oz} oz of seed into your dairy's seed tank.`),
+    addXpStmt(env, d.id, Math.round(oz * SEED_PRICE_MULT * DELIVERY_XP_PER_OZ)),
+    env.DB.prepare(`INSERT INTO dairy_progress (dairy_id, fund, week) VALUES (?, ?, ?)
+      ON CONFLICT(dairy_id) DO UPDATE SET fund = fund + excluded.fund`).bind(mem.dairy_id, fund, weekKey()),
+    addXpStmt(env, mem.dairy_id, Math.round(oz * SEED_PRICE_MULT * DELIVERER_XP_PER_OZ)),
+  ]);
+  return { ok: true, coins, fund, oz, needed, dairy: d.name, left: Math.max(0, Math.floor((cap - delivered - counts) / SEED_PRICE_MULT * 10) / 10), cap,
+    deliveriesLeft: DELIVERIES_PER_DAY - done.length - 1, tank: Math.round((await seedTank(env, mem.dairy_id)) * 100) / 100 };
+}
+
+// The numbers a plugin reports for Milkers Stats (lifetime totals, levels): whole numbers or decimals, nothing else is kept
 const STAT_KEYS = ["cowLevel", "farmerLevel", "bullLevel", "milkGrade", "seedGrade", "totalOz", "totalSeedOz", "stallSessions",
   "handSessions", "ordersFilled", "bottlesSold", "coinsEarned", "careTasks", "dailiesDone", "timesBred", "dayTimesBred", "calves",
   "cowsBred", "dayCowsBred", "bestSessionOz"];
 
-async function savePlayerStats(env, me, raw, share) {
+async function savePlayerStats(env, me, raw, name, world) {
   const stats = {};
   for (const k of STAT_KEYS) {
     const v = Number(raw[k]);
     if (Number.isFinite(v) && v >= 0 && v < 1e9) stats[k] = Math.round(v * 10) / 10;
   }
-  await env.DB.prepare(`INSERT INTO player_stats (install, share, stats, updated) VALUES (?, ?, ?, ?)
-    ON CONFLICT(install) DO UPDATE SET share = excluded.share, stats = excluded.stats, updated = excluded.updated`)
-    .bind(me.id, share ? 1 : 0, JSON.stringify(stats), now()).run();
+  await env.DB.prepare(`INSERT INTO lifetime_stats (install, name, world, stats, updated) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(install) DO UPDATE SET name = COALESCE(NULLIF(excluded.name, ''), name), world = COALESCE(NULLIF(excluded.world, ''), world),
+      stats = excluded.stats, updated = excluded.updated`)
+    .bind(me.id, name, world, JSON.stringify(stats), now()).run();
+  await publicIdOf(env, me.id);
 }
 
 async function visitorCareOn(env, dairyId) {
@@ -2898,12 +3121,13 @@ async function deliverHere(env, me, request) {
   if (done.includes(d.id)) fail(400, `You already delivered to ${d.name} today. Try another dairy, or come back after the daily reset.`);
   if (done.length >= DELIVERIES_PER_DAY) fail(400, `You can make ${DELIVERIES_PER_DAY} deliveries a day.`);
   if (!(await useCarriedOz(env, me.id, oz))) fail(400, "You don't have that much milk in your jugs (fill them from your dairy's tank).");
-  const coins = Math.round(oz * GRADE_PRICE[grade] * DELIVER_PAY);
+  const needed = !!(await needsMap(env, d.id))[d.id]?.milk;   // a dairy in need of milk: +50%
+  const coins = Math.round(oz * GRADE_PRICE[grade] * DELIVER_PAY * (needed ? 1 + NEED_BONUS : 1));
   const fund = Math.round(oz * ORDER_FUND_PER_OZ);
   await env.DB.batch([
     env.DB.prepare("UPDATE installs SET deliver_day = ?, deliver_oz = ? WHERE id = ?").bind(day, delivered + oz, me.id),
     env.DB.prepare("INSERT OR IGNORE INTO deliveries (install, day, target) VALUES (?, ?, ?)").bind(me.id, day, d.id),
-    inboxStmt(env, me.id, "payout", coins, 0, 1, `The Grand Creamery paid you ${coins} coins for ${oz} oz delivered to ${d.name}.`),
+    inboxStmt(env, me.id, "payout", coins, 0, 1, `The Grand Creamery paid you ${coins} coins for ${oz} oz delivered to ${d.name}${needed ? " (they needed milk: +50%)" : ""}.`),
     env.DB.prepare(`INSERT INTO dairy_tank (dairy_id, grade, oz) VALUES (?, 0, ?)
       ON CONFLICT(dairy_id, grade) DO UPDATE SET oz = oz + excluded.oz`).bind(d.id, oz),
     inboxStmt(env, d.owner, "notice", 0, 0, 0, `${mem.name || "A farmer"} delivered ${oz} oz of milk into your dairy's tank.`),
@@ -2912,7 +3136,7 @@ async function deliverHere(env, me, request) {
       ON CONFLICT(dairy_id) DO UPDATE SET fund = fund + excluded.fund`).bind(mem.dairy_id, fund, weekKey()),
     addXpStmt(env, mem.dairy_id, oz * DELIVERER_XP_PER_OZ),
   ]);
-  return { ok: true, coins, fund, oz, dairy: d.name, left: Math.max(0, cap - delivered - oz), cap, deliveriesLeft: DELIVERIES_PER_DAY - done.length - 1 };
+  return { ok: true, coins, fund, oz, needed, dairy: d.name, left: Math.max(0, cap - delivered - oz), cap, deliveriesLeft: DELIVERIES_PER_DAY - done.length - 1 };
 }
 
 /** What a farmer delivered to today: dairy ids for drop-offs, "order:<id>" for buy orders filled. */

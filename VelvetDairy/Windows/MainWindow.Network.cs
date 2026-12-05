@@ -11,6 +11,8 @@ namespace VelvetDairy.Windows;
 // The Eorzea Milkers Network screens: the Dairies directory, your dairy's roles and members, and buy orders.
 public sealed partial class MainWindow
 {
+    private float seedDropOz;   // seed to deliver to the dairy you're visiting
+
     private string listDescription = "";
     private bool listLoaded;
     private int orderOz = 16;
@@ -205,6 +207,8 @@ public sealed partial class MainWindow
                     d.CowsHere > 0 ? Theme.SageDeep : Theme.InkSoft),
             };
             if (d.SeasonTitle.Length > 0) lines.Add(new Line($"{d.SeasonTitle} of the last Breeding season", Theme.HoneyDeep));
+            if ((d.NeedsMilk || d.NeedsSeed) && !d.Mine)
+                lines.Add(new Line($"Needs {(d.NeedsMilk && d.NeedsSeed ? "milk and seed" : d.NeedsMilk ? "milk" : "seed")} · deliveries pay 50% more", Theme.HoneyDeep));
             if (d.PumpUntil > DairyGame.UnixNow)
                 lines.Add(new Line($"Velvet pump running · {DairyGame.Wait(TimeSpan.FromSeconds(d.PumpUntil - DairyGame.UnixNow))} left", Theme.RoseDeep));
             if (d.Owner.Length > 0) lines.Add(new Line($"Owner: {d.Owner}", Theme.InkSoft));
@@ -660,6 +664,22 @@ public sealed partial class MainWindow
                 Ui.Wrapped("Top bulls: " + string.Join(", ", p.Tank.SeedPumpers.Take(5).Select(x => $"{x.Name.Split(' ')[0]} {Units.Oz(x.Oz, "N1")}")), Theme.InkSoft, width);
         }
 
+        // Asking other dairies' farmers for milk or seed (deliveries to a dairy in need pay them 50% more)
+        Gap(4);
+        var nd = p.Needs;
+        TextLine(Theme.HoneyDeep, nd.Milk || nd.Seed ? $"Asking other dairies for {(nd.Milk && nd.Seed ? "milk and seed" : nd.Milk ? "milk" : "seed")}" : "Not asking other dairies for deliveries");
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(Units.Text("Other dairies see this on the dairy list and Milkers Stats, and their farmers get 50% more for delivering milk or seed here. It turns on by itself while your contract is behind for the week (milk) or a breeding stall's seed tank is under 15 oz (seed)."));
+        if (G.IsOwner || G.IsFarmer)
+        {
+            var askMilk = nd.MilkAsked;
+            if (ImGui.Checkbox("Ask for milk##needmilk", ref askMilk)) G.Net.SetNeeds(askMilk, null, e => G.Notify(e, 2));
+            if (nd.MilkAuto) { ImGui.SameLine(); TextLine(Theme.InkSoft, "(on by itself: contract behind)"); }
+            var askSeed = nd.SeedAsked;
+            if (ImGui.Checkbox("Ask for seed##needseed", ref askSeed)) G.Net.SetNeeds(null, askSeed, e => G.Notify(e, 2));
+            if (nd.SeedAuto) { ImGui.SameLine(); TextLine(Theme.InkSoft, "(on by itself: seed low)"); }
+        }
+
         Gap(4);
         TextLine(Theme.HoneyDeep, $"Dairy fund: {p.Fund:N0} coins");
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("Anyone in the dairy can add coins. The owner spends them on new stalls and stall upgrades."));
@@ -1033,9 +1053,28 @@ public sealed partial class MainWindow
             if (ImGui.InputInt("oz##dropoz", ref dropOz, 1, 8)) dropOz = Math.Clamp(dropOz, 0, Math.Max(0, most));
             ImGui.SameLine();
             var why = G.DropProblem(dropOz);
-            if (Ui.Button("##dropoff", $"Deliver · {DairyGame.DropPay(dropOz)} coins", new Vector2(190, 28), "sage", why == null, why)) G.DropOff(dropOz);
+            if (Ui.Button("##dropoff", $"Deliver · {DairyGame.DropPay(dropOz, visiting.NeedsMilk)} coins", new Vector2(190, 28), "sage", why == null, why)) G.DropOff(dropOz);
+            if (visiting.NeedsMilk) TextLine(Theme.HoneyDeep, $"{visiting.Name} needs milk: delivering it pays 50% more.");
         }
         else TextLine(Theme.InkSoft, "Walk into another dairy (a public one, or another one you belong to) to drop milk off.");
+        Gap(8);
+
+        // Seed: straight from your own dairy's seed tank (no jugs), with the same daily limits (an oz of seed counts as 5 of milk)
+        SubHeading(visiting != null ? $"Deliver seed to {visiting.Name}" : "Deliver seed to another dairy", width);
+        Ui.Wrapped($"Take seed from your dairy's seed tank ({Units.Oz(G.Net.Progress?.Tank?.Seed ?? 0, "0.#")}) to another dairy's. It pays {DairyGame.SeedPriceMult:0} times milk's delivery pay an oz, "
+                   + $"and an oz counts as {DairyGame.SeedPriceMult:0} oz of milk toward your daily limit: {Units.Oz(G.SeedDeliverLeft, "0.#")} of seed left today. It's one of your deliveries for the day, and once a dairy a day, like milk.", Theme.InkSoft, width);
+        if (visiting != null)
+        {
+            var most = MathF.Floor(Math.Min(G.Net.Progress?.Tank?.Seed ?? 0, G.SeedDeliverLeft) * 10) / 10;
+            seedDropOz = Math.Clamp(seedDropOz <= 0 ? most : seedDropOz, 0, Math.Max(0, most));
+            ImGui.SetNextItemWidth(130);
+            if (ImGui.InputFloat("oz##seeddropoz", ref seedDropOz, 1, 5, "%.1f")) seedDropOz = Math.Clamp(seedDropOz, 0, Math.Max(0, most));
+            ImGui.SameLine();
+            var why = G.SeedDropProblem(seedDropOz);
+            if (Ui.Button("##seeddropoff", $"Deliver · {DairyGame.SeedDropPay(seedDropOz, visiting.NeedsSeed)} coins", new Vector2(190, 28), "sage", why == null, why)) G.SeedDropOff(seedDropOz);
+            if (visiting.NeedsSeed) TextLine(Theme.HoneyDeep, $"{visiting.Name} needs seed: delivering it pays 50% more.");
+        }
+        else TextLine(Theme.InkSoft, "Walk into another dairy to deliver seed.");
         Gap(8);
         }
 

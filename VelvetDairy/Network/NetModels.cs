@@ -194,6 +194,8 @@ public sealed class HereInfo
     public bool IsPublic { get; set; }
     public bool Mine { get; set; }
     public bool Private { get; set; }   // you're in your dairy's private place
+    public bool NeedsMilk { get; set; }  // another dairy asking for milk or seed: deliveries to it pay 50% more
+    public bool NeedsSeed { get; set; }
 
     // A guest in someone else's public dairy: what your plugin needs to be milked and cared for there
     public bool Guest { get; set; }
@@ -292,6 +294,8 @@ public sealed class DairyListing
 {
     public string SeasonTitle { get; set; } = "";   // a top-3 finish in the last Breeding season
     public long PumpUntil { get; set; }               // the Velvet pump is running until then (0: off)
+    public bool NeedsMilk { get; set; }               // asking for milk or seed: deliveries to it pay 50% more
+    public bool NeedsSeed { get; set; }
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string Description { get; set; } = "";
@@ -363,6 +367,7 @@ public sealed class DairyProgress
     public int Cooler { get; set; }                  // bottles in the dairy's milk cooler (free for its cows and bulls)
     public int CoolerMax { get; set; } = 20;
     public int CoolerOz { get; set; } = 8;           // milk from the tank for each bottle
+    public DairyNeeds Needs { get; set; } = new();   // asking other dairies for milk or seed (by hand, or by itself)
     public bool VisitorCare { get; set; } = true;    // farmers visiting (a public dairy) can care for the herd   // stalls the owner removed: placing one again is free
     public List<Donor> Donors { get; set; } = new();
     public DairyTank? Tank { get; set; }
@@ -768,8 +773,47 @@ public sealed class CoolerReply
     public float Tank { get; set; }
 }
 
+/// <summary>A dairy asking for deliveries: Asked = turned on by the owner or a farmer; Auto = by itself (contract behind, seed low).</summary>
+public sealed class DairyNeeds
+{
+    public bool Milk { get; set; }
+    public bool Seed { get; set; }
+    public bool MilkAuto { get; set; }
+    public bool SeedAuto { get; set; }
+    public bool MilkAsked { get; set; }
+    public bool SeedAsked { get; set; }
+}
+
+public sealed class NeedsReply
+{
+    public DairyNeeds Needs { get; set; } = new();
+}
+
+public sealed class SeedDropReply
+{
+    public int Coins { get; set; }
+    public int Fund { get; set; }
+    public float Oz { get; set; }
+    public bool Needed { get; set; }
+    public string Dairy { get; set; } = "";
+    public float Tank { get; set; }
+}
+
+public sealed class DiscordLinkReply
+{
+    public string Url { get; set; } = "";
+}
+
+public sealed class DiscordStatus
+{
+    public bool Linked { get; set; }
+    public string Name { get; set; } = "";
+    public string Page { get; set; } = "";
+}
+
 public sealed class DropReply
 {
+    public bool Needed { get; set; }                 // they needed milk: the pay had 50% more
     public int Coins { get; set; }
     public int Fund { get; set; }
     public int Oz { get; set; }

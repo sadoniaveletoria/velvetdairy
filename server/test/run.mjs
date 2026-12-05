@@ -1220,6 +1220,65 @@ await test("farmers drop milk off at any other dairy, capped a day by farmer lev
   assert.equal((await call(owner, "POST", "/v1/deliver", { oz: 5, grade: 0, level: 1 })).status, 400, "the owner isn't standing in another dairy");
 });
 
+await test("dairies in need of milk or seed: asked or automatic, and deliveries to them pay 50% more; farmers deliver seed", async () => {
+  const owner = player("Nia Needy"), fran = player("Fran Farmhand"), home = player("Hob Home");
+  const HN = "6660001113331", HH = "6660001113332";
+  for (const x of [owner, fran, home]) await beat(x);
+  assert.equal((await call(owner, "PUT", "/v1/dairy", dairyBody({ houseId: HN, name: "Needy Meadow", isPublic: true, ownerName: "Nia Needy", ward: 22, plot: 1, roles: [] }))).status, 200);
+  assert.equal((await call(home, "PUT", "/v1/dairy", dairyBody({ houseId: HH, name: "Home Barn", ownerName: "Hob Home", ward: 22, plot: 2, roles: [] }))).status, 200);
+  const inv = await call(home, "POST", "/v1/invites", { toHash: fran.hash, toName: "Fran Farmhand", role: "farmer" });
+  await call(fran, "POST", `/v1/invites/${inv.data.id}/accept`, { charHash: fran.hash, name: "Fran Farmhand", worldName: "Lamia" });
+  const needy = sqlite.prepare("SELECT id FROM dairies WHERE name = 'Needy Meadow'").get().id;
+  const homeId = sqlite.prepare("SELECT id FROM dairies WHERE name = 'Home Barn'").get().id;
+  // Not asking yet
+  let needs = (await call(owner, "GET", "/v1/dairy/mine")).data.progress.needs;
+  assert.equal(needs.milk, false);
+  // The owner asks for milk; the dairy list shows it
+  assert.equal((await call(owner, "POST", "/v1/dairy/needs", { milk: true })).data.needs.milk, true);
+  assert.equal((await call(fran, "POST", "/v1/dairy/needs", { seed: true })).data.needs.seed, true, "a farmer asks for their own dairy");
+  assert.equal(sqlite.prepare("SELECT seed FROM dairy_needs WHERE dairy_id = ?").get(needy).seed, 0, "not this one");
+  sqlite.prepare("DELETE FROM dairy_needs WHERE dairy_id = ?").run(homeId);
+  const listed = (await call(fran, "GET", "/v1/dairies")).data.dairies.find(d => d.id === needy);
+  assert.equal(listed.needsMilk, true);
+  assert.equal(listed.needsSeed, false);
+  // Milk to a dairy in need: +50%
+  sqlite.prepare("INSERT INTO carried (install, oz) VALUES (?, 100) ON CONFLICT(install) DO UPDATE SET oz = 100").run(fran.id);
+  await beat(fran, { houseId: HN, awake: true });
+  const r = await call(fran, "POST", "/v1/deliver", { oz: 20, grade: 2, level: 1 });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.coins, 75, "20 oz x 10 (Grade A) x 0.25 x 1.5");
+  assert.equal(r.data.needed, true);
+  // Automatic: a breeding stall with little seed asks for seed; the owner stops asking for milk
+  await call(owner, "POST", "/v1/dairy/needs", { milk: false });
+  sqlite.prepare("INSERT INTO stalls (id, dairy_id, name, x, y, z, tier, created) VALUES ('aaaaaaaaaaaaaaaaaaaaaaab', ?, 'B', 0, 0, 0, 1, 0)").run(needy);
+  sqlite.prepare("INSERT INTO breed_stalls (stall_id, dairy_id) VALUES ('aaaaaaaaaaaaaaaaaaaaaaab', ?)").run(needy);
+  needs = (await call(owner, "GET", "/v1/dairy/mine")).data.progress.needs;
+  assert.equal(needs.milkAsked, false, "stopped asking (a contract behind still asks by itself)");
+  assert.equal(needs.seed, true);
+  assert.equal(needs.seedAuto, true);
+  // Seed delivery: from the farmer's own dairy's seed tank, once a dairy a day (a new day here)
+  sqlite.prepare("DELETE FROM deliveries WHERE install = ?").run(fran.id);
+  sqlite.prepare("UPDATE installs SET deliver_oz = 0 WHERE id = ?").run(fran.id);
+  assert.match((await call(fran, "POST", "/v1/deliver-seed", { oz: 2, level: 10 })).data.error, /seed tank doesn't have/);
+  sqlite.prepare("INSERT INTO dairy_tank (dairy_id, grade, oz) VALUES (?, -1, 10) ON CONFLICT(dairy_id, grade) DO UPDATE SET oz = 10").run(homeId);
+  assert.match((await call(fran, "POST", "/v1/deliver-seed", { oz: 7, level: 1 })).data.error, /counts as 5/, "30 oz a day at level 1: 6 oz of seed");
+  const s = await call(fran, "POST", "/v1/deliver-seed", { oz: 2, level: 1 });
+  assert.equal(s.status, 200, JSON.stringify(s.data));
+  assert.equal(s.data.needed, true);
+  assert.equal(s.data.coins, 23, "2 oz x 6 (plain) x 5 (seed) x 0.25 x 1.5");
+  assert.equal(s.data.tank, 8, "taken from her dairy's seed tank");
+  assert.equal(sqlite.prepare("SELECT oz FROM dairy_tank WHERE dairy_id = ? AND grade = -1").get(needy).oz, 2, "into theirs");
+  assert.equal(s.data.left, 4, "10 of the 30 oz used");
+  assert.match((await call(fran, "POST", "/v1/deliver-seed", { oz: 1, level: 1 })).data.error, /already delivered/);
+  // Their contract falling behind asks for milk by itself
+  const week = sqlite.prepare("SELECT week FROM contracts WHERE dairy_id = ? ORDER BY week DESC LIMIT 1").get(needy)?.week;
+  if (week) {
+    sqlite.prepare("UPDATE contracts SET oz_done = 0, completed = NULL WHERE dairy_id = ? AND week = ?").run(needy, week);
+    const gone = (Date.now() - Date.parse(`${week}T00:00:00Z`)) / (7 * 86400 * 1000);
+    assert.equal((await call(owner, "GET", "/v1/dairy/mine")).data.progress.needs.milkAuto, gone > 0.1, "behind for the week");
+  }
+});
+
 await test("dev server test bots: an owner adds a cow, a farmer and a bull, and milks the bots", async () => {
   const owner = player("Tess Tester");
   await beat(owner);
@@ -1429,31 +1488,48 @@ await test("seed uses: Velvet musk, the breeding season and the Experimental lab
   assert.ok(sql.prepare("SELECT note FROM inbox WHERE install = ? AND kind = 'notice'").all(cleo.id).some(r => /Last week's best/.test(r.note)), "everyone hears who won");
   await beat(fern);
   assert.deepEqual(pay(ola.id), [300], "paid once");
-  // Milkers Stats: the plugin reports lifetime stats; others see them only when shared, and only testers get in
-  await beat(cleo, { stats: { totalOz: 123.45, calves: 2, junk: 5, cowLevel: -1 }, shareStats: false });
-  assert.deepEqual(JSON.parse(sql.prepare("SELECT stats FROM player_stats WHERE install = ?").get(cleo.id).stats), { totalOz: 123.5, calves: 2 });
+  // Milkers Stats: the plugin reports lifetime stats; the public site shows public dairies' players, and "My stats" after linking
+  await beat(cleo, { stats: { totalOz: 123.45, calves: 2, junk: 5, cowLevel: -1 }, name: "Cleo Cream", worldName: "Lamia" });
+  assert.deepEqual(JSON.parse(sql.prepare("SELECT stats FROM lifetime_stats WHERE install = ?").get(cleo.id).stats), { totalOz: 123.5, calves: 2 });
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (u, o) => {
-    const who = { "Bearer tok-sad": "322770478970306562", "Bearer tok-other": "1" }[o?.headers?.authorization];
-    return new Response(JSON.stringify(who ? { id: who, username: "x" } : {}), { status: who ? 200 : 401 });
+    if (String(u).includes("oauth2/token")) return new Response(JSON.stringify(String(o.body).includes("code=good") ? { access_token: "tok" } : { error: "invalid_grant" }), { status: String(o.body).includes("code=good") ? 200 : 400 });
+    return new Response(JSON.stringify({ id: "322770478970306562", global_name: "Sadonia" }), { status: 200 });
   };
-  const act = async (path, tok) => { const r = await worker.fetch(new Request(`https://x${path}`, { headers: tok ? { authorization: `Bearer ${tok}` } : {} }), { ...env, STATS_TESTERS: "322770478970306562" }); return { status: r.status, data: await r.json().catch(() => null), text: r.status === 200 && !r.headers.get("content-type")?.includes("json") ? await r.text() : "" }; };
+  const site = async (path, { cookie, method } = {}) => {
+    const r = await worker.fetch(new Request(`https://x${path}`, { method: method || "GET", headers: cookie ? { cookie } : {} }), { ...env, DISCORD_CLIENT_ID: "1", DISCORD_CLIENT_SECRET: "s" });
+    return { status: r.status, location: r.headers.get("location") || "", cookie: (r.headers.get("set-cookie") || "").split(";")[0], data: r.headers.get("content-type")?.includes("json") ? await r.json() : null };
+  };
   try {
-    assert.equal((await act("/activity/api/home")).status, 401, "needs Discord");
-    assert.equal((await act("/activity/api/home", "tok-other")).status, 403, "testers only");
-    const home = (await act("/activity/.proxy/api/home", "tok-sad")).data;
-    assert.ok(Array.isArray(home.topCows) && home.topDairies.some(d => d.id === did));
-    const d = (await act(`/activity/api/dairy/${did}`, "tok-sad")).data;
-    assert.ok(d.members.some(m => m.id === cleo.id));
-    let pl = (await act(`/activity/api/player/${cleo.id}`, "tok-sad")).data;
-    assert.equal(pl.stats, null, "private by default");
-    assert.equal(pl.hasStats, true);
-    await beat(cleo, { stats: { totalOz: 130 }, shareStats: true });
-    pl = (await act(`/activity/api/player/${cleo.id}`, "tok-sad")).data;
-    assert.equal(pl.stats.totalOz, 130, "shared");
-    const name = sql.prepare("SELECT name FROM memberships WHERE install = ?").get(cleo.id).name;
-    assert.ok((await act(`/activity/api/search?q=${encodeURIComponent(name.slice(0, 3))}`, "tok-sad")).data.players.some(p => p.id === cleo.id));
-    assert.equal((await act("/activity/api/config")).data.clientId, "");
+    assert.equal((await site("/stats")).status, 200, "the page");
+    sql.prepare("UPDATE dairies SET is_public = 1 WHERE id = ?").run(did);
+    const pid = sql.prepare("SELECT pid FROM public_ids WHERE install = ?").get(cleo.id).pid;
+    assert.ok((await site("/stats/api/board?b=totalOz")).data.rows.some(r => r.id === pid && r.value === 123.5), "lifetime board, no sign-in needed");
+    assert.ok((await site("/stats/api/search?q=Cleo")).data.players.some(p => p.id === pid));
+    assert.ok((await site(`/stats/api/dairy/${did}`)).data.members.some(m => m.id === pid));
+    assert.equal((await site(`/stats/api/player/${pid}`)).data.stats.calves, 2);
+    // A private dairy and its players are off the site
+    sql.prepare("UPDATE dairies SET is_public = 0 WHERE id = ?").run(did);
+    assert.equal((await site(`/stats/api/dairy/${did}`)).status, 404);
+    assert.equal((await site(`/stats/api/player/${pid}`)).status, 404);
+    assert.ok(!(await site("/stats/api/board?b=totalOz")).data.rows.some(r => r.id === pid));
+    // Link my Discord: the plugin gets a link, the browser signs in with Discord, and My stats shows the private dairy too
+    const link = (await call(cleo, "POST", "/v1/discord/link")).data.url;
+    const login = await site(new URL(link).pathname + new URL(link).search);
+    const state = new URL(login.location).searchParams.get("state");
+    assert.ok(login.location.startsWith("https://discord.com/oauth2/authorize") && state);
+    const bad = await site(`/stats/auth?state=${state}&code=bad`);
+    assert.match(decodeURIComponent(bad.location), /invalid_grant/, "Discord's reason shows");
+    const login2 = await site(new URL(link).pathname + new URL(link).search);
+    const auth = await site(`/stats/auth?state=${new URL(login2.location).searchParams.get("state")}&code=good`);
+    assert.equal(auth.location, "/stats#/me/linked");
+    const mine = (await site("/stats/api/me", { cookie: auth.cookie })).data;
+    assert.equal(mine.signedIn, true);
+    assert.equal(mine.players[0].name, "Cleo Cream");
+    assert.ok(mine.players[0].dairies.some(d => d.id === did), "my private dairy shows to me");
+    assert.equal((await site(`/stats/api/dairy/${did}`, { cookie: auth.cookie })).status, 200, "and I can open it");
+    assert.equal((await call(cleo, "GET", "/v1/discord/link")).data.linked, true);
+    assert.equal((await site("/stats/api/me")).data.signedIn, false, "no cookie, nobody");
   } finally { globalThis.fetch = realFetch; }
 });
 

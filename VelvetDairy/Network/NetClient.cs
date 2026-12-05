@@ -591,16 +591,13 @@ public sealed class NetClient : IDisposable
         return e is TaskCanceledException ? "timed out" : e.Message.TrimEnd('.');
     }
 
-    /// <summary>Sends your lifetime stats with the next heartbeat (after changing who can see them).</summary>
-    public void SendStatsSoon() { nextStats = 0; BeatWithin(1); }
-
     private void Heartbeat()
     {
         beating = true;
         nextBeat = Now + 60;
         var here = Estate.Current();
         var g = plugin.Game;
-        // Lifetime stats for Milkers Stats (the Discord page), every 5 minutes or when you change who can see them
+        // Lifetime stats for Milkers Stats (the website), every 5 minutes
         var sendStats = Now >= nextStats;
         if (sendStats) nextStats = Now + 300;
         var body = new
@@ -625,7 +622,6 @@ public sealed class NetClient : IDisposable
                 bottlesSold = F.Stats.BottlesSold, coinsEarned = F.Stats.CoinsEarned, careTasks = F.Stats.CareTasks, dailiesDone = F.Stats.DailiesDone,
                 timesBred = F.Stats.TimesBred, dayTimesBred = F.DayTimesBred, calves = F.Stats.Calves, cowsBred = F.Stats.CowsBred, dayCowsBred = F.DayCowsBred,
             } : null,
-            shareStats = F.ShareStats,
             pumped = g.Wake == DairyGame.Wakefulness.Awake ? g.TakePumped() : null,
             seedPumped = g.Wake == DairyGame.Wakefulness.Awake ? g.TakeSeedPumped() : 0,
             atCreamery = g.AtCreamery,
@@ -850,6 +846,30 @@ public sealed class NetClient : IDisposable
             if (Progress != null) Progress.VisitorCare = on;
             RefreshMine();
         }, failed);
+
+    /// <summary>Farmers and the owner: ask other dairies for milk or seed (null leaves it as it is).</summary>
+    public void SetNeeds(bool? milk, bool? seed, Action<string> failed) =>
+        Call<NeedsReply>("POST", "/v1/dairy/needs", new { milk, seed }, r =>
+        {
+            if (Progress != null) Progress.Needs = r.Needs;
+            RefreshMine();
+        }, failed);
+
+    /// <summary>A farmer standing in another dairy: deliver seed to it from your own dairy's seed tank.</summary>
+    public void DeliverSeed(float oz, int level, Action<SeedDropReply> ok, Action<string> failed) =>
+        Call<SeedDropReply>("POST", "/v1/deliver-seed", new { oz, level }, r => { Poke(); RefreshMine(); ok(r); }, failed);
+
+    /// <summary>Milkers Stats (the website): whether this install is linked to a Discord account.</summary>
+    public DiscordStatus? Discord { get; private set; }
+
+    public void RefreshDiscord() => Call<DiscordStatus>("GET", "/v1/discord/link", null, r => Discord = r, _ => { });
+
+    /// <summary>A one-time link that signs you in to Milkers Stats with Discord and links this install to it.</summary>
+    public void DiscordLink(Action<string> ok, Action<string> failed) =>
+        Call<DiscordLinkReply>("POST", "/v1/discord/link", null, r => ok(r.Url), failed);
+
+    public void DiscordUnlink(Action<string> failed) =>
+        Call<object>("POST", "/v1/discord/unlink", null, _ => Discord = new DiscordStatus { Page = Discord?.Page ?? "" }, failed);
 
     /// <summary>Farmers and the owner: fill the milk cooler's bottles from the dairy tank (as many as fit and the tank has).</summary>
     public void FillCooler(Action<CoolerReply> ok, Action<string> failed) =>

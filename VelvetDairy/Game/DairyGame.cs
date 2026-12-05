@@ -4203,7 +4203,55 @@ public sealed partial class DairyGame
     // ----- Drop-offs: bring milk to any other dairy and leave it in their tank (the Grand Creamery pays you) -----
 
     /// <summary>What a drop-off of this much milk pays you (the server works it out the same way).</summary>
-    public static int DropPay(float oz) => (int)Math.Round(Math.Floor(oz) * Grades.All[0].Price * Catalog.DeliverPay);
+    public const float NeedBonus = 0.5f;   // the server's NEED_BONUS: a delivery to a dairy in need of it pays 50% more
+
+    public static int DropPay(float oz, bool needed = false) => (int)Math.Round(Math.Floor(oz) * Grades.All[0].Price * Catalog.DeliverPay * (needed ? 1 + NeedBonus : 1));
+
+    /// <summary>Seed delivered to another dairy: 5 times milk's pay an oz, and it counts 5 times toward the daily limit.</summary>
+    public static int SeedDropPay(float oz, bool needed = false) =>
+        (int)Math.Round(MathF.Round(oz * 10) / 10 * Grades.All[0].Price * SeedPriceMult * Catalog.DeliverPay * (needed ? 1 + NeedBonus : 1), MidpointRounding.AwayFromZero);
+
+    public float SeedDeliverLeft => MathF.Floor(DeliverLeft / SeedPriceMult * 10) / 10;
+
+    public string? SeedDropProblem(float oz)
+    {
+        if (Blocked() != null) return Blocked();
+        if (!CanCarry) return "Only farmers and owners deliver seed.";
+        if (VisitingDairy == null) return "Go to another dairy to deliver seed there.";
+        if (F.DayDeliveredTo!.Contains(VisitingDairy.Id)) return $"You already delivered to {VisitingDairy.Name} today. Try another dairy, or come back after the daily reset.";
+        if (F.DayDeliveries >= Catalog.DeliveriesPerDay) return $"You've made your {Catalog.DeliveriesPerDay} deliveries for today.";
+        if (oz < 1) return "Deliver at least 1 oz of seed.";
+        var tank = Net.Progress?.Tank?.Seed ?? 0;
+        if (tank < oz - 0.05f) return $"Your dairy's seed tank has {Units.Oz(tank, "0.#")}.";
+        if (oz > SeedDeliverLeft + 0.001f) return $"You can deliver {Units.Oz(SeedDeliverLeft, "0.#")} more seed to other dairies today (an oz of seed counts as {SeedPriceMult:0} of milk toward your daily limit).";
+        return null;
+    }
+
+    public void SeedDropOff(float oz)
+    {
+        oz = MathF.Round(oz * 10) / 10;
+        var p = SeedDropProblem(oz);
+        if (p != null)
+        {
+            Fail(p);
+            return;
+        }
+
+        var dairyId = VisitingDairy!.Id;
+        Net.DeliverSeed(oz, DeliveryLevel, r =>
+        {
+            F.DayDeliveredTo!.Add(dairyId);
+            F.DayDeliveries++;
+            F.Stats.OrdersFilled++;
+            F.DayOrders++;
+            F.DayDelivered++;
+            F.DayToOthersOz += r.Oz * SeedPriceMult;
+            var xp = (int)(r.Oz * SeedPriceMult * Catalog.DeliverXpPerOz);
+            AddFarmerXp(xp);
+            Say($"Delivered {Units.Oz(r.Oz, "0.#")} of seed to {r.Dairy}{(r.Needed ? " (they needed seed: +50%)" : "")}. {r.Coins} coins are on the way from the Grand Creamery, and your dairy fund gets {r.Fund}. +{xp} farmer xp", 1);
+            plugin.SaveConfig();
+        }, Fail);
+    }
 
     public string? DropProblem(float oz)
     {
@@ -4253,7 +4301,7 @@ public sealed partial class DairyGame
             AddFarmerXp((int)(r.Oz * Catalog.DeliverXpPerOz));
             EaseTaint(Catalog.TaintPerOrder);
             AddQuality(Grades.QualityPerOrder);
-            Say($"Delivered {Units.Oz(r.Oz)} to {r.Dairy}. {r.Coins} coins are on the way from the Grand Creamery, and your dairy fund gets {r.Fund}. +{(int)(r.Oz * Catalog.DeliverXpPerOz)} farmer xp", 1);
+            Say($"Delivered {Units.Oz(r.Oz)} to {r.Dairy}{(r.Needed ? " (they needed milk: +50%)" : "")}. {r.Coins} coins are on the way from the Grand Creamery, and your dairy fund gets {r.Fund}. +{(int)(r.Oz * Catalog.DeliverXpPerOz)} farmer xp", 1);
             plugin.SaveConfig();
         }, e =>
         {
