@@ -279,6 +279,8 @@ Your **farmer tank** is how much milk you can carry: a 32 oz pail at first. Buy 
 
 - **Drop-offs** (Market > Creamery > Deliveries): walk into any other dairy and leave milk from your jugs in their tank, no order needed. The Grand Creamery pays you 1.5 coins an oz, your own **dairy fund gets 2 coins per oz**, and you get 2.5 farmer XP an oz.
 - **Other dairies' buy orders** (Market > Creamery > Deliveries): the milk goes into their tank and the coins they offered go to you.
+- **Seed deliveries** (Market > Creamery > Deliveries): standing in another dairy, deliver seed straight from your own dairy's seed tank. It pays **5 times** milk's delivery pay an oz, and an oz of seed counts as 5 oz of milk toward the daily limit.
+- **Dairies in need**: a dairy can ask for milk or seed (Dairy tab, under the fund: owners and farmers). It also asks by itself while its weekly contract is behind (milk) or a breeding stall's seed tank is under 15 oz (seed). The Dairies list shows it, and **delivering what they need pays 50% more** (the Grand Creamery pays the extra, not them).
 - **Daily delivery limit**: 30 oz a day to other dairies at farmer level 1, plus 5 oz a level (275 at level 50, 525 at level 100). Drop-offs and buy orders share it. You can also make only **10 deliveries a day**, and drop off at each dairy **once a day** (until the daily reset).
 - **The weekly contract**: take jugs to the Grand Creamery (Dairy > Contract shows where) and ship. Each shipment gives you farmer XP (half the oz) and the dairy XP and fund coins.
 
@@ -383,7 +385,8 @@ There is **no daily coin cap**. The only brake is getting **tired** after 12 hou
 | **Daily quota** | Cow, bull (both quotas if you're both) | 5 coins an oz of milk (29 an oz of seed), times grade, wearables and dairy level |
 | **Daily goals** | Everyone with a role | 20 each, +40 for all four (60 × 2 sets if you're cow and farmer) |
 | **Hand milking share** | Farmer | 25–30% of the milk's value, no daily limit |
-| **Drop-offs at other dairies** | Farmer, owner | 1.5 per oz, and 2/oz to your dairy fund (daily limit by farmer level) |
+| **Drop-offs at other dairies** | Farmer, owner | 1.5 per oz, and 2/oz to your dairy fund (daily limit by farmer level); +50% to a dairy that needs milk |
+| **Seed deliveries to other dairies** | Farmer, owner | 7.5 per oz of seed, and 10/oz to your dairy fund; +50% to a dairy that needs seed |
 | **Other dairies' buy orders** | Farmer, owner | Whatever the buyer offered |
 | **Shelf sales** | Farmer (baker) | 80% of the price |
 | **Selling back** | Everyone | Pantry items at half price |
@@ -453,6 +456,14 @@ Bars and treat timers pause while you're dozing, asleep or logged out, so you do
 ### Tired
 
 After **12 hours of making milk in one day** you're tired: milk (and seed) comes in at half speed until the daily reset (midnight Central time). Steady producer (level 18) makes it 14 hours, Night owl (level 62) adds 2 more, and a Second wind tonic adds 2 hours for one day.
+
+## Milkers Stats: the website
+
+Milkers Stats is the network's website (in the plugin: Settings > Open Milkers Stats). It has leaderboards (this week's top cows and bulls, and all-time milk, seed, best milking, coins, calves, breedings, orders and levels), every public dairy (its herd this week, contracts, lab discoveries, and whether it needs milk or seed), player pages and search.
+
+- Players in **public dairies** (and players in no dairy) show there, with their levels, this week's milk and seed, and lifetime totals. **Private dairies and their players don't.**
+- **My stats**: in the plugin, Settings > **Link my Discord**. Your browser opens Milkers Stats; sign in with Discord there and your character is linked. Signed in, My stats shows everything about your character, private dairies too. Settings > Unlink undoes it.
+- Lifetime totals come from your plugin every few minutes, so they show once you're on 0.9.99.22 or newer.
 
 ## Quick reference and troubleshooting
 

@@ -122,6 +122,8 @@ public sealed class GuideWindow : Window
         {
             "Farmers and the owner fill jugs from the dairy tank (top of the Kitchen window: Herd > Kitchen), inside the dairy, up to what their farmer tank holds: a 32 oz milk pail at first, up to a 400 oz grand tanker (Market > Shop > Farmer tank, unlocked by farmer level). Filling takes time: 1 oz a second (twice as fast with Churn oil), and you have to stay in the dairy.",
             "Drop-offs (Market > Creamery > Deliveries): take milk in your jugs to any other dairy and leave it in their tank, no order needed. The Grand Creamery pays you, your own dairy fund gets 2 coins an oz, and you get farmer XP. You can deliver 30 oz a day to other dairies at farmer level 1, plus 5 a level, in up to 10 deliveries a day, and drop off at each dairy once a day (filling a buy order counts as a delivery too).",
+            "Seed deliveries (Market > Creamery > Deliveries): standing in another dairy, deliver seed straight from your own dairy's seed tank. It pays 5 times milk's delivery pay an oz, an oz counts as 5 oz of milk toward the daily limit, and it's one of your deliveries for the day (once a dairy a day, like milk).",
+            "Dairies in need: a dairy can ask for milk or seed (Dairy tab, under the fund, owners and farmers). It also asks by itself while its weekly contract is behind (milk) or a breeding stall's seed tank is under 15 oz (seed). The Dairies list shows it, and delivering what they need pays you 50% more (the Grand Creamery pays, not them).",
             "Deliveries: other dairies' buy orders (public or private) are listed on Market > Creamery. Fill them from inside your own dairy (or in person) with milk in your jugs; it goes straight into the buying dairy's tank.",
             "Any owner, public or private, can post buy orders (Market > Creamery > Deliveries): the coins are held until a delivery fills it or you cancel.",
         }),
@@ -143,7 +145,8 @@ public sealed class GuideWindow : Window
         new("Commands and settings", new[]
         {
             "/milkers opens the main window. /milkers hud shows or hides the HUD. /milkers guide opens this guide. /milkers tutorial runs the walkthrough again.",
-            "Settings: HUD, chat echo, sounds and volume, the network, who can scan you.",
+            "Settings: HUD, chat echo, sounds and volume, the network, who can scan you, and Milkers Stats.",
+            "Milkers Stats is the network's website (Settings > Open Milkers Stats): leaderboards, dairies and players, with search. Players in public dairies show there with their levels, this week's milk and lifetime totals; private dairies and their players don't. Settings > Link my Discord signs you in there with Discord, and My stats then shows everything about your character, private dairies too.",
             "Your save is protected: editing the plugin's files is caught, and a save that fails its check is kept aside instead of lost.",
             "Before you play, you set up your save backup once: back up and confirm your recovery code (or choose to play without the network). Backup and restore (Settings, or /milkers restore): your save is backed up on the server every few minutes. On a new PC or install, get it all back (with your dairy) with your recovery code, or with a restore key from #restore-save in the Discord (it verifies your character on the Lodestone). The plugin can also verify on the Lodestone itself.",
         }),
