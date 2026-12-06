@@ -454,14 +454,19 @@ public sealed partial class MainWindow
         if (all.Count > 1)
         {
             SubHeading("Your dairies", width);
-            Ui.Wrapped("You can belong to several dairies. Everything you do counts for the one you're playing in; walking into another of yours switches to it. Your levels go with you everywhere.", Theme.InkSoft, width);
+            Ui.Wrapped("You can belong to several dairies. Everything you do counts for the one you're playing in; walking into another of yours switches to it. Your levels go with you everywhere. "
+                       + "Your home dairy is the only one that pays you weekly awards and a share of its contract; you can change it once a week.", Theme.InkSoft, width);
             foreach (var d in all)
             {
                 var now = d.Id == m?.DairyId;
+                var btns = new List<Btn>();
+                if (!now) btns.Add(new Btn($"##switch{d.Id}", "Play here", "sage", true, $"Play in {d.Name} now: its stalls, contract and tank."));
+                if (!d.Home) btns.Add(new Btn($"##home{d.Id}", "Make home", "honey", true, $"Make {d.Name} your home dairy: its weekly awards and contract shares pay you, and the others' don't. You can change it once a week."));
                 var clicked = ListRow(Ico(d.IsOwner ? "coin" : "ribbon"), d.Name, now ? Theme.SageDeep : Theme.Ink,
-                    new[] { new Line((d.IsOwner ? "You own it · " : "") + (d.RoleText.Length > 0 ? d.RoleText : "member") + (now ? " · playing here now" : ""), now ? Theme.SageDeep : Theme.InkSoft) },
-                    now ? Array.Empty<Btn>() : new[] { new Btn($"##switch{d.Id}", "Play here", "sage", true, $"Play in {d.Name} now: its stalls, contract and tank.") }, width);
-                if (clicked == 0) G.SwitchDairy(d);
+                    new[] { new Line((d.Home ? "Home dairy · " : "") + (d.IsOwner ? "You own it · " : "") + (d.RoleText.Length > 0 ? d.RoleText : "member") + (now ? " · playing here now" : ""), now ? Theme.SageDeep : Theme.InkSoft) },
+                    btns.ToArray(), width);
+                if (clicked >= 0 && btns[clicked].Id.StartsWith("##switch")) G.SwitchDairy(d);
+                else if (clicked >= 0) G.Net.SetHome(d.Id, () => G.Notify($"{d.Name} is your home dairy now.", 1), e => G.Notify(e, 2));
             }
         }
 

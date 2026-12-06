@@ -1079,6 +1079,10 @@ public sealed class NetClient : IDisposable
         Call<object>("PUT", "/v1/dairy/applying", new { lookingFor, farmersAnswer }, _ => MineWithin(1), failed);
 
     /// <summary>Play in another of your dairies.</summary>
+    /// <summary>Makes one of your dairies your home dairy (once a week).</summary>
+    public void SetHome(string id, Action ok, Action<string> failed) =>
+        Call<object>("POST", "/v1/dairy/home", new { id }, _ => { Poke(); ok(); }, failed);
+
     public void SwitchDairy(string id, Action<string> ok, Action<string> failed) =>
         Call<SwitchReply>("POST", "/v1/dairy/active", new { id }, r =>
         {

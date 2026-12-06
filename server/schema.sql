@@ -310,6 +310,14 @@ CREATE TABLE IF NOT EXISTS stall_clean (
   by_name   TEXT NOT NULL DEFAULT ''
 );
 
+-- A player's home dairy (they picked it; once a week). Only their home dairy pays them weekly awards and contract shares.
+-- No row: the dairy they own, else the one they joined first.
+CREATE TABLE IF NOT EXISTS home_dairy (
+  install  TEXT PRIMARY KEY,
+  dairy_id TEXT NOT NULL,
+  set_at   INTEGER NOT NULL
+);
+
 -- Milkers Stats, the public stats website (/stats on this server). The first version, player_stats, is replaced.
 DROP TABLE IF EXISTS player_stats;
 -- Each player's lifetime stats as their plugin reports them every few minutes (public on the leaderboards)

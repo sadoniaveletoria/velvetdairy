@@ -1488,6 +1488,24 @@ await test("seed uses: Velvet musk, the breeding season and the Experimental lab
   assert.ok(sql.prepare("SELECT note FROM inbox WHERE install = ? AND kind = 'notice'").all(cleo.id).some(r => /Last week's best/.test(r.note)), "everyone hears who won");
   await beat(fern);
   assert.deepEqual(pay(ola.id), [300], "paid once");
+  // Home dairy: in two dairies, Bob only wins at the one he calls home (picked once a week)
+  const host2 = player("Hal Second");
+  await beat(host2);
+  await call(host2, "PUT", "/v1/dairy", dairyBody({ houseId: "6660001114441", name: "Second Barn", ownerName: "Hal Second", ward: 23, plot: 1, roles: [] }));
+  const inv2 = await call(host2, "POST", "/v1/invites", { toHash: fern.hash, toName: "Bob", role: "cow" });
+  await call(fern, "POST", `/v1/invites/${inv2.data.id}/accept`, { charHash: fern.hash, name: "Bob", worldName: "Lamia" });
+  const second = sql.prepare("SELECT id FROM dairies WHERE name = 'Second Barn'").get().id;
+  let mine2 = (await call(fern, "GET", "/v1/heartbeat")).data;
+  const homeNow = (await call(fern, "POST", "/v1/dairy/home", { id: second })).data;
+  assert.equal(homeNow.home, second, "the first pick is free");
+  assert.match((await call(fern, "POST", "/v1/dairy/home", { id: did })).data.error, /once a week/);
+  sql.prepare("DELETE FROM week_awards").run();
+  sql.prepare("DELETE FROM inbox").run();
+  await beat(ola);
+  assert.deepEqual(pay(fern.id), [], "not his home dairy: no award here");
+  assert.deepEqual(pay(ola.id), [300]);
+  sql.prepare("DELETE FROM home_dairy WHERE install = ?").run(fern.id);
+  sql.prepare("DELETE FROM memberships WHERE install = ? AND dairy_id = ?").run(fern.id, second);
   // Milkers Stats: the plugin reports lifetime stats; the public site shows public dairies' players, and "My stats" after linking
   await beat(cleo, { stats: { totalOz: 123.45, calves: 2, junk: 5, cowLevel: -1 }, name: "Cleo Cream", worldName: "Lamia" });
   assert.deepEqual(JSON.parse(sql.prepare("SELECT stats FROM lifetime_stats WHERE install = ?").get(cleo.id).stats), { totalOz: 123.5, calves: 2 });

@@ -39,6 +39,7 @@ public sealed class GuideWindow : Window
             "You can hold several roles at once (a Cow + Farmer + Bull can take care of everyone). Add cow or bull to yourself any time on Dairy > Overview. Farmer is offered by a farmer or the owner, and you accept or decline. You can drop any of your own roles any time; only the owner takes a role away from someone else.",
             "Each role has its own level: cow level (milk speed and shop unlocks), farmer level (unlocks bigger farmer tanks) and bull level. Adding or losing a role never loses its progress. The role pages has a page for each: cow level and milk quality, farmer level and tank, bull level and seed quality.",
             "You can belong to several dairies at once, and own one of your own as well. Invites show up on the Dairy tab; accepting one keeps your other dairies. Everything you do (milking, stalls, contracts, the tank) counts for the dairy you're playing in: walking into another of your dairies switches to it, or press Play here under Your dairies on the Dairy tab. Your levels and progress are yours and go with you to every dairy. In someone else's dairy and want your own? Press Start my own dairy on the Dairy tab.",
+            "Home dairy: in several dairies, only your home dairy pays you weekly awards and a share of its contract (you still help the others with milk and care). It's the dairy you own, else the first you joined, until you press Make home under Your dairies on the Dairy tab. You can change it once a week.",
         }),
         new("Your cow", new[]
         {

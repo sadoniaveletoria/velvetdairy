@@ -30,6 +30,7 @@ public sealed class ChangelogWindow : Window
             "Settings > Link my Discord: sign in to Milkers Stats with Discord and \"My stats\" shows everything about your character, private dairies too. (This replaces 0.9.99.21's \"Others can see my lifetime stats\" choice.)",
             "Dairies can ask for milk or seed: the Dairy tab, under the fund (owners and farmers). It also turns on by itself while the week's contract is behind (milk) or a breeding stall's seed tank is under 15 oz (seed). The dairy list and Milkers Stats show it.",
             "Delivering milk or seed to a dairy that needs it pays 50% more (the Grand Creamery pays, not them).",
+            "Home dairy: if you're in more than one dairy, only your home dairy pays you weekly awards and a contract share (you still help the others). It's the one you own, else the first you joined; change it under Dairy > Your dairies > Make home, once a week.",
             "Farmers can deliver seed now: stand in another dairy, Market > Creamery > Deliveries > Deliver seed. It comes from your dairy's seed tank, pays 5 times milk's delivery pay an oz, and an oz counts as 5 oz of milk toward your daily delivery limit.",
         }),
         new("0.9.99.21", "Getting ready for Milkers Stats", new[]

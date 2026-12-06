@@ -106,6 +106,7 @@ What makes the payment bigger:
 - **Overtime:** milk you give past your quota pays **2 coins an oz** (times your grade, wearables and dairy level), up to **100 oz** more a day, paid as you're milked. Bulls get the same for seed (about 12 coins a seed oz, up to 17 oz past the quota). Today shows how much overtime you've done.
 - **Contract share:** when your dairy finishes its weekly contract, the cows and bulls who gave milk or seed in it that week share **2 coins for every oz of the contract**, by how much each gave.
 - **Weekly awards:** when a new week starts, the three cows who gave their dairy the most milk get **300, 200 and 100 coins** (at least 20 oz), and the bull who gave the most seed gets **200** (at least 3 oz). Everyone in the dairy hears who won.
+- **Home dairy:** in more than one dairy? Only your **home dairy** pays you weekly awards and a contract share; you still help the others with your milk and care. It's the dairy you own, else the first you joined, until you pick one (Dairy tab > Your dairies > **Make home**). You can change it once a week.
 
 ### Daily goals (cow)
 

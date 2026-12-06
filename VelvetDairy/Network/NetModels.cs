@@ -155,6 +155,7 @@ public sealed class MyDairyEntry
     public bool IsOwner { get; set; }
     public string Role { get; set; } = "";
     public List<string> Roles { get; set; } = new();
+    public bool Home { get; set; }   // your home dairy: the only one that pays you weekly awards and contract shares
     public string RoleText => VelvetDairy.Game.Roles.Text(VelvetDairy.Game.Roles.From(Roles, Role));
 }
 

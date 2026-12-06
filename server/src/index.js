@@ -362,6 +362,7 @@ async function route(request, env) {
     ["DELETE", /^\/v1\/invites\/(\d+)$/, m => cancelInvite(env, me, Number(m[1]))],
     ["POST", /^\/v1\/members\/leave$/, () => leave(env, me)],
     ["POST", /^\/v1\/dairy\/active$/, () => switchDairy(env, me, request)],
+    ["POST", /^\/v1\/dairy\/home$/, () => setHome(env, me, request)],
     ["POST", /^\/v1\/applications$/, () => apply(env, me, request)],
     ["DELETE", /^\/v1\/applications\/(\d+)$/, m => withdrawApplication(env, me, Number(m[1]))],
     ["GET", /^\/v1\/dairy\/applications$/, () => dairyApplications(env, me)],
@@ -472,11 +473,43 @@ async function membershipIn(env, install, dairyId) {
     .bind(install, dairyId).first();
 }
 
-/** Every dairy a player belongs to, for switching between them. */
+/** Every dairy a player belongs to, for switching between them (and which is their home dairy). */
 async function myDairies(env, install) {
+  const home = await homeOf(env, install);
   return (await env.DB.prepare(
     "SELECT m.dairy_id, m.role, d.name, d.owner = m.install AS is_owner FROM memberships m JOIN dairies d ON d.id = m.dairy_id WHERE m.install = ? ORDER BY (d.owner = m.install) DESC, m.joined")
-    .bind(install).all()).results.map(r => ({ id: r.dairy_id, name: r.name, isOwner: !!r.is_owner, role: primaryRole(r.role), roles: roleList(r.role) }));
+    .bind(install).all()).results.map(r => ({ id: r.dairy_id, name: r.name, isOwner: !!r.is_owner, role: primaryRole(r.role), roles: roleList(r.role), home: r.dairy_id === home?.dairyId }));
+}
+
+// ----- Home dairy: a player in several dairies gets weekly awards and contract shares only from their home dairy
+// (they still help the others with milk and care). Until they pick one it's the dairy they own, else the one they joined first.
+const HOME_WAIT = 7 * 86400;   // a home dairy can be changed once a week
+
+async function homeOf(env, install) {
+  const r = await env.DB.prepare(`SELECT h.dairy_id, h.set_at FROM home_dairy h JOIN memberships m ON m.install = h.install AND m.dairy_id = h.dairy_id WHERE h.install = ?`).bind(install).first();
+  if (r) return { dairyId: r.dairy_id, setAt: r.set_at, picked: true };
+  const d = await env.DB.prepare(`SELECT m.dairy_id FROM memberships m JOIN dairies d ON d.id = m.dairy_id WHERE m.install = ? ORDER BY (d.owner = m.install) DESC, m.joined, m.rowid LIMIT 1`).bind(install).first();
+  return d ? { dairyId: d.dairy_id, setAt: 0, picked: false } : null;
+}
+
+/** Of these installs, the ones whose home dairy is this one. */
+async function homeHere(env, dairyId, installs) {
+  const out = new Set();
+  for (const i of new Set(installs)) if ((await homeOf(env, i))?.dairyId === dairyId) out.add(i);
+  return out;
+}
+
+async function setHome(env, me, request) {
+  const b = await body(request);
+  const m = await membershipIn(env, me.id, String(b.id || ""));
+  if (!m) fail(404, "You aren't in that dairy.");
+  const cur = await homeOf(env, me.id);
+  if (cur?.dairyId === m.dairy_id && cur.picked) return { ok: true, home: m.dairy_id, dairies: await myDairies(env, me.id) };
+  const wait = cur?.picked && cur.dairyId !== m.dairy_id ? cur.setAt + HOME_WAIT - now() : 0;
+  if (wait > 0) fail(400, `You can change your home dairy once a week: in ${Math.ceil(wait / 86400)} day${Math.ceil(wait / 86400) === 1 ? "" : "s"}.`);
+  await env.DB.prepare("INSERT INTO home_dairy (install, dairy_id, set_at) VALUES (?, ?, ?) ON CONFLICT(install) DO UPDATE SET dairy_id = excluded.dairy_id, set_at = excluded.set_at")
+    .bind(me.id, m.dairy_id, now()).run();
+  return { ok: true, home: m.dairy_id, dairies: await myDairies(env, me.id) };
 }
 
 const setActive = (env, install, dairyId) =>
@@ -2551,8 +2584,10 @@ const CONTRACT_SHARE_PER_OZ = 2, SEED_WEIGHT = 6;
 
 /** Each member's share of `pool` coins, by the milk and seed they gave the dairy this week (whole coins, at least 1). */
 async function contractShares(env, dairyId, week, pool) {
-  const rows = (await env.DB.prepare("SELECT install, milk, seed FROM week_pump w WHERE dairy_id = ? AND week = ? AND (milk > 0 OR seed > 0) AND EXISTS (SELECT 1 FROM memberships m WHERE m.dairy_id = w.dairy_id AND m.install = w.install)")
+  const all = (await env.DB.prepare("SELECT install, milk, seed FROM week_pump w WHERE dairy_id = ? AND week = ? AND (milk > 0 OR seed > 0) AND EXISTS (SELECT 1 FROM memberships m WHERE m.dairy_id = w.dairy_id AND m.install = w.install)")
     .bind(dairyId, week).all()).results;
+  const home = await homeHere(env, dairyId, all.map(r => r.install));   // shares go to the players whose home dairy this is
+  const rows = all.filter(r => home.has(r.install));
   const total = rows.reduce((a, r) => a + r.milk + r.seed * SEED_WEIGHT, 0);
   if (total <= 0) return [];
   return rows.map(r => ({ install: r.install, coins: Math.max(1, Math.floor(pool * (r.milk + r.seed * SEED_WEIGHT) / total)) }));
@@ -2567,8 +2602,10 @@ async function weeklyAwards(env, dairyId) {
   const last = weekKey(new Date(Date.now() - 7 * 86400 * 1000));
   const lock = await env.DB.prepare("INSERT OR IGNORE INTO week_awards (dairy_id, week, paid) VALUES (?, ?, ?) RETURNING week").bind(dairyId, last, now()).first();
   if (!lock) return;
-  const rows = (await env.DB.prepare("SELECT w.install, w.name, w.milk, w.seed FROM week_pump w JOIN memberships m ON m.dairy_id = w.dairy_id AND m.install = w.install WHERE w.dairy_id = ? AND w.week = ?")
+  const all = (await env.DB.prepare("SELECT w.install, w.name, w.milk, w.seed FROM week_pump w JOIN memberships m ON m.dairy_id = w.dairy_id AND m.install = w.install WHERE w.dairy_id = ? AND w.week = ?")
     .bind(dairyId, last).all()).results;
+  const home = await homeHere(env, dairyId, all.map(r => r.install));   // only players whose home dairy this is can win here
+  const rows = all.filter(r => home.has(r.install));
   const cows = rows.filter(r => r.milk >= AWARD_MILK_MIN).sort((a, b) => b.milk - a.milk).slice(0, AWARD_MILK.length);
   const bull = rows.filter(r => r.seed >= AWARD_SEED_MIN).sort((a, b) => b.seed - a.seed)[0];
   if (!cows.length && !bull) return;
