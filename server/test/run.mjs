@@ -41,7 +41,7 @@ async function call(p, method, path, body) {
   const res = await worker.fetch(new Request("https://x" + path, { method, headers, body: body ? JSON.stringify(body) : undefined }), env);
   return { status: res.status, data: await res.json() };
 }
-const beat = (p, extra = {}) => call(p, "POST", "/v1/heartbeat", { charHash: p.hash, version: "0.9.99.22", ...extra });
+const beat = (p, extra = {}) => call(p, "POST", "/v1/heartbeat", { charHash: p.hash, version: "0.9.99.23", ...extra });
 let passed = 0;
 async function test(name, fn) {
   try { await fn(); passed++; console.log("ok  ", name); }
@@ -1254,6 +1254,7 @@ await test("dairies in need of milk or seed: asked or automatic, and deliveries 
   const old = await call(fran, "POST", "/v1/deliver", { oz: 20, grade: 2, level: 10 });
   assert.equal(old.data.coins, 50, JSON.stringify(old.data));
   assert.equal(old.data.needed, false);
+  assert.equal(old.data.cap, 75, "older plugins: 5 oz a farmer level");
   await beat(fran, { houseId: HN, awake: true });
   // Automatic: a breeding stall with little seed asks for seed; the owner stops asking for milk
   await call(owner, "POST", "/v1/dairy/needs", { milk: false });
