@@ -1259,6 +1259,9 @@ await test("dairies in need of milk or seed: asked or automatic, and deliveries 
   // Seed delivery: from the farmer's own dairy's seed tank, once a dairy a day (a new day here)
   sqlite.prepare("DELETE FROM deliveries WHERE install = ?").run(fran.id);
   sqlite.prepare("UPDATE installs SET deliver_oz = 0 WHERE id = ?").run(fran.id);
+  // Seed deliveries are off until the owner allows them (tank rules)
+  assert.match((await call(fran, "POST", "/v1/deliver-seed", { oz: 2, level: 10 })).data.error, /hasn't let you deliver its seed/);
+  assert.equal((await call(home, "POST", "/v1/dairy/tank-rules", { id: "", rule: { seedDrops: true } })).data.defaults.seedDrops, true);
   assert.match((await call(fran, "POST", "/v1/deliver-seed", { oz: 2, level: 10 })).data.error, /seed tank doesn't have/);
   sqlite.prepare("INSERT INTO dairy_tank (dairy_id, grade, oz) VALUES (?, -1, 10) ON CONFLICT(dairy_id, grade) DO UPDATE SET oz = 10").run(homeId);
   assert.match((await call(fran, "POST", "/v1/deliver-seed", { oz: 7, level: 1 })).data.error, /counts as 5/, "30 oz a day at level 1: 6 oz of seed");
@@ -1270,6 +1273,27 @@ await test("dairies in need of milk or seed: asked or automatic, and deliveries 
   assert.equal(sqlite.prepare("SELECT oz FROM dairy_tank WHERE dairy_id = ? AND grade = -1").get(needy).oz, 2, "into theirs");
   assert.equal(s.data.left, 4, "10 of the 30 oz used");
   assert.match((await call(fran, "POST", "/v1/deliver-seed", { oz: 1, level: 1 })).data.error, /already delivered/);
+  // Tank rules: the owner limits a farmer's milk and seed a day and where her milk goes; the log shows who took what
+  assert.equal((await call(fran, "GET", "/v1/dairy/tank-rules")).status, 403, "owner only");
+  let rules = (await call(home, "GET", "/v1/dairy/tank-rules")).data;
+  assert.ok(rules.farmers.some(f => f.id === fran.id && f.rule === null));
+  assert.ok(rules.log.some(l => l.id === fran.id && l.seed === 2), "the seed delivery is in the log");
+  rules = (await call(home, "POST", "/v1/dairy/tank-rules", { id: fran.id, rule: { milkDay: 10, seedDay: 0, toOrders: false, toDrops: false } })).data;
+  assert.equal(rules.farmers.find(f => f.id === fran.id).rule.milkDay, 10);
+  sqlite.prepare("INSERT INTO dairy_tank (dairy_id, grade, oz) VALUES (?, 0, 100) ON CONFLICT(dairy_id, grade) DO UPDATE SET oz = 100").run(homeId);
+  await beat(fran, { houseId: HH, awake: true });
+  assert.match((await call(fran, "POST", "/v1/dairy/tank/take", { oz: 12 })).data.error, /10 oz of milk from the tank a day: 10 oz left/);
+  assert.equal((await call(fran, "POST", "/v1/dairy/tank/take", { oz: 6 })).data.allowance.milkLeft, 4);
+  assert.match((await call(fran, "POST", "/v1/dairy/tank/take", { oz: 5 })).data.error, /4 oz left today/);
+  const you = (await call(fran, "GET", "/v1/dairy/mine")).data.you.allowance;
+  assert.equal(you.milkLeft, 4);
+  assert.equal(you.toDrops, false);
+  await beat(fran, { houseId: HN, awake: true });
+  assert.match((await call(fran, "POST", "/v1/deliver", { oz: 5, grade: 0, level: 10 })).data.error, /doesn't let you drop milk off/);
+  // Back on the main rule
+  rules = (await call(home, "POST", "/v1/dairy/tank-rules", { id: fran.id, clear: true })).data;
+  assert.equal(rules.farmers.find(f => f.id === fran.id).rule, null);
+  assert.equal((await call(home, "GET", "/v1/dairy/tank-rules")).data.log.find(l => l.id === fran.id).milk, 6);
   // Their contract falling behind asks for milk by itself
   const week = sqlite.prepare("SELECT week FROM contracts WHERE dairy_id = ? ORDER BY week DESC LIMIT 1").get(needy)?.week;
   if (week) {

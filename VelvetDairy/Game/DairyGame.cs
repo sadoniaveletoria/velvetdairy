@@ -546,6 +546,36 @@ public sealed partial class DairyGame
         if (Carried + oz > MaxCarry) return $"Your {FarmerTankName.ToLowerInvariant()} holds {Units.Oz(MaxCarry)}. Buy a bigger farmer tank in the Shop.";
         var inTank = Net.Progress?.Tank?.Total ?? 0;
         if (inTank < oz) return $"The tank has {Units.Oz(inTank, "0.#")}.";
+        if (Rules is { MilkDay: >= 0 } r && oz > r.MilkLeft + 0.05f)
+            return r.MilkDay == 0 ? "Your dairy's owner doesn't let you take milk from the tank." : $"Your dairy's owner lets you take {Units.Oz(r.MilkDay, "0.#")} of milk a day: {Units.Oz(r.MilkLeft, "0.#")} left today.";
+        return null;
+    }
+
+    /// <summary>The owner's tank rules for you today (null: you're the owner, or not a farmer).</summary>
+    public Allowance? Rules => Net.Mine?.You?.Allowance;
+
+    /// <summary>Where the owner lets your milk go (null: fine).</summary>
+    public string? RuleMilkTo(string where)
+    {
+        var r = Rules;
+        if (r == null) return null;
+        return where switch
+        {
+            "contract" when !r.ToContract => "Your dairy's owner doesn't let you ship milk to the contract.",
+            "orders" when !r.ToOrders => "Your dairy's owner doesn't let you fill other dairies' orders.",
+            "drops" when !r.ToDrops => "Your dairy's owner doesn't let you drop milk off at other dairies.",
+            _ => null,
+        };
+    }
+
+    /// <summary>Whether the owner lets you use this much seed today (null: fine).</summary>
+    public string? RuleSeed(float oz, bool delivery = false)
+    {
+        var r = Rules;
+        if (r == null) return null;
+        if (delivery && !r.SeedDrops) return "Your dairy's owner hasn't let you deliver its seed to other dairies.";
+        if (r.SeedDay >= 0 && oz > r.SeedLeft + 0.05f)
+            return r.SeedDay == 0 ? "Your dairy's owner doesn't let you use seed from the tank." : $"Your dairy's owner lets you use {Units.Oz(r.SeedDay, "0.#")} of seed a day: {Units.Oz(r.SeedLeft, "0.#")} left today.";
         return null;
     }
 
@@ -609,7 +639,7 @@ public sealed partial class DairyGame
     public float TankOz => Net.Progress?.Tank?.Total ?? 0;
 
     /// <summary>How much "Fill up" takes: whatever fits in your farmer tank, as much as the dairy tank has.</summary>
-    public int FillUpOz => (int)Math.Floor(Math.Min(MaxCarry - Carried, TankOz) + 0.001f);
+    public int FillUpOz => (int)Math.Floor(Math.Min(Math.Min(MaxCarry - Carried, TankOz), Rules is { MilkDay: >= 0 } r ? r.MilkLeft : float.MaxValue) + 0.001f);
 
     /// <summary>The Grand Creameries (up to 3, set by the developer), where contract milk is delivered: any of them will do.</summary>
     public List<CreameryInfo> Creameries => Net.Last?.Creameries ?? (Net.Last?.Creamery is { } one ? new List<CreameryInfo> { one } : new List<CreameryInfo>());
@@ -655,6 +685,7 @@ public sealed partial class DairyGame
         if (c == null) return "Loading the contract...";
         if (c.Completed) return "This week's contract is done.";
         if (!CanCarry) return "Farmers and the owner ship milk to the contract.";
+        if (RuleMilkTo("contract") is { } rule) return rule;
         if (Creameries is { Count: > 0 } crs)
         {
             if (!AtCreamery)
@@ -2458,6 +2489,7 @@ public sealed partial class DairyGame
         if (distance < 0 || distance > HandRange) return $"Get within {HandRange:0} yalms of {name} first.";
         if (TargetMusk(id)) return $"{name} is already wearing musk.";
         if (SeedTankOz < Catalog.MuskOz) return $"Musk takes {Units.Oz(Catalog.MuskOz, "0")} from the seed tank (it has {Units.Oz(SeedTankOz, "0.#")}).";
+        if (RuleSeed(Catalog.MuskOz) is { } rule) return rule;
         return musking ? "One moment..." : null;
     }
 
@@ -2516,6 +2548,7 @@ public sealed partial class DairyGame
         if (lab == null) return "One moment...";
         if (lab.Tank < lab.SeedOz) return $"Each experiment takes {Units.Oz(lab.SeedOz, "0")} from the seed tank (it has {Units.Oz(lab.Tank, "0.#")}).";
         if (lab.ReadyAt > UnixNow) return $"Your next experiment is ready in {Wait(TimeSpan.FromSeconds(lab.ReadyAt - UnixNow))}.";
+        if (RuleSeed(lab.SeedOz) is { } rule) return rule;
         if (catalyst == "milk" && Carried < lab.MilkOz) return $"Milk as a catalyst takes {Units.Oz(lab.MilkOz, "0")} from your jugs. Fill them at the top of the Kitchen.";
         if (catalyst != "milk" && Net.DairyPantry.GetValueOrDefault(catalyst) < lab.PantryCost)
             return $"{Catalog.MadeName(catalyst)} as a catalyst takes {lab.PantryCost} from the dairy pantry. Make some in the Kitchen.";
@@ -4148,6 +4181,7 @@ public sealed partial class DairyGame
     {
         if (Blocked() != null) return Blocked();
         if (!CanCarry) return "Only farmers and owners deliver milk.";
+        if (RuleMilkTo("orders") is { } rule) return rule;
         // From inside your own dairy, or in person at the buyer's public area (which pays a bonus)
         if (VisitingDairy?.Id != o.DairyId && !Where.InDairy)
             return o.DairyPublic ? $"Deliver from inside your own dairy, or in person at {o.DairyName}." : "Deliver from inside your own dairy.";
@@ -4217,6 +4251,7 @@ public sealed partial class DairyGame
     {
         if (Blocked() != null) return Blocked();
         if (!CanCarry) return "Only farmers and owners deliver seed.";
+        if (RuleSeed(oz, true) is { } rule) return rule;
         if (VisitingDairy == null) return "Go to another dairy to deliver seed there.";
         if (F.DayDeliveredTo!.Contains(VisitingDairy.Id)) return $"You already delivered to {VisitingDairy.Name} today. Try another dairy, or come back after the daily reset.";
         if (F.DayDeliveries >= Catalog.DeliveriesPerDay) return $"You've made your {Catalog.DeliveriesPerDay} deliveries for today.";
@@ -4257,6 +4292,7 @@ public sealed partial class DairyGame
     {
         if (Blocked() != null) return Blocked();
         if (!CanCarry) return "Only farmers and owners deliver milk.";
+        if (RuleMilkTo("drops") is { } rule) return rule;
         if (VisitingDairy == null) return "Go to another dairy to drop milk off there.";
         if (F.DayDeliveredTo!.Contains(VisitingDairy.Id)) return $"You already delivered to {VisitingDairy.Name} today. Try another dairy, or come back after the daily reset.";
         if (F.DayDeliveries >= Catalog.DeliveriesPerDay) return $"You've made your {Catalog.DeliveriesPerDay} deliveries for today.";

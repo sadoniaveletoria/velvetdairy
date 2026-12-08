@@ -634,6 +634,114 @@ public sealed partial class MainWindow
     }
 
     /// <summary>The dairy's level, XP to the next one, and the shared fund members can donate to.</summary>
+    private bool tankRulesAsked;
+
+    private static string Limit(float oz) => oz < 0 ? "no limit" : oz == 0 ? "none" : Units.Oz(oz, "0.#");
+
+    private static string RuleText(TankRule r, bool left)
+    {
+        var a = r as Allowance;
+        var milk = r.MilkDay < 0 ? "milk: no limit" : left && a != null ? $"milk: {Units.Oz(a.MilkLeft, "0.#")} of {Units.Oz(r.MilkDay, "0.#")} left" : $"milk: {Limit(r.MilkDay)} a day";
+        var seed = r.SeedDay < 0 ? "seed: no limit" : left && a != null ? $"seed: {Units.Oz(a.SeedLeft, "0.#")} of {Units.Oz(r.SeedDay, "0.#")} left" : $"seed: {Limit(r.SeedDay)} a day";
+        var to = new List<string>();
+        if (r.ToContract) to.Add("the contract");
+        if (r.ToOrders) to.Add("orders");
+        if (r.ToDrops) to.Add("drop-offs");
+        return $"{milk} · {seed} · milk to {(to.Count == 0 ? "nowhere" : string.Join(", ", to))}{(r.SeedDrops ? " · may deliver seed" : "")}";
+    }
+
+    /// <summary>Owner: how much milk and seed farmers may take a day, where their milk goes, whether they deliver seed; and who took what.</summary>
+    private void DrawTankRules(float width)
+    {
+        Gap(4);
+        if (!ImGui.CollapsingHeader("Tank rules for farmers##tankrules")) { tankRulesAsked = false; return; }
+        if (!tankRulesAsked) { tankRulesAsked = true; G.Net.RefreshTankRules(e => G.Notify(e, 2)); }
+        var tr = G.Net.TankRules;
+        if (tr == null) { TextLine(Theme.InkSoft, "Loading..."); return; }
+        Ui.Wrapped("How much milk farmers may take from the tank into their jugs each day, how much seed they may use (musk, breeding stalls, the season, the lab, seed deliveries), "
+                   + "and where their milk may go. You're never limited. Seed deliveries to other dairies are off until you allow them.", Theme.InkSoft, width);
+        Gap(4);
+        TextLine(Theme.HoneyDeep, "Every farmer");
+        RuleEditor("all", tr.Defaults, r => G.Net.SetTankRule("", r, e => G.Notify(e, 2)));
+
+        foreach (var f in tr.Farmers)
+        {
+            Gap(4);
+            var own = f.Rule != null;
+            TextLine(Theme.Ink, f.Name);
+            ImGui.SameLine();
+            if (ImGui.Checkbox($"Own rule##own{f.Id}", ref own))
+                G.Net.SetTankRule(f.Id, own ? Copy(tr.Defaults) : null, e => G.Notify(e, 2));
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text(own ? $"Untick to put {f.Name} back on the rule for every farmer." : $"Give {f.Name} a rule of their own (it starts as a copy of the rule for every farmer)."));
+            if (f.Rule != null) RuleEditor(f.Id, f.Rule, r => G.Net.SetTankRule(f.Id, r, e => G.Notify(e, 2)));
+            else TextLine(Theme.InkSoft, "  " + RuleText(tr.Defaults, false));
+        }
+
+        // The tank log: who took what, today and the last week
+        Gap(6);
+        TextLine(Theme.HoneyDeep, "Tank log");
+        if (tr.Log.Count == 0) { TextLine(Theme.InkSoft, "Nobody took milk or seed from the tanks this week."); return; }
+        if (ImGui.BeginTable("##tanklog", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
+        {
+            ImGui.TableSetupColumn("Day");
+            ImGui.TableSetupColumn("Farmer");
+            ImGui.TableSetupColumn("Milk");
+            ImGui.TableSetupColumn("Seed");
+            ImGui.TableHeadersRow();
+            foreach (var l in tr.Log)
+            {
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn(); ImGui.TextUnformatted(l.Day == tr.Today ? "Today" : l.Day);
+                ImGui.TableNextColumn(); ImGui.TextUnformatted(l.Name);
+                ImGui.TableNextColumn(); ImGui.TextUnformatted(l.Milk > 0 ? Units.Oz(l.Milk, "0.#") : "-");
+                ImGui.TableNextColumn(); ImGui.TextUnformatted(l.Seed > 0 ? Units.Oz(l.Seed, "0.#") : "-");
+            }
+            ImGui.EndTable();
+        }
+    }
+
+    private static TankRule Copy(TankRule r) => new() { MilkDay = r.MilkDay, SeedDay = r.SeedDay, ToContract = r.ToContract, ToOrders = r.ToOrders, ToDrops = r.ToDrops, SeedDrops = r.SeedDrops };
+
+    /// <summary>One rule's controls; any change is sent right away (an amount once you finish typing it).</summary>
+    private static void RuleEditor(string id, TankRule r, Action<TankRule> save)
+    {
+        var e = Copy(r);
+        var changed = false;
+        ImGui.Indent(12);
+        var limitMilk = e.MilkDay >= 0;
+        if (ImGui.Checkbox($"Limit milk a day##lm{id}", ref limitMilk)) { e.MilkDay = limitMilk ? 64 : -1; changed = true; }
+        if (limitMilk)
+        {
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(100);
+            var oz = (int)e.MilkDay;
+            ImGui.InputInt($"oz##mo{id}", ref oz, 8, 32);
+            r.MilkDay = Math.Clamp(oz, 0, 100000);   // shown while typing; sent when done
+            if (ImGui.IsItemDeactivatedAfterEdit()) { e.MilkDay = r.MilkDay; changed = true; }
+        }
+        var limitSeed = e.SeedDay >= 0;
+        if (ImGui.Checkbox($"Limit seed a day##ls{id}", ref limitSeed)) { e.SeedDay = limitSeed ? 10 : -1; changed = true; }
+        if (limitSeed)
+        {
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(100);
+            var oz = e.SeedDay;
+            ImGui.InputFloat($"oz##so{id}", ref oz, 1, 5, "%.1f");
+            r.SeedDay = Math.Clamp(MathF.Round(oz * 10) / 10, 0, 10000);
+            if (ImGui.IsItemDeactivatedAfterEdit()) { e.SeedDay = r.SeedDay; changed = true; }
+        }
+        var c = e.ToContract; if (ImGui.Checkbox($"Milk to the contract##tc{id}", ref c)) { e.ToContract = c; changed = true; }
+        ImGui.SameLine();
+        var o = e.ToOrders; if (ImGui.Checkbox($"to orders##to{id}", ref o)) { e.ToOrders = o; changed = true; }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("Filling other dairies' buy orders."));
+        ImGui.SameLine();
+        var d = e.ToDrops; if (ImGui.Checkbox($"to drop-offs##td{id}", ref d)) { e.ToDrops = d; changed = true; }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("Dropping milk off at other dairies."));
+        var sd = e.SeedDrops; if (ImGui.Checkbox($"May deliver seed to other dairies##sd{id}", ref sd)) { e.SeedDrops = sd; changed = true; }
+        ImGui.Unindent(12);
+        if (changed) save(e);
+    }
+
     private void DrawDairyLevel(float width)
     {
         var p = G.Net.Progress;
@@ -684,6 +792,17 @@ public sealed partial class MainWindow
             if (ImGui.Checkbox("Ask for seed##needseed", ref askSeed)) G.Net.SetNeeds(null, askSeed, e => G.Notify(e, 2));
             if (nd.SeedAuto) { ImGui.SameLine(); TextLine(Theme.InkSoft, "(on by itself: seed low)"); }
         }
+
+        // A farmer: the owner's tank rules for you today
+        if (G.Rules is { } my)
+        {
+            Gap(4);
+            TextLine(Theme.InkSoft, "Your tank rules today: " + RuleText(my, true));
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("Your dairy's owner sets how much milk and seed farmers may take from the tanks each day, and where their milk may go."));
+        }
+
+        // The owner: tank rules for farmers, and the tank log
+        if (G.IsOwner) DrawTankRules(width);
 
         Gap(4);
         TextLine(Theme.HoneyDeep, $"Dairy fund: {p.Fund:N0} coins");

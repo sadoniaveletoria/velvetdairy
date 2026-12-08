@@ -363,6 +363,8 @@ async function route(request, env) {
     ["POST", /^\/v1\/members\/leave$/, () => leave(env, me)],
     ["POST", /^\/v1\/dairy\/active$/, () => switchDairy(env, me, request)],
     ["POST", /^\/v1\/dairy\/home$/, () => setHome(env, me, request)],
+    ["GET", /^\/v1\/dairy\/tank-rules$/, () => tankRules(env, me)],
+    ["POST", /^\/v1\/dairy\/tank-rules$/, () => setTankRule(env, me, request)],
     ["POST", /^\/v1\/applications$/, () => apply(env, me, request)],
     ["DELETE", /^\/v1\/applications\/(\d+)$/, m => withdrawApplication(env, me, Number(m[1]))],
     ["GET", /^\/v1\/dairy\/applications$/, () => dairyApplications(env, me)],
@@ -1239,7 +1241,9 @@ async function myDairy(env, me) {
       area: areaRow(await env.DB.prepare("SELECT * FROM dairy_area WHERE dairy_id = ?").bind(d.id).first()),
       privateArea: areaRow(await env.DB.prepare("SELECT * FROM dairy_private WHERE dairy_id = ?").bind(d.id).first()),
     },
-    you: { id: me.id, role: primaryRole(mem.role), roles: roleList(mem.role), isOwner: !!mem.is_owner },
+    you: { id: me.id, role: primaryRole(mem.role), roles: roleList(mem.role), isOwner: !!mem.is_owner,
+      // a farmer's tank rules for today (what's left of their milk and seed, where their milk may go); none for the owner
+      allowance: hasRole(mem, "farmer") ? await allowanceOf(env, mem) : null },
     members: members.map(m => ({
       id: m.install, name: m.name, world: m.world_name, role: primaryRole(m.role), roles: roleList(m.role), isOwner: m.install === d.owner,
       online: (m.last_seen || 0) >= t - ONLINE_WINDOW, lastSeen: m.last_seen || 0, version: m.version || "", status: safeParse(m.status),
@@ -2229,6 +2233,106 @@ async function statsMe(env, viewer) {
   return { signedIn: true, name: viewer.name, players };
 }
 
+// ----- Tank rules: the owner decides how much milk and seed farmers may take from the dairy's tanks each day, where
+// farmers' milk may go, and whether they may deliver seed to other dairies. One rule for every farmer, and any farmer
+// can have their own. The owner is never limited. The tank log shows who took what today.
+const RULE_DEFAULT = { milkDay: -1, seedDay: -1, toContract: true, toOrders: true, toDrops: true, seedDrops: false };
+
+const ruleOut = r => r ? { milkDay: r.milk_day, seedDay: r.seed_day, toContract: !!r.to_contract, toOrders: !!r.to_orders, toDrops: !!r.to_drops, seedDrops: !!r.seed_drops } : null;
+
+/** The rule a member works under (null for the owner: no limits). */
+async function ruleFor(env, mem) {
+  if (!mem || mem.is_owner) return null;
+  const rows = (await env.DB.prepare("SELECT * FROM tank_rules WHERE dairy_id = ? AND install IN ('', ?) ORDER BY install DESC").bind(mem.dairy_id, mem.install).all()).results;
+  return ruleOut(rows[0]) || { ...RULE_DEFAULT };
+}
+
+async function takenToday(env, dairyId, install) {
+  const r = await env.DB.prepare("SELECT milk, seed FROM tank_log WHERE dairy_id = ? AND day = ? AND install = ?").bind(dairyId, today(), install).first();
+  return { milk: r?.milk || 0, seed: r?.seed || 0 };
+}
+
+/** What a farmer may still take today (null: the owner, no limits). */
+async function allowanceOf(env, mem) {
+  const rule = await ruleFor(env, mem);
+  if (!rule) return null;
+  const used = await takenToday(env, mem.dairy_id, mem.install);
+  return { ...rule, milkUsed: Math.round(used.milk * 10) / 10, seedUsed: Math.round(used.seed * 10) / 10,
+    milkLeft: rule.milkDay < 0 ? -1 : Math.max(0, Math.round((rule.milkDay - used.milk) * 10) / 10),
+    seedLeft: rule.seedDay < 0 ? -1 : Math.max(0, Math.round((rule.seedDay - used.seed) * 10) / 10) };
+}
+
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+async function checkMilkTake(env, mem, oz) {
+  const a = await allowanceOf(env, mem);
+  if (a && a.milkDay >= 0 && oz > a.milkLeft + 0.05)
+    fail(400, a.milkDay === 0 ? "Your dairy's owner doesn't let you take milk from the tank." : `Your dairy's owner lets you take ${a.milkDay} oz of milk from the tank a day: ${a.milkLeft} oz left today.`);
+}
+
+async function checkSeedTake(env, mem, oz, delivery = false) {
+  const a = await allowanceOf(env, mem);
+  if (!a) return;
+  if (delivery && !a.seedDrops) fail(403, "Your dairy's owner hasn't let you deliver its seed to other dairies.");
+  if (a.seedDay >= 0 && oz > a.seedLeft + 0.05)
+    fail(400, a.seedDay === 0 ? "Your dairy's owner doesn't let you use seed from the tank." : `Your dairy's owner lets you use ${a.seedDay} oz of seed a day: ${a.seedLeft} oz left today.`);
+}
+
+/** Where a farmer's milk may go: contract (their dairy's contract), orders (other dairies' buy orders), drops (drop-offs). */
+async function checkMilkTo(env, mem, where) {
+  const a = await allowanceOf(env, mem);
+  if (!a) return;
+  const ok = { contract: a.toContract, orders: a.toOrders, drops: a.toDrops }[where];
+  if (!ok) fail(403, { contract: "Your dairy's owner doesn't let you ship milk to the contract.", orders: "Your dairy's owner doesn't let you fill other dairies' orders.",
+    drops: "Your dairy's owner doesn't let you drop milk off at other dairies." }[where]);
+}
+
+function logTakeStmt(env, mem, milk, seed) {
+  return env.DB.prepare(`INSERT INTO tank_log (dairy_id, day, install, name, milk, seed) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(dairy_id, day, install) DO UPDATE SET milk = milk + excluded.milk, seed = seed + excluded.seed, name = excluded.name`)
+    .bind(mem.dairy_id, today(), mem.install, mem.name || "", milk, seed);
+}
+const logTake = (env, mem, milk, seed) => logTakeStmt(env, mem, milk, seed).run();
+
+/** Owner: the rules, every farmer's own rule, and the tank log (today and the past week). */
+async function tankRules(env, me) {
+  const mem = await membership(env, me.id);
+  if (!mem?.is_owner) fail(403, "Only the owner sets tank rules.");
+  const rows = (await env.DB.prepare("SELECT * FROM tank_rules WHERE dairy_id = ?").bind(mem.dairy_id).all()).results;
+  const own = Object.fromEntries(rows.map(r => [r.install, ruleOut(r)]));
+  const farmers = (await env.DB.prepare("SELECT install, name, role FROM memberships WHERE dairy_id = ? AND install != ?").bind(mem.dairy_id, me.id).all()).results
+    .filter(m => hasRole(m, "farmer"));
+  const since = dayFmt.format(new Date(Date.now() - 6 * 86400 * 1000));
+  const log = (await env.DB.prepare("SELECT day, install, name, milk, seed FROM tank_log WHERE dairy_id = ? AND day >= ? ORDER BY day DESC, milk + seed DESC")
+    .bind(mem.dairy_id, since).all()).results;
+  return {
+    defaults: own[""] || { ...RULE_DEFAULT },
+    farmers: farmers.map(f => ({ id: f.install, name: f.name, rule: own[f.install] || null })).sort((a, b) => a.name.localeCompare(b.name)),
+    today: today(),
+    log: log.map(l => ({ day: l.day, id: l.install, name: l.name, milk: Math.round(l.milk * 10) / 10, seed: Math.round(l.seed * 10) / 10 })),
+  };
+}
+
+/** Owner: set the rule for every farmer (id ""), or one farmer's own rule; { id, clear: true } puts a farmer back on the main rule. */
+async function setTankRule(env, me, request) {
+  const b = await body(request);
+  const mem = await membership(env, me.id);
+  if (!mem?.is_owner) fail(403, "Only the owner sets tank rules.");
+  const id = String(b.id || "");
+  if (id && !(await membershipIn(env, id, mem.dairy_id))) fail(404, "They aren't in your dairy.");
+  if (id && b.clear) {
+    await env.DB.prepare("DELETE FROM tank_rules WHERE dairy_id = ? AND install = ?").bind(mem.dairy_id, id).run();
+    return tankRules(env, me);
+  }
+  const r = b.rule || {};
+  const lim = (v, max) => (v === null || v === undefined || Number(v) < 0 ? -1 : Math.min(max, Math.round(Number(v) * 10) / 10));
+  await env.DB.prepare(`INSERT INTO tank_rules (dairy_id, install, milk_day, seed_day, to_contract, to_orders, to_drops, seed_drops) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(dairy_id, install) DO UPDATE SET milk_day = excluded.milk_day, seed_day = excluded.seed_day, to_contract = excluded.to_contract,
+      to_orders = excluded.to_orders, to_drops = excluded.to_drops, seed_drops = excluded.seed_drops`)
+    .bind(mem.dairy_id, id, lim(r.milkDay, 100000), lim(r.seedDay, 10000), r.toContract === false ? 0 : 1, r.toOrders === false ? 0 : 1, r.toDrops === false ? 0 : 1, r.seedDrops ? 1 : 0).run();
+  return tankRules(env, me);
+}
+
 // ----- Dairies in need of milk or seed
 const NEED_BONUS = 0.5;           // a delivery to a dairy in need of it pays this much more (the Grand Creamery pays)
 const NEED_BEHIND = 0.1;          // the contract is behind: less done than this much under the share of the week gone by
@@ -2277,6 +2381,7 @@ async function deliverSeedHere(env, me, request) {
   const b = await body(request);
   const mem = await membership(env, me.id);
   if (!mem || !(mem.is_owner || hasRole(mem, "farmer"))) fail(403, "Only farmers and owners deliver seed.");
+  if (!(await allowanceOf(env, mem) ?? { seedDrops: true }).seedDrops) fail(403, "Your dairy's owner hasn't let you deliver its seed to other dairies.");
   const oz = Math.round(Math.max(0, Math.min(100, Number(b.oz) || 0)) * 10) / 10;
   if (oz < 1) fail(400, "Deliver at least 1 oz of seed.");
   if (!me.at_dairy || me.last_seen < now() - ONLINE_WINDOW) fail(400, "Stand inside the dairy you're delivering to.");
@@ -2290,7 +2395,9 @@ async function deliverSeedHere(env, me, request) {
   const done = await deliveriesToday(env, me.id, day);
   if (done.includes(d.id)) fail(400, `You already delivered to ${d.name} today. Try another dairy, or come back after the daily reset.`);
   if (done.length >= DELIVERIES_PER_DAY) fail(400, `You can make ${DELIVERIES_PER_DAY} deliveries a day.`);
+  await checkSeedTake(env, mem, oz, true);
   if (!(await takeSeed(env, mem.dairy_id, oz))) fail(400, `Your dairy's seed tank doesn't have ${oz} oz.`);
+  await logTake(env, mem, 0, oz);
   const needed = !!(await needsMap(env, d.id))[d.id]?.seed;
   const coins = Math.round(oz * GRADE_PRICE[0] * SEED_PRICE_MULT * DELIVER_PAY * (needed ? 1 + NEED_BONUS : 1));
   const fund = Math.round(oz * SEED_PRICE_MULT * ORDER_FUND_PER_OZ);
@@ -2393,6 +2500,7 @@ async function takeFromTank(env, me, request) {
   if (!mem.is_owner && !hasRole(mem, "farmer")) fail(403, "Only farmers and the owner fill jugs from the dairy tank.");
   if (!inOwnDairy(me, mem)) fail(400, "Go to your dairy to fill jugs from its tank.");
   const oz = int(b.oz, 1, MAX_TAKE_OZ, "oz");
+  await checkMilkTake(env, mem, oz);
   // Plain milk: older graded milk was merged into the grade 0 row
   await mergeTank(env, mem.dairy_id);
   // The tank shows to a tenth of an ounce (4.96 shows as 5.0), so "Fill up" asks for what it shows: allow that much over
@@ -2400,7 +2508,8 @@ async function takeFromTank(env, me, request) {
     .bind(oz, mem.dairy_id, oz).first();
   if (!r) fail(400, `The tank doesn't have ${oz} oz.`);
   await env.DB.prepare(`INSERT INTO carried (install, oz) VALUES (?, ?) ON CONFLICT(install) DO UPDATE SET oz = oz + excluded.oz`).bind(me.id, oz).run();
-  return { ok: true, oz, grade: 0, left: Math.round(r.oz * 10) / 10 };
+  await logTake(env, mem, oz, 0);
+  return { ok: true, oz, grade: 0, left: Math.round(r.oz * 10) / 10, allowance: await allowanceOf(env, mem) };
 }
 
 // The milk cooler: farmers and the owner fill bottles from the dairy's milk tank (8 oz each, up to 20 in it); the dairy's
@@ -2657,6 +2766,7 @@ async function shipToContract(env, me, request) {
   if (c.completed) fail(409, "This week's contract is already done.");
   const want = Math.min(int(b.oz, 1, CONTRACT_MAX_OZ, "oz"), Math.ceil(c.oz_need - c.oz_done));
   if (want <= 0) fail(409, "This week's contract is already full.");
+  await checkMilkTo(env, mem, "contract");
   if (!(await useCarriedOz(env, me.id, want))) fail(400, "You can only ship milk you've carried out of your dairy's tank.");
 
   const done = await env.DB.prepare(
@@ -3108,6 +3218,7 @@ async function fillOrder(env, me, id, request) {
   if (delivered + o.oz > cap) fail(400, `At your farmer level you can deliver up to ${cap} oz a day to other dairies (${Math.max(0, Math.floor(cap - delivered))} left today).`);
   if ((await deliveriesToday(env, me.id, day)).length >= DELIVERIES_PER_DAY) fail(400, `You can make ${DELIVERIES_PER_DAY} deliveries a day.`);
 
+  if (home) await checkMilkTo(env, home, "orders");
   if (!(await useCarriedOz(env, me.id, o.oz))) fail(400, "Fill jugs from your dairy's tank first: you can only deliver milk you've carried out.");
 
   // Only one deliverer can win the order
@@ -3143,6 +3254,7 @@ async function deliverHere(env, me, request) {
   const b = await body(request);
   const mem = await membership(env, me.id);
   if (!mem || !(mem.is_owner || hasRole(mem, "farmer"))) fail(403, "Only farmers and owners deliver milk.");
+  await checkMilkTo(env, mem, "drops");
   const grade = int(b.grade, 0, GRADES - 1, "grade");
   const oz = Math.floor(Math.max(0, Math.min(MAX_ORDER_OZ, Number(b.oz) || 0)));
   if (oz < 1) fail(400, "Deliver at least 1 oz.");
@@ -3499,8 +3611,10 @@ async function loadBreedingStall(env, me, id) {
   if (!inOwnDairy(me, mem)) fail(400, "Be in the dairy to load its breeding stall.");
   if (st.loaded >= BREED_STALL_MAX_LOADED) fail(400, `It's full: ${BREED_STALL_MAX_LOADED} breedings loaded.`);
   const loadOz = await breedOzOf(env, st.dairy_id);
+  await checkSeedTake(env, mem, loadOz);
   if (!(await takeSeed(env, st.dairy_id, loadOz)))
     fail(400, `The seed tank needs ${loadOz} oz to load a breeding. It needs a bull, or seed bought from another dairy.`);
+  await logTake(env, mem, 0, loadOz);
   const r = await env.DB.prepare("UPDATE breed_stalls SET loaded = loaded + 1 WHERE stall_id = ? RETURNING loaded").bind(id).first();
   return { ok: true, loaded: r.loaded, tank: Math.round((await seedTank(env, st.dairy_id)) * 100) / 100 };
 }
@@ -4018,7 +4132,9 @@ async function applyMusk(env, me, request) {
   const t = now();
   const on = await env.DB.prepare("SELECT until FROM musks WHERE install = ?").bind(to.install).first();
   if (on && on.until > t) fail(400, `${to.name} is wearing musk for ${Math.ceil((on.until - t) / 60)} more min.`);
+  await checkSeedTake(env, mem, MUSK_OZ);
   if (!(await takeSeed(env, mem.dairy_id, MUSK_OZ))) fail(400, `Musk takes ${MUSK_OZ} oz from the seed tank.`);
+  await logTake(env, mem, 0, MUSK_OZ);
   const minutes = (await labDoneOf(env, mem.dairy_id)).includes("muskoil") ? MUSK_OIL_MINUTES : MUSK_MINUTES;
   const until = t + minutes * 60;
   await env.DB.batch([
@@ -4118,7 +4234,9 @@ async function seasonPour(env, me, request) {
   const t = now();
   const { cur, next } = seasonAt(env, t);
   if (!(t >= cur.opens && t < cur.closes)) fail(400, `The breeding season isn't open. The next one opens ${new Date(next.opens * 1000).toLocaleDateString("en-US", { timeZone: "America/Chicago", weekday: "long", month: "long", day: "numeric" })}.`);
+  await checkSeedTake(env, mem, oz);
   if (!(await takeSeed(env, mem.dairy_id, oz))) fail(400, `The seed tank doesn't have ${oz} oz.`);
+  await logTake(env, mem, 0, oz);
   const xp = Math.round(oz * SEASON_XP_PER_OZ);
   await env.DB.batch([
     env.DB.prepare("INSERT INTO season_pours (season, dairy_id, install, oz, at) VALUES (?, ?, ?, ?, ?)").bind(cur.id, mem.dairy_id, me.id, oz, t),
@@ -4236,6 +4354,7 @@ async function labTry(env, me, request) {
     cur = { project: pick, points: 0 };
   }
 
+  await checkSeedTake(env, mem, LAB_SEED_OZ);
   // The catalyst first (it can be refunded), then the seed
   const cat = LAB_CATALYSTS[c];
   if (cat === "milk") {
@@ -4249,6 +4368,7 @@ async function labTry(env, me, request) {
     else await env.DB.prepare("UPDATE dairy_pantry SET qty = qty + ? WHERE dairy_id = ? AND item = ?").bind(LAB_PANTRY, mem.dairy_id, cat).run();
     fail(400, `Each experiment takes ${LAB_SEED_OZ} oz from the seed tank.`);
   }
+  await logTake(env, mem, 0, LAB_SEED_OZ);
 
   const [lo, hi] = LAB_GAIN[cat];
   const gain = lo + Math.floor(Math.random() * (hi - lo + 1));   // (1-3 for any catalyst before 0.9.99.10)

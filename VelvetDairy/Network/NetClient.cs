@@ -781,6 +781,7 @@ public sealed class NetClient : IDisposable
     public void TakeFromTank(int grade, int oz, Action<TakeReply> ok, Action<string> failed) =>
         Call<TakeReply>("POST", "/v1/dairy/tank/take", new { grade, oz }, r =>
         {
+            if (r.Allowance != null && Mine?.You != null) Mine.You.Allowance = r.Allowance;
             Poke();
             ok(r);
         }, failed);
@@ -1079,6 +1080,16 @@ public sealed class NetClient : IDisposable
         Call<object>("PUT", "/v1/dairy/applying", new { lookingFor, farmersAnswer }, _ => MineWithin(1), failed);
 
     /// <summary>Play in another of your dairies.</summary>
+    /// <summary>Owner: the tank rules for farmers and the tank log (the last one fetched).</summary>
+    public TankRulesReply? TankRules { get; private set; }
+
+    public void RefreshTankRules(Action<string>? failed = null) =>
+        Call<TankRulesReply>("GET", "/v1/dairy/tank-rules", null, r => TankRules = r, e => failed?.Invoke(e));
+
+    /// <summary>Owner: the rule for every farmer (id ""), or one farmer's own rule (clear: back on the rule for everyone).</summary>
+    public void SetTankRule(string id, TankRule? rule, Action<string> failed) =>
+        Call<TankRulesReply>("POST", "/v1/dairy/tank-rules", rule == null ? new { id, clear = true } : (object)new { id, rule }, r => { TankRules = r; RefreshMine(); }, failed);
+
     /// <summary>Makes one of your dairies your home dairy (once a week).</summary>
     public void SetHome(string id, Action ok, Action<string> failed) =>
         Call<object>("POST", "/v1/dairy/home", new { id }, _ => { Poke(); ok(); }, failed);

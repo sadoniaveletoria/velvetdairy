@@ -466,6 +466,7 @@ public sealed class ShipReply
 
 public sealed class TakeReply
 {
+    public Allowance? Allowance { get; set; }   // what's left of a farmer's milk for today
     public int Oz { get; set; }
     public int Grade { get; set; }
     public float Left { get; set; }
@@ -527,6 +528,51 @@ public sealed class YouInfo
     public string Role { get; set; } = "";
     public List<string> Roles { get; set; } = new();
     public bool IsOwner { get; set; }
+    public Allowance? Allowance { get; set; }   // a farmer's tank rules today (none for the owner)
+}
+
+/// <summary>The owner's tank rules for farmers: oz a day (-1: no limit), where their milk may go, whether they deliver seed.</summary>
+public class TankRule
+{
+    public float MilkDay { get; set; } = -1;
+    public float SeedDay { get; set; } = -1;
+    public bool ToContract { get; set; } = true;
+    public bool ToOrders { get; set; } = true;
+    public bool ToDrops { get; set; } = true;
+    public bool SeedDrops { get; set; }
+}
+
+/// <summary>A farmer's tank rule, and what's left of it today (-1: no limit).</summary>
+public sealed class Allowance : TankRule
+{
+    public float MilkUsed { get; set; }
+    public float SeedUsed { get; set; }
+    public float MilkLeft { get; set; } = -1;
+    public float SeedLeft { get; set; } = -1;
+}
+
+public sealed class TankRulesReply
+{
+    public TankRule Defaults { get; set; } = new();
+    public List<FarmerRule> Farmers { get; set; } = new();
+    public string Today { get; set; } = "";
+    public List<TankLogLine> Log { get; set; } = new();
+}
+
+public sealed class FarmerRule
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public TankRule? Rule { get; set; }   // null: the rule for every farmer
+}
+
+public sealed class TankLogLine
+{
+    public string Day { get; set; } = "";
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public float Milk { get; set; }
+    public float Seed { get; set; }
 }
 
 public sealed class MemberInfo

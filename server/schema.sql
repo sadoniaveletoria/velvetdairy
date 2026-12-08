@@ -318,6 +318,31 @@ CREATE TABLE IF NOT EXISTS home_dairy (
   set_at   INTEGER NOT NULL
 );
 
+-- Tank rules: how much milk and seed farmers may take from the dairy's tanks a day (-1: no limit), where their milk may go,
+-- and whether they may deliver the dairy's seed to other dairies. install '' is the rule for every farmer; a farmer can have
+-- their own. The owner is never limited.
+CREATE TABLE IF NOT EXISTS tank_rules (
+  dairy_id    TEXT NOT NULL,
+  install     TEXT NOT NULL DEFAULT '',
+  milk_day    REAL NOT NULL DEFAULT -1,
+  seed_day    REAL NOT NULL DEFAULT -1,
+  to_contract INTEGER NOT NULL DEFAULT 1,
+  to_orders   INTEGER NOT NULL DEFAULT 1,
+  to_drops    INTEGER NOT NULL DEFAULT 1,
+  seed_drops  INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (dairy_id, install)
+);
+-- Who took how much milk (into jugs) and seed (musk, breeding stalls, the season, the lab, deliveries) from the tanks, a day
+CREATE TABLE IF NOT EXISTS tank_log (
+  dairy_id TEXT NOT NULL,
+  day      TEXT NOT NULL,
+  install  TEXT NOT NULL,
+  name     TEXT NOT NULL DEFAULT '',
+  milk     REAL NOT NULL DEFAULT 0,
+  seed     REAL NOT NULL DEFAULT 0,
+  PRIMARY KEY (dairy_id, day, install)
+);
+
 -- Milkers Stats, the public stats website (/stats on this server). The first version, player_stats, is replaced.
 DROP TABLE IF EXISTS player_stats;
 -- Each player's lifetime stats as their plugin reports them every few minutes (public on the leaderboards)
