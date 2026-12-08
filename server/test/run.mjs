@@ -41,7 +41,7 @@ async function call(p, method, path, body) {
   const res = await worker.fetch(new Request("https://x" + path, { method, headers, body: body ? JSON.stringify(body) : undefined }), env);
   return { status: res.status, data: await res.json() };
 }
-const beat = (p, extra = {}) => call(p, "POST", "/v1/heartbeat", { charHash: p.hash, version: "0.9.99.22", ...extra });
+const beat = (p, extra = {}) => call(p, "POST", "/v1/heartbeat", { charHash: p.hash, version: "0.9.99.23", ...extra });
 let passed = 0;
 async function test(name, fn) {
   try { await fn(); passed++; console.log("ok  ", name); }

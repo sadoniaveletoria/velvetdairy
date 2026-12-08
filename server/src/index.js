@@ -24,9 +24,9 @@ const MIN_COINS_PER_OZ = 1;
 const MAX_COINS_PER_OZ = 40;        // twice the best creamery price, so orders can't be used to hand out coins
 const DAILY_POST_COINS = 3000;      // coins one install can put into buy orders per day
 // How much milk a farmer can deliver to other dairies a day (buy orders and drop-offs together), by farmer level
-const DELIVER_OZ_BASE = 30, DELIVER_OZ_PER_LEVEL = 2;   // 30 oz at level 1, 128 at 50, 228 at 100 (from plugin 0.9.99.22)
+const DELIVER_OZ_BASE = 30, DELIVER_OZ_PER_LEVEL = 2;   // 30 oz at level 1, 128 at 50, 228 at 100 (from plugin 0.9.99.23)
 const DELIVER_OZ_PER_LEVEL_OLD = 5;                     // older plugins: 275 at 50, 525 at 100
-const deliverCap = (level, version) => DELIVER_OZ_BASE + (onNewRules(version) ? DELIVER_OZ_PER_LEVEL : DELIVER_OZ_PER_LEVEL_OLD) * (Math.max(1, Math.min(100, Math.floor(Number(level) || 1))) - 1);
+const deliverCap = (level, version) => DELIVER_OZ_BASE + (onNewRules(version, SMALL_DELIVER_VERSION) ? DELIVER_OZ_PER_LEVEL : DELIVER_OZ_PER_LEVEL_OLD) * (Math.max(1, Math.min(100, Math.floor(Number(level) || 1))) - 1);
 const DELIVERIES_PER_DAY = 10;      // drop-offs and buy orders filled, together, a day per farmer
 const DELIVER_PAY = 0.25;           // a drop-off pays the farmer this much of the milk's grade price an oz (the Grand Creamery pays)
 const MAX_STALLS = 6;
@@ -491,13 +491,14 @@ const HOME_WAIT = 7 * 86400;   // a home dairy can be changed once a week
 // Home dairy and the need bonus start with 0.9.99.22: players on older plugins keep the old rules until they update
 // (awards and shares from every dairy they're in, no bonus).
 const NEW_RULES_VERSION = [0, 9, 99, 22];
-function onNewRules(version) {
+function onNewRules(version, since = NEW_RULES_VERSION) {
   const v = String(version || "").split(".").map(n => parseInt(n, 10) || 0);
-  for (let i = 0; i < NEW_RULES_VERSION.length; i++) {
-    if ((v[i] || 0) !== NEW_RULES_VERSION[i]) return (v[i] || 0) > NEW_RULES_VERSION[i];
+  for (let i = 0; i < since.length; i++) {
+    if ((v[i] || 0) !== since[i]) return (v[i] || 0) > since[i];
   }
   return true;
 }
+const SMALL_DELIVER_VERSION = [0, 9, 99, 23];   // the 2 oz a level delivery limit starts with 0.9.99.23
 
 async function homeOf(env, install) {
   const r = await env.DB.prepare(`SELECT h.dairy_id, h.set_at FROM home_dairy h JOIN memberships m ON m.install = h.install AND m.dairy_id = h.dairy_id WHERE h.install = ?`).bind(install).first();

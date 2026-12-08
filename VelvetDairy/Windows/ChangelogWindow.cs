@@ -23,6 +23,12 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.23", "Balance: levels, pay and deliveries", new[]
+        {
+            "Levels take longer: about 7 months to reach 100 for a dedicated player (it was about 4), and level 30 in about two weeks. Your levels stay where they are: your xp moved to the new curve.",
+            "A cow who's also a bull gets half pay for each quota (and its overtime): two roles aren't twice the pay.",
+            "The daily delivery limit grows 2 oz a farmer level now (128 at level 50, 228 at 100), and a dairy only asks for milk by itself once its contract is 25% behind.",
+        }),
         new("0.9.99.22", "Milkers Stats and dairies in need", new[]
         {
             "Milkers Stats is the network's new website: leaderboards (this week's top cows and bulls, all-time milk, seed, coins, calves, levels and more), dairies and players, with search. Settings > Open Milkers Stats.",
@@ -32,9 +38,6 @@ public sealed class ChangelogWindow : Window
             "Delivering milk or seed to a dairy that needs it pays 50% more (the Grand Creamery pays, not them).",
             "Home dairy: if you're in more than one dairy, only your home dairy pays you weekly awards and a contract share (you still help the others). It's the one you own, else the first you joined; change it under Dairy > Your dairies > Make home, once a week.",
             "Tank rules (Dairy tab, owners): how much milk farmers may take from the tank a day, how much seed they may use (musk, breeding stalls, the season, the lab, deliveries), and where their milk may go (the contract, orders, drop-offs). One rule for every farmer, and any farmer can have their own. The tank log shows who took what this week. Farmers see their rules on the Dairy tab.",
-            "Levels take longer: about 7 months to reach 100 for a dedicated player (it was about 4), and level 30 in about two weeks. Your levels stay where they are: your xp moved to the new curve.",
-            "A cow who's also a bull gets half pay for each quota (and its overtime): two roles aren't twice the pay.",
-            "The daily delivery limit grows 2 oz a farmer level now (128 at level 50, 228 at 100), and a dairy only asks for milk by itself once its contract is 25% behind.",
             "Farmers can deliver seed now (once the owner allows it in Tank rules): stand in another dairy, Market > Creamery > Deliveries > Deliver seed. It comes from your dairy's seed tank, pays 5 times milk's delivery pay an oz, and an oz counts as 5 oz of milk toward your daily delivery limit.",
         }),
         new("0.9.99.21", "Getting ready for Milkers Stats", new[]
