@@ -487,6 +487,17 @@ async function myDairies(env, install) {
 // (they still help the others with milk and care). Until they pick one it's the dairy they own, else the one they joined first.
 const HOME_WAIT = 7 * 86400;   // a home dairy can be changed once a week
 
+// Home dairy and the need bonus start with 0.9.99.22: players on older plugins keep the old rules until they update
+// (awards and shares from every dairy they're in, no bonus).
+const NEW_RULES_VERSION = [0, 9, 99, 22];
+function onNewRules(version) {
+  const v = String(version || "").split(".").map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < NEW_RULES_VERSION.length; i++) {
+    if ((v[i] || 0) !== NEW_RULES_VERSION[i]) return (v[i] || 0) > NEW_RULES_VERSION[i];
+  }
+  return true;
+}
+
 async function homeOf(env, install) {
   const r = await env.DB.prepare(`SELECT h.dairy_id, h.set_at FROM home_dairy h JOIN memberships m ON m.install = h.install AND m.dairy_id = h.dairy_id WHERE h.install = ?`).bind(install).first();
   if (r) return { dairyId: r.dairy_id, setAt: r.set_at, picked: true };
@@ -494,10 +505,13 @@ async function homeOf(env, install) {
   return d ? { dairyId: d.dairy_id, setAt: 0, picked: false } : null;
 }
 
-/** Of these installs, the ones whose home dairy is this one. */
+/** Of these installs, the ones whose home dairy is this one (or who are on an older plugin: every dairy counts for them). */
 async function homeHere(env, dairyId, installs) {
   const out = new Set();
-  for (const i of new Set(installs)) if ((await homeOf(env, i))?.dairyId === dairyId) out.add(i);
+  for (const i of new Set(installs)) {
+    const v = await env.DB.prepare("SELECT version FROM installs WHERE id = ?").bind(i).first();
+    if (!onNewRules(v?.version) || (await homeOf(env, i))?.dairyId === dairyId) out.add(i);
+  }
   return out;
 }
 
@@ -819,7 +833,7 @@ async function heartbeat(env, me, request) {
   if (env.BOTS === "on" && here && !mine.includes(here.id)) await tickBots(env, here.id);   // visiting a bot-run test dairy
   if (home && here && here.id !== home.dairy_id && mine.includes(here.id)) await setActive(env, me.id, here.id).run();
   const charHash = isHash(b.charHash) ? b.charHash : me.char_hash;
-  if (t - me.last_seen >= HEARTBEAT_MIN || (here?.id ?? null) !== me.at_dairy || charHash !== me.char_hash) {
+  if (t - me.last_seen >= HEARTBEAT_MIN || (here?.id ?? null) !== me.at_dairy || charHash !== me.char_hash || (clean(b.version, 20) || me.version) !== me.version) {
     await env.DB.prepare("UPDATE installs SET last_seen = ?, at_dairy = ?, version = ?, char_hash = ? WHERE id = ?")
       .bind(t, here ? here.id : null, clean(b.version, 20), charHash, me.id).run();
   }
@@ -3270,7 +3284,7 @@ async function deliverHere(env, me, request) {
   if (done.includes(d.id)) fail(400, `You already delivered to ${d.name} today. Try another dairy, or come back after the daily reset.`);
   if (done.length >= DELIVERIES_PER_DAY) fail(400, `You can make ${DELIVERIES_PER_DAY} deliveries a day.`);
   if (!(await useCarriedOz(env, me.id, oz))) fail(400, "You don't have that much milk in your jugs (fill them from your dairy's tank).");
-  const needed = !!(await needsMap(env, d.id))[d.id]?.milk;   // a dairy in need of milk: +50%
+  const needed = onNewRules(me.version) && !!(await needsMap(env, d.id))[d.id]?.milk;   // a dairy in need of milk: +50% (0.9.99.22+)
   const coins = Math.round(oz * GRADE_PRICE[grade] * DELIVER_PAY * (needed ? 1 + NEED_BONUS : 1));
   const fund = Math.round(oz * ORDER_FUND_PER_OZ);
   await env.DB.batch([

@@ -41,7 +41,7 @@ async function call(p, method, path, body) {
   const res = await worker.fetch(new Request("https://x" + path, { method, headers, body: body ? JSON.stringify(body) : undefined }), env);
   return { status: res.status, data: await res.json() };
 }
-const beat = (p, extra = {}) => call(p, "POST", "/v1/heartbeat", { charHash: p.hash, version: "0.3.0.0", ...extra });
+const beat = (p, extra = {}) => call(p, "POST", "/v1/heartbeat", { charHash: p.hash, version: "0.9.99.22", ...extra });
 let passed = 0;
 async function test(name, fn) {
   try { await fn(); passed++; console.log("ok  ", name); }
@@ -1248,6 +1248,13 @@ await test("dairies in need of milk or seed: asked or automatic, and deliveries 
   assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.equal(r.data.coins, 75, "20 oz x 10 (Grade A) x 0.25 x 1.5");
   assert.equal(r.data.needed, true);
+  // An older plugin gets no bonus (it starts with 0.9.99.22)
+  sqlite.prepare("DELETE FROM deliveries WHERE install = ?").run(fran.id);
+  await beat(fran, { houseId: HN, awake: true, version: "0.9.99.18" });
+  const old = await call(fran, "POST", "/v1/deliver", { oz: 20, grade: 2, level: 10 });
+  assert.equal(old.data.coins, 50, JSON.stringify(old.data));
+  assert.equal(old.data.needed, false);
+  await beat(fran, { houseId: HN, awake: true });
   // Automatic: a breeding stall with little seed asks for seed; the owner stops asking for milk
   await call(owner, "POST", "/v1/dairy/needs", { milk: false });
   sqlite.prepare("INSERT INTO stalls (id, dairy_id, name, x, y, z, tier, created) VALUES ('aaaaaaaaaaaaaaaaaaaaaaab', ?, 'B', 0, 0, 0, 1, 0)").run(needy);
@@ -1527,6 +1534,13 @@ await test("seed uses: Velvet musk, the breeding season and the Experimental lab
   sql.prepare("DELETE FROM inbox").run();
   await beat(ola);
   assert.deepEqual(pay(fern.id), [], "not his home dairy: no award here");
+  // On an older plugin the old rule stands: every dairy can pay him
+  await beat(fern, { version: "0.9.99.18" });
+  sql.prepare("DELETE FROM week_awards").run();
+  sql.prepare("DELETE FROM inbox").run();
+  await beat(ola);
+  assert.deepEqual(pay(fern.id), [200], "older plugin: paid here too");
+  await beat(fern);
   assert.deepEqual(pay(ola.id), [300]);
   sql.prepare("DELETE FROM home_dairy WHERE install = ?").run(fern.id);
   sql.prepare("DELETE FROM memberships WHERE install = ? AND dairy_id = ?").run(fern.id, second);
