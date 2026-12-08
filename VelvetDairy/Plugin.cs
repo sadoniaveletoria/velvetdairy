@@ -447,6 +447,21 @@ public sealed class Plugin : IDalamudPlugin
             ChatGui.Print($"[Eorzea Milkers] You can have 4 bottles now (milk comes in slower), so you got {back:N0} coins back for your 5th and 6th. Milk already in them stays until you're milked.");
         }
 
+        // 0.9.99.22: levels take longer. Cow, farmer and bull xp move to the new curve once, at the same level and progress
+        if (Config.Farm.LevelCurve < 1)
+        {
+            var f = Config.Farm;
+            if (f.Xp > 0 || f.FarmerXp > 0 || f.BullXp > 0)
+            {
+                f.Xp = Leveling.Rescale(f.Xp);
+                f.FarmerXp = Leveling.Rescale(f.FarmerXp);
+                f.BullXp = Leveling.Rescale(f.BullXp);
+                Diag.Info("save", "Moved xp to the 0.9.99.22 level curve (same levels)");
+            }
+
+            f.LevelCurve = 1;
+        }
+
         // Name change or world transfer: the save follows the character (the next heartbeat updates your dairy's roster)
         var me = ObjectTable.LocalPlayer;
         var name = me?.Name.TextValue ?? "";

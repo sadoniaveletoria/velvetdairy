@@ -24,8 +24,9 @@ const MIN_COINS_PER_OZ = 1;
 const MAX_COINS_PER_OZ = 40;        // twice the best creamery price, so orders can't be used to hand out coins
 const DAILY_POST_COINS = 3000;      // coins one install can put into buy orders per day
 // How much milk a farmer can deliver to other dairies a day (buy orders and drop-offs together), by farmer level
-const DELIVER_OZ_BASE = 30, DELIVER_OZ_PER_LEVEL = 5;   // 30 oz at level 1, 275 at 50, 525 at 100
-const deliverCap = (level) => DELIVER_OZ_BASE + DELIVER_OZ_PER_LEVEL * (Math.max(1, Math.min(100, Math.floor(Number(level) || 1))) - 1);
+const DELIVER_OZ_BASE = 30, DELIVER_OZ_PER_LEVEL = 2;   // 30 oz at level 1, 128 at 50, 228 at 100 (from plugin 0.9.99.22)
+const DELIVER_OZ_PER_LEVEL_OLD = 5;                     // older plugins: 275 at 50, 525 at 100
+const deliverCap = (level, version) => DELIVER_OZ_BASE + (onNewRules(version) ? DELIVER_OZ_PER_LEVEL : DELIVER_OZ_PER_LEVEL_OLD) * (Math.max(1, Math.min(100, Math.floor(Number(level) || 1))) - 1);
 const DELIVERIES_PER_DAY = 10;      // drop-offs and buy orders filled, together, a day per farmer
 const DELIVER_PAY = 0.25;           // a drop-off pays the farmer this much of the milk's grade price an oz (the Grand Creamery pays)
 const MAX_STALLS = 6;
@@ -2349,7 +2350,7 @@ async function setTankRule(env, me, request) {
 
 // ----- Dairies in need of milk or seed
 const NEED_BONUS = 0.5;           // a delivery to a dairy in need of it pays this much more (the Grand Creamery pays)
-const NEED_BEHIND = 0.1;          // the contract is behind: less done than this much under the share of the week gone by
+const NEED_BEHIND = 0.25;         // the contract is behind: less done than this much under the share of the week gone by
 const NEED_SEED_OZ = 15;          // a dairy with a breeding stall and less seed than this asks for seed
 
 /** Which dairies need milk or seed now: { id: { milk, seed, milkAuto, seedAuto, milkAsked, seedAsked } }. */
@@ -2404,7 +2405,7 @@ async function deliverSeedHere(env, me, request) {
   if (!d) fail(400, "Stand inside the dairy you're delivering to.");
   const day = today();
   const delivered = me.deliver_day === day ? me.deliver_oz : 0;
-  const cap = deliverCap(b.level), counts = oz * SEED_PRICE_MULT;   // an oz of seed counts as 5 oz of milk toward the daily limit
+  const cap = deliverCap(b.level, me.version), counts = oz * SEED_PRICE_MULT;   // an oz of seed counts as 5 oz of milk toward the daily limit
   if (delivered + counts > cap) fail(400, `At your farmer level you can deliver up to ${cap} oz of milk a day to other dairies, and an oz of seed counts as ${SEED_PRICE_MULT}: ${Math.max(0, Math.floor((cap - delivered) / SEED_PRICE_MULT * 10) / 10)} oz of seed left today.`);
   const done = await deliveriesToday(env, me.id, day);
   if (done.includes(d.id)) fail(400, `You already delivered to ${d.name} today. Try another dairy, or come back after the daily reset.`);
@@ -3228,7 +3229,7 @@ async function fillOrder(env, me, id, request) {
 
   const day = today();
   const delivered = me.deliver_day === day ? me.deliver_oz : 0;
-  const cap = deliverCap(b.level);
+  const cap = deliverCap(b.level, me.version);
   if (delivered + o.oz > cap) fail(400, `At your farmer level you can deliver up to ${cap} oz a day to other dairies (${Math.max(0, Math.floor(cap - delivered))} left today).`);
   if ((await deliveriesToday(env, me.id, day)).length >= DELIVERIES_PER_DAY) fail(400, `You can make ${DELIVERIES_PER_DAY} deliveries a day.`);
 
@@ -3278,7 +3279,7 @@ async function deliverHere(env, me, request) {
   if (!d) fail(400, "Stand inside the dairy you're delivering to.");
   const day = today();
   const delivered = me.deliver_day === day ? me.deliver_oz : 0;
-  const cap = deliverCap(b.level);
+  const cap = deliverCap(b.level, me.version);
   if (delivered + oz > cap) fail(400, `At your farmer level you can deliver up to ${cap} oz a day to other dairies (${Math.max(0, Math.floor(cap - delivered))} left today).`);
   const done = await deliveriesToday(env, me.id, day);
   if (done.includes(d.id)) fail(400, `You already delivered to ${d.name} today. Try another dairy, or come back after the daily reset.`);

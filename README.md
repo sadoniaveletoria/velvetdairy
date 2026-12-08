@@ -118,7 +118,7 @@ Cow and bull are yours: you add or drop them, and they hold in every dairy you'r
 - **Deliveries:**
   - **Drop-offs:** walk into any other dairy and leave milk from your jugs in their tank (Market → Creamery → Deliveries), no order needed. The Grand Creamery pays you 1.5 coins an oz, your own dairy fund gets 2 coins an oz, and you get farmer XP.
   - **Other dairies' buy orders**, public or private. Fill them from inside your own dairy, or in person at their dairy (same pay).
-  - **Daily limit:** you can deliver 30 oz a day to other dairies at farmer level 1, plus 5 oz a level (525 at level 100). Drop-offs and buy orders share it. You can make **10 deliveries a day**, and drop off at each dairy **once a day**.
+  - **Daily limit:** you can deliver 30 oz a day to other dairies at farmer level 1, plus 2 oz a level (228 at level 100). Drop-offs and buy orders share it. You can make **10 deliveries a day**, and drop off at each dairy **once a day**.
   - **The weekly contract** (60 oz for each cow or bull who played in the last week, plus 20 oz a dairy level (200 to 1,500)), delivered in person at any **Grand Creamery**. **Dairy → Contract** shows where they are. Fill it for the full reward; if it isn't full by Monday, your dairy still gets the share it delivered.
 
 ---
@@ -182,7 +182,7 @@ Target someone with Eorzea Milkers and press **Scan** on the HUD (or right-click
 
 ## Levels, coins and goals
 
-- **Levels go to 100.** Each takes longer than the last: the first ten come quickly, the last ones take days. Reaching 100 is about six months for a dedicated player or a year of casual play.
+- **Levels go to 100.** Each takes longer than the last: the first ten come quickly, the last ones take days. Reaching 100 takes about seven months for a dedicated player (a few hours a day in a busy dairy), and longer for casual play.
 - **Cow levels** make milk faster (up to level 50) and unlock feed and upgrades. **Farmer levels** unlock bigger tanks, new recipes and a bigger daily delivery limit.
 - **Daily goals** (Progress): four for cows and four for farmers, with a bonus for finishing a set.
 - **Awards:** collect them for coins.

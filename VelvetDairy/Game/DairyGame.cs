@@ -4366,8 +4366,12 @@ public sealed partial class DairyGame
     public bool BullQuotaReached => ProducesSeed && F.DaySeedOz >= BullQuotaNeed - 0.0001f;
 
     /// <summary>What a quota pays: its size, your grade, your wearables and the dairy's level.</summary>
-    public int CowQuotaCoins => (int)Math.Round(CowQuotaNeed * Catalog.QuotaCoinsPerOz * Catalog.QuotaGradeMult[Math.Clamp(CurrentGrade, 0, 4)] * PriceBonus * DairyPayBonus);
-    public int BullQuotaCoins => (int)Math.Round(BullQuotaNeed * Catalog.QuotaCoinsPerSeedOz * Catalog.QuotaGradeMult[Math.Clamp(SeedGrade, 0, 4)] * SeedPayBonus * DairyPayBonus);
+    public int CowQuotaCoins => (int)Math.Round(CowQuotaNeed * Catalog.QuotaCoinsPerOz * Catalog.QuotaGradeMult[Math.Clamp(CurrentGrade, 0, 4)] * PriceBonus * DairyPayBonus * BothRolesPay);
+    public int BullQuotaCoins => (int)Math.Round(BullQuotaNeed * Catalog.QuotaCoinsPerSeedOz * Catalog.QuotaGradeMult[Math.Clamp(SeedGrade, 0, 4)] * SeedPayBonus * DairyPayBonus * BothRolesPay);
+
+    /// <summary>A cow who's also a bull gets half pay for each (quota and overtime): two roles aren't twice the pay.</summary>
+    public const float BothRolesShare = 0.5f;
+    public float BothRolesPay => ProducesMilk && ProducesSeed ? BothRolesShare : 1f;
 
     /// <summary>Your main quota (the one Today, the HUD and Your pay lead with): milk for a cow, seed for a bull who isn't one.</summary>
     public bool QuotaInSeed => !ProducesMilk && ProducesSeed;
@@ -4473,8 +4477,8 @@ public sealed partial class DairyGame
     public float SeedOvertimeOz => ProducesSeed ? Math.Clamp(F.DaySeedOz - BullQuotaNeed, 0, Catalog.OvertimeMaxSeed) : 0;
 
     /// <summary>Overtime coins earned so far today (what's been paid).</summary>
-    private int OvertimeDue => (int)Math.Floor(OvertimeOz * Catalog.OvertimeCoinsPerOz * Catalog.QuotaGradeMult[Math.Clamp(CurrentGrade, 0, 4)] * PriceBonus * DairyPayBonus);
-    private int SeedOvertimeDue => (int)Math.Floor(SeedOvertimeOz * Catalog.OvertimeCoinsPerSeedOz * Catalog.QuotaGradeMult[Math.Clamp(SeedGrade, 0, 4)] * SeedPayBonus * DairyPayBonus);
+    private int OvertimeDue => (int)Math.Floor(OvertimeOz * Catalog.OvertimeCoinsPerOz * Catalog.QuotaGradeMult[Math.Clamp(CurrentGrade, 0, 4)] * PriceBonus * DairyPayBonus * BothRolesPay);
+    private int SeedOvertimeDue => (int)Math.Floor(SeedOvertimeOz * Catalog.OvertimeCoinsPerSeedOz * Catalog.QuotaGradeMult[Math.Clamp(SeedGrade, 0, 4)] * SeedPayBonus * DairyPayBonus * BothRolesPay);
 
     /// <summary>Pays the overtime earned since last time (called after each milking). Returns the coins, for the message.</summary>
     private int PayOvertime(bool seed)

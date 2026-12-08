@@ -151,7 +151,7 @@ A bull works exactly like a cow, except it makes **seed** into **vials** instead
 
 A bull's quota is in seed, typed in by a farmer or the owner: **0.1 to 8.5 oz** a day (2 until someone sets it). It pays about **29 coins an oz of seed** at Grade C, so 2 oz of seed pays about what 12 oz of milk does.
 
-The same grade multiplier applies (C ×1 up to S+ ×1.6), plus the dairy's level, plus bull wearables: Nose ring +3%, Brass horn caps +5% and Champion bull sash +10%. If you're both a cow and a bull, you have both quotas: one in milk and one in seed, set separately, each claimed and paid on its own.
+The same grade multiplier applies (C ×1 up to S+ ×1.6), plus the dairy's level, plus bull wearables: Nose ring +3%, Brass horn caps +5% and Champion bull sash +10%. If you're both a cow and a bull, you have both quotas: one in milk and one in seed, set separately, each claimed on its own, but **each pays half** (quota and overtime): two roles aren't twice the pay.
 
 ### Breeding
 
@@ -283,7 +283,7 @@ Your **farmer tank** is how much milk you can carry: a 32 oz pail at first. Buy 
 - **Tank rules** (Dairy tab, owner only): how much milk each farmer may take from the tank into jugs a day, how much seed they may use (musk, breeding stalls, the season, the lab, seed deliveries), where their milk may go (the contract, other dairies' orders, drop-offs), and whether they may deliver the dairy's seed to other dairies (**off until the owner allows it**). One rule for every farmer; tick **Own rule** to give a farmer their own. The **tank log** shows who took how much milk and seed each day this week. The owner is never limited.
 - **Seed deliveries** (Market > Creamery > Deliveries, once the owner allows them): standing in another dairy, deliver seed straight from your own dairy's seed tank. It pays **5 times** milk's delivery pay an oz, and an oz of seed counts as 5 oz of milk toward the daily limit.
 - **Dairies in need**: a dairy can ask for milk or seed (Dairy tab, under the fund: owners and farmers). It also asks by itself while its weekly contract is behind (milk) or a breeding stall's seed tank is under 15 oz (seed). The Dairies list shows it, and **delivering what they need pays 50% more** (the Grand Creamery pays the extra, not them).
-- **Daily delivery limit**: 30 oz a day to other dairies at farmer level 1, plus 5 oz a level (275 at level 50, 525 at level 100). Drop-offs and buy orders share it. You can also make only **10 deliveries a day**, and drop off at each dairy **once a day** (until the daily reset).
+- **Daily delivery limit**: 30 oz a day to other dairies at farmer level 1, plus 2 oz a level (128 at level 50, 228 at level 100). Drop-offs and buy orders share it. You can also make only **10 deliveries a day**, and drop off at each dairy **once a day** (until the daily reset).
 - **The weekly contract**: take jugs to the Grand Creamery (Dairy > Contract shows where) and ship. Each shipment gives you farmer XP (half the oz) and the dairy XP and fund coins.
 
 Filling jugs also gives farmer XP (a quarter of the oz).

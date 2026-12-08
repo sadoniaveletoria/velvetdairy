@@ -326,7 +326,7 @@ public static class Catalog
     // cheap ones, 20 for the better ones (35 coins and up)
     public static int TreatMinutes(FeedItem f) => f.Price >= 18 ? 20 : 10;   // (35 before prices were halved in 0.9.99.14)
     public const int DeliveriesPerDay = 10;   // drop-offs and buy orders filled, together, a day (one drop-off per dairy a day)
-    public const int DeliverOzBase = 30, DeliverOzPerLevel = 5;   // 30 oz at level 1, 275 at 50, 525 at 100
+    public const int DeliverOzBase = 30, DeliverOzPerLevel = 2;   // 30 oz at level 1, 128 at 50, 228 at 100 (5 a level before 0.9.99.22)
     public const float DeliverPay = 0.25f;                        // of milk's price an oz (the Grand Creamery pays)
     public const float DeliverXpPerOz = 2.5f;                     // farmer xp an oz dropped off
 
@@ -481,9 +481,25 @@ public static class Leveling
 {
     public const int MaxLevel = 100;
 
-    /// <summary>XP to go from this level to the next. Gets steeper as you climb: about 6 months of grinding
-    /// (Grade S, ~5 h a day) or a year of casual play (Grade A, ~3 h a day) to reach 100.</summary>
-    public static int Need(int level) => 80 + (int)MathF.Round(4.2f * MathF.Pow(level - 1, 1.8f));
+    /// <summary>XP to go from this level to the next. Gets steeper as you climb: about 7 months for a dedicated player
+    /// (a busy dairy, ~6 h a day) to reach 100, and level 30 in about two weeks. (80 + 4.2 x (level - 1)^1.8 before 0.9.99.22:
+    /// level 100 in about 4 months, level 30 in 9 days.)</summary>
+    public static int Need(int level) => 250 + (int)MathF.Round(7f * MathF.Pow(level - 1, 1.8f));
+
+    /// <summary>The curve before 0.9.99.22, to move old saves onto the new one at the same level.</summary>
+    public static int OldNeed(int level) => 80 + (int)MathF.Round(4.2f * MathF.Pow(level - 1, 1.8f));
+
+    /// <summary>XP from the old curve to the new one: the same level, and the same share of the way to the next.</summary>
+    public static int Rescale(int oldXp)
+    {
+        var lvl = 1;
+        var xp = oldXp;
+        while (lvl < MaxLevel && xp >= OldNeed(lvl)) { xp -= OldNeed(lvl); lvl++; }
+        var total = 0;
+        for (var l = 1; l < lvl; l++) total += Need(l);
+        if (lvl < MaxLevel) total += (int)Math.Floor((double)xp / OldNeed(lvl) * Need(lvl));
+        return total;
+    }
 
     /// <summary>The milk bonus from levels stops growing here; levels past it are for rank and unlocks.</summary>
     public const int MilkBonusCap = 50;

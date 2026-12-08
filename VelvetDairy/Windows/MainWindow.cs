@@ -1527,6 +1527,7 @@ public sealed partial class MainWindow : Window
         Gap(4);
         var bonus = (G.DairyPayBonus - 1) * 100;
         TextLine(Theme.InkSoft, $"Dairy level bonus: +{bonus:0}% · your looks bonus: +{(G.PriceBonus - 1) * 100:0}% (both raise your quota pay)");
+        if (G.BothRolesPay < 1f) TextLine(Theme.HoneyDeep, "You're a cow and a bull: each quota (and its overtime) pays half.");
         TextLine(Theme.InkSoft, $"Milk given today: {Units.Oz(F.DayOz, "0.#")}");
         TextLine(Theme.InkSoft, $"Earned today: {F.DayEarned:N0}" + (G.ProducesSeed ? $" · seed: {F.DaySeedEarned:N0}" : ""));
         TextLine(G.Tired ? Theme.HoneyDeep : Theme.InkSoft, G.Tired
