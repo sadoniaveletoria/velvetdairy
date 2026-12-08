@@ -25,11 +25,6 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Build Milkers Stats
-        # The Discord Activity's script, bundled with the Discord SDK into the worker (server/src/activity-app.gen.js)
-        working-directory: server/activity
-        run: npm install --no-audit --no-fund --silent && node build.mjs
-
       - name: Test
         run: node --no-warnings server/test/run.mjs
 
@@ -82,7 +77,7 @@ jobs:
           npx --yes wrangler@4 deploy | tee deploy.log
           # The Discord bot's key for handing out restore codes (repository secret MILKERS_BOT_KEY; the bot's .env has the same)
           if [ -n "$BOT_KEY" ]; then printf '%s' "$BOT_KEY" | npx --yes wrangler@4 secret put BOT_KEY; fi
-          # The Milkers Helper app's id and secret, for signing in to Milkers Stats (repository secrets DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET)
+          # The Milkers Helper app's id and secret, for signing in to Milkers Stats (the /stats website) (repository secrets DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET)
           if [ -n "$DISCORD_CLIENT_ID" ]; then printf '%s' "$DISCORD_CLIENT_ID" | npx --yes wrangler@4 secret put DISCORD_CLIENT_ID; fi
           if [ -n "$DISCORD_CLIENT_SECRET" ]; then printf '%s' "$DISCORD_CLIENT_SECRET" | npx --yes wrangler@4 secret put DISCORD_CLIENT_SECRET; fi
           URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' deploy.log | head -1)

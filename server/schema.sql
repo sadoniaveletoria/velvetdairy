@@ -310,15 +310,88 @@ CREATE TABLE IF NOT EXISTS stall_clean (
   by_name   TEXT NOT NULL DEFAULT ''
 );
 
--- Each player's own stats, as their plugin reports them every few minutes (levels, grades, lifetime totals), for the
--- Milkers Stats page in Discord. share: they let other players see them (otherwise only testers see them, for now).
-CREATE TABLE IF NOT EXISTS player_stats (
+-- A player's home dairy (they picked it; once a week). Only their home dairy pays them weekly awards and contract shares.
+-- No row: the dairy they own, else the one they joined first.
+CREATE TABLE IF NOT EXISTS home_dairy (
   install  TEXT PRIMARY KEY,
-  share    INTEGER NOT NULL DEFAULT 0,
+  dairy_id TEXT NOT NULL,
+  set_at   INTEGER NOT NULL
+);
+
+-- Tank rules: how much milk and seed farmers may take from the dairy's tanks a day (-1: no limit), where their milk may go,
+-- and whether they may deliver the dairy's seed to other dairies. install '' is the rule for every farmer; a farmer can have
+-- their own. The owner is never limited.
+CREATE TABLE IF NOT EXISTS tank_rules (
+  dairy_id    TEXT NOT NULL,
+  install     TEXT NOT NULL DEFAULT '',
+  milk_day    REAL NOT NULL DEFAULT -1,
+  seed_day    REAL NOT NULL DEFAULT -1,
+  to_contract INTEGER NOT NULL DEFAULT 1,
+  to_orders   INTEGER NOT NULL DEFAULT 1,
+  to_drops    INTEGER NOT NULL DEFAULT 1,
+  seed_drops  INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (dairy_id, install)
+);
+-- Who took how much milk (into jugs) and seed (musk, breeding stalls, the season, the lab, deliveries) from the tanks, a day
+CREATE TABLE IF NOT EXISTS tank_log (
+  dairy_id TEXT NOT NULL,
+  day      TEXT NOT NULL,
+  install  TEXT NOT NULL,
+  name     TEXT NOT NULL DEFAULT '',
+  milk     REAL NOT NULL DEFAULT 0,
+  seed     REAL NOT NULL DEFAULT 0,
+  PRIMARY KEY (dairy_id, day, install)
+);
+
+-- Milkers Stats, the public stats website (/stats on this server). The first version, player_stats, is replaced.
+DROP TABLE IF EXISTS player_stats;
+-- Each player's lifetime stats as their plugin reports them every few minutes (public on the leaderboards)
+CREATE TABLE IF NOT EXISTS lifetime_stats (
+  install  TEXT PRIMARY KEY,
+  name     TEXT NOT NULL DEFAULT '',
+  world    TEXT NOT NULL DEFAULT '',
   stats    TEXT NOT NULL DEFAULT '{}',
   updated  INTEGER NOT NULL
 );
+-- The id a player has on the website (so it never shows their install id)
+CREATE TABLE IF NOT EXISTS public_ids (
+  install  TEXT PRIMARY KEY,
+  pid      TEXT NOT NULL UNIQUE
+);
+-- Discord accounts linked to installs (the plugin's Link my Discord button), for "My stats" on the website
+CREATE TABLE IF NOT EXISTS discord_links (
+  install     TEXT PRIMARY KEY,
+  discord_id  TEXT NOT NULL,
+  discord_name TEXT NOT NULL DEFAULT '',
+  linked      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS discord_links_user ON discord_links(discord_id);
+-- A link the plugin opened in the browser: good for 15 minutes, once (token is a SHA-256)
+CREATE TABLE IF NOT EXISTS link_tokens (
+  token    TEXT PRIMARY KEY,
+  install  TEXT NOT NULL,
+  expires  INTEGER NOT NULL
+);
+-- Discord sign-ins on the website: the state sent to Discord (and the link it carries), then the session cookie (SHA-256)
+CREATE TABLE IF NOT EXISTS web_logins (
+  state    TEXT PRIMARY KEY,
+  link     TEXT NOT NULL DEFAULT '',
+  expires  INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS web_sessions (
+  token       TEXT PRIMARY KEY,
+  discord_id  TEXT NOT NULL,
+  name        TEXT NOT NULL DEFAULT '',
+  expires     INTEGER NOT NULL
+);
 
+-- A dairy asking for milk or seed (the owner or a farmer turned it on). It also asks by itself when its contract is
+-- behind for the week (milk) or a breeding stall's seed tank runs low (seed). Deliveries to a dairy in need pay more.
+CREATE TABLE IF NOT EXISTS dairy_needs (
+  dairy_id  TEXT PRIMARY KEY,
+  milk      INTEGER NOT NULL DEFAULT 0,
+  seed      INTEGER NOT NULL DEFAULT 0
+);
 -- Owner settings that don't fit on dairies. visitor_care: farmers visiting this public dairy can groom, water and
 -- feed its herd and clean its stalls (on unless the owner turns it off)
 CREATE TABLE IF NOT EXISTS dairy_settings (
