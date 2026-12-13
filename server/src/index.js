@@ -15,7 +15,9 @@
 
 const ONLINE_WINDOW = 180;          // seconds since the last heartbeat that still counts as online
 const HEARTBEAT_MIN = 20;           // ignore heartbeats faster than this (except when something changed)
-const LISTING_MAX_AGE = 30 * 86400; // dairies not updated for 30 days drop out of the public directory
+const LISTING_MAX_AGE = 30 * 86400; // dairies nobody played in (and the owner didn't edit) for 30 days drop out of the directory
+// A dairy stays listed while it's in use: edited by its owner, or any member played in the last 30 days
+const LISTED = `(d.updated >= ?1 OR EXISTS (SELECT 1 FROM memberships lm JOIN installs li ON li.id = lm.install WHERE lm.dairy_id = d.id AND li.last_seen >= ?1))`;
 const ORDER_TTL = 7 * 86400;        // unfilled buy orders expire after a week (coins go back)
 const INVITE_TTL = 7 * 86400;
 const MAX_OPEN_ORDERS = 5;
@@ -621,7 +623,7 @@ async function onlineCount(env) {
 }
 
 async function stats(env) {
-  const d = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(is_public) AS p FROM dairies WHERE updated >= ?")
+  const d = await env.DB.prepare(`SELECT COUNT(*) AS n, SUM(d.is_public) AS p FROM dairies d WHERE ${LISTED}`)
     .bind(now() - LISTING_MAX_AGE).first();
   return { online: await onlineCount(env), dairies: d.n || 0, publicDairies: d.p || 0 };
 }
@@ -1212,15 +1214,15 @@ async function listDairies(env, me) {
   const rows = await env.DB.prepare(`
     SELECT d.*, p.xp, p.week, p.week_xp, lf.level AS level_floor,
       a.territory AS a_territory, a.world AS a_world, a.house AS a_house, a.x AS a_x, a.y AS a_y, a.z AS a_z, a.map_id AS a_map, a.zone AS a_zone,
-      (SELECT COUNT(*) FROM installs i WHERE i.at_dairy = d.id AND i.last_seen >= ?) AS here,
+      (SELECT COUNT(*) FROM installs i WHERE i.at_dairy = d.id AND i.last_seen >= ?2) AS here,
       (SELECT COUNT(*) FROM memberships m WHERE m.dairy_id = d.id) AS members,
       (SELECT COUNT(*) FROM orders o WHERE o.dairy_id = d.id AND o.status = 'open') AS orders,
       (SELECT looking_for FROM dairy_applying ap WHERE ap.dairy_id = d.id) AS looking_for,
       (SELECT until FROM dairy_pump dp WHERE dp.dairy_id = d.id) AS pump_until
     FROM dairies d LEFT JOIN dairy_progress p ON p.dairy_id = d.id LEFT JOIN dairy_area a ON a.dairy_id = d.id LEFT JOIN dairy_level_floor lf ON lf.dairy_id = d.id
-    WHERE d.updated >= ? OR d.owner = ?
+    WHERE ${LISTED} OR d.owner = ?3
     ORDER BY COALESCE(p.xp, 0) DESC, here DESC, d.is_public DESC, d.updated DESC
-    LIMIT 500`).bind(t - ONLINE_WINDOW, t - LISTING_MAX_AGE, me.id).all();
+    LIMIT 500`).bind(t - LISTING_MAX_AGE, t - ONLINE_WINDOW, me.id).all();
   // Last season's top three wear their titles on the list
   const { cur } = seasonAt(env, t);
   const titles = t >= cur.closes ? Object.fromEntries((await env.DB.prepare(`SELECT dairy_id, SUM(oz) AS oz FROM season_pours WHERE season = ?

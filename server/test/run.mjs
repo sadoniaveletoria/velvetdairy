@@ -1220,6 +1220,22 @@ await test("farmers drop milk off at any other dairy, capped a day by farmer lev
   assert.equal((await call(owner, "POST", "/v1/deliver", { oz: 5, grade: 0, level: 1 })).status, 400, "the owner isn't standing in another dairy");
 });
 
+await test("a dairy stays on the list while it's played in, even when its owner hasn't edited it for a month", async () => {
+  const own = player("Lia Lich"), cow = player("Cora Cow"), other = player("Olly Other");
+  for (const x of [own, cow, other]) await beat(x);
+  await call(own, "PUT", "/v1/dairy", dairyBody({ houseId: "6660001115551", name: "Lich Deluxe", isPublic: true, ownerName: "Lia Lich", ward: 24, plot: 1, roles: [] }));
+  const id = sqlite.prepare("SELECT id FROM dairies WHERE name = 'Lich Deluxe'").get().id;
+  const inv = await call(own, "POST", "/v1/invites", { toHash: cow.hash, toName: "Cora Cow", role: "cow" });
+  await call(cow, "POST", `/v1/invites/${inv.data.id}/accept`, { charHash: cow.hash, name: "Cora Cow", worldName: "Lamia" });
+  const old = Math.floor(Date.now() / 1000) - 40 * 86400;
+  sqlite.prepare("UPDATE dairies SET updated = ? WHERE id = ?").run(old, id);
+  const listed = async () => (await call(other, "GET", "/v1/dairies")).data.dairies.some(d => d.id === id);
+  assert.equal(await listed(), true, "a member played recently");
+  sqlite.prepare("UPDATE installs SET last_seen = ? WHERE id IN (?, ?)").run(old, own.id, cow.id);
+  assert.equal(await listed(), false, "nobody played in it for a month");
+  assert.equal((await call(own, "GET", "/v1/dairies")).data.dairies.some(d => d.id === id), true, "its owner still sees it");
+});
+
 await test("dairies in need of milk or seed: asked or automatic, and deliveries to them pay 50% more; farmers deliver seed", async () => {
   const owner = player("Nia Needy"), fran = player("Fran Farmhand"), home = player("Hob Home");
   const HN = "6660001113331", HH = "6660001113332";
