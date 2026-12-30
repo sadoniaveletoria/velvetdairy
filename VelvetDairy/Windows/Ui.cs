@@ -483,8 +483,11 @@ public static class Ui
         var dl = ImGui.GetWindowDrawList();
 
         // Flat (0.9.99.25): rose is the filled main action; sage, blue and honey are soft tints; cream and mauve are plain
-        var min = p + new Vector2(0, enabled && held ? 1f : 0f);
-        var max = p + size + new Vector2(0, enabled && held ? 1f : 0f);
+        // Never taller than 30 px (centred in the space it was given), so rows stay compact
+        var bh = Math.Min(size.Y, 30f);
+        var top = p.Y + (size.Y - bh) / 2 + (enabled && held ? 1f : 0f);
+        var min = new Vector2(p.X, top);
+        var max = new Vector2(p.X + size.X, top + bh);
         Vector4 fill, ink, edge;
         if (!enabled) (fill, ink, edge) = (Theme.Cream, Theme.InkSoft, Theme.Line);
         else (fill, ink, edge) = color switch
@@ -498,7 +501,7 @@ public static class Ui
         if (enabled && hovered) fill = color == "rose" ? Theme.Darken(fill, 0.1f) : Theme.Darken(fill, 0.04f);
         dl.AddRectFilled(min, max, U(fill), 8);
         dl.AddRect(min, max, U(edge), 8, ImDrawFlags.None, 1f);
-        Text(dl, Fonts?.Label, label.ToUpperInvariant(), (min + max) / 2 + new Vector2(0, -1), ink, 0.5f, 0.5f);
+        Text(dl, Fonts?.Cap, label.ToUpperInvariant(), (min + max) / 2, ink, 0.5f, 0.5f);
 
         if (tooltip != null && hovered) ImGui.SetTooltip(Units.Text(tooltip));
         return clicked && enabled;

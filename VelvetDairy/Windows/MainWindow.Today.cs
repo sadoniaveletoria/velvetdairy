@@ -200,6 +200,7 @@ public sealed partial class MainWindow
         var full = w + CardPadX * 2;
         var h = Math.Max(196f, QuotaHeroHeight(full));
         DrawQuotaHero(p, p + new Vector2(full, h));
+        ImGui.SetCursorScreenPos(p + new Vector2(CardPadX, CardPadY));   // its buttons moved the cursor
         ImGui.Dummy(new Vector2(w, h - CardPadY * 2 + 4));
     }
 

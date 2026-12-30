@@ -529,7 +529,7 @@ public sealed partial class MainWindow : Window
 
     private sealed record Line(string Text, Vector4 Color);
 
-    private float BtnWidth(Btn b) => b.Width > 0 ? b.Width : Math.Max(86, Ui.Measure(fonts.Label, b.Label.ToUpperInvariant()).X + 34);
+    private float BtnWidth(Btn b) => b.Width > 0 ? b.Width : Math.Max(72, Ui.Measure(fonts.Cap, b.Label.ToUpperInvariant()).X + 28);
 
     /// <summary>
     /// One list entry that sizes itself: icon on the left, a title and wrapped lines of text, an optional progress bar,
@@ -539,10 +539,10 @@ public sealed partial class MainWindow : Window
     private int ListRow(Action<Vector2>? icon, string title, Vector4 titleColor, IReadOnlyList<Line> lines, IReadOnlyList<Btn> buttons, float width,
         float barT = -1, Vector4? barColor = null)
     {
-        const float gap = 8f, bh = 34f, iconR = 20f;
+        const float gap = 6f, bh = 30f, iconR = 16f;
         var dl = ImGui.GetWindowDrawList();
         var p = ImGui.GetCursorScreenPos();
-        var iconW = icon != null ? iconR * 2 + 14 : 0;
+        var iconW = icon != null ? iconR * 2 + 12 : 0;
         var widths = buttons.Select(BtnWidth).ToArray();
         var btnW = widths.Sum() + gap * Math.Max(0, widths.Length - 1);
         // Keep buttons beside the text whenever the text still gets a sensible column (it wraps)
@@ -553,7 +553,7 @@ public sealed partial class MainWindow : Window
 
         // Text, wrapped to its column. The group keeps every line indented past the icon
         // (without it, each new line jumps back to the left edge of the panel).
-        ImGui.SetCursorScreenPos(new Vector2(tx, p.Y + 6));
+        ImGui.SetCursorScreenPos(new Vector2(tx, p.Y + 4));
         ImGui.BeginGroup();
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + textW);
         using (fonts.For(fonts.Row, title)!.Push()) ColumnText(titleColor, title);
@@ -573,7 +573,7 @@ public sealed partial class MainWindow : Window
         if (inline)
         {
             var bx = p.X + width - btnW;
-            var by = p.Y + Math.Max(6, (textBottom - p.Y - bh) / 2);
+            var by = p.Y + Math.Max(4, (textBottom - p.Y - bh) / 2);
             for (var i = 0; i < buttons.Count; i++)
             {
                 pos[i] = new Vector2(bx, by);
@@ -597,8 +597,8 @@ public sealed partial class MainWindow : Window
         }
 
         var buttonsBottom = buttons.Count == 0 ? textBottom : pos.Max(v => v.Y) + bh;
-        var bottom = Math.Max(textBottom, buttonsBottom) + 8;
-        icon?.Invoke(new Vector2(p.X + iconR + 2, p.Y + Math.Min(iconR + 10, (bottom - p.Y) / 2)));
+        var bottom = Math.Max(textBottom, buttonsBottom) + 6;
+        icon?.Invoke(new Vector2(p.X + iconR + 2, p.Y + Math.Min(iconR + 8, (bottom - p.Y) / 2)));
 
         var clicked = -1;
         for (var i = 0; i < buttons.Count; i++)
@@ -608,7 +608,7 @@ public sealed partial class MainWindow : Window
         }
 
         dl.AddLine(new Vector2(p.X, bottom), new Vector2(p.X + width, bottom), Ui.U(Theme.Divider), 1f);
-        ImGui.SetCursorScreenPos(new Vector2(p.X, bottom + 6));
+        ImGui.SetCursorScreenPos(new Vector2(p.X, bottom + 5));
         ImGui.Dummy(new Vector2(width, 1));
         return clicked;
     }
@@ -628,12 +628,12 @@ public sealed partial class MainWindow : Window
         return ListRow(Ico(icon, enabled || button.Length == 0 ? 1f : 0.65f), title, Theme.Ink, new[] { new Line(sub, Theme.InkSoft) }, buttons, width) == 0;
     }
 
-    private static Action<Vector2> Ico(string name, float alpha = 1f) => c => Ui.Icon(ImGui.GetWindowDrawList(), name, c, 20, alpha);
+    private static Action<Vector2> Ico(string name, float alpha = 1f) => c => Ui.Icon(ImGui.GetWindowDrawList(), name, c, 16, alpha);
 
     /// <summary>A row of buttons at the cursor that wraps onto new lines when it runs out of room.</summary>
     private int Buttons(IReadOnlyList<Btn> buttons, float width)
     {
-        const float gap = 8f, bh = 34f;
+        const float gap = 6f, bh = 30f;
         var p = ImGui.GetCursorScreenPos();
         float x = p.X, y = p.Y;
         var clicked = -1;
