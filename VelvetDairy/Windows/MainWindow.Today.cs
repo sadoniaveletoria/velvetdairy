@@ -261,7 +261,7 @@ public sealed partial class MainWindow
         if (goal != null && Ui.Button("##heroclaim", label, new Vector2(200, 34), "sage", G.QuotaReached && !claimed,
                 claimed ? "Already claimed today." : G.QuotaReached ? $"+{G.QuotaCoins} coins" : "Reach your quota first.", new Vector2(x, y)))
             G.Claim(goal);
-        if (Ui.Button("##herohow", "Your pay", new Vector2(120, 34), "cream", true, "How your pay is worked out (Market > Creamery).", new Vector2(x + 212, y)))
+        if (Ui.Button("##herohow", "Your pay", new Vector2(120, 34), "cream", true, "How your pay is worked out (Market > Your pay).", new Vector2(x + 212, y)))
         {
             tab = TabCreamery;
         }

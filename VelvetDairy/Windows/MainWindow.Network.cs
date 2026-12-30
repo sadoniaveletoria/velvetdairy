@@ -111,7 +111,7 @@ public sealed partial class MainWindow
         {
             SubHeading("You're visiting", width);
             TextLine(Theme.Ink, visiting.Name);
-            TextLine(Theme.InkSoft, "Deliver milk here from Market > Creamery.");
+            TextLine(Theme.InkSoft, "Deliver milk here from Market > Deliveries.");
         }
 
         // This week's most active dairies
@@ -615,7 +615,7 @@ public sealed partial class MainWindow
 
         if (c.Completed)
         {
-            Ui.Wrapped("This week's contract is done. Spare milk can go to other dairies (Market > Creamery > Deliveries).", Theme.SageDeep, width);
+            Ui.Wrapped("This week's contract is done. Spare milk can go to other dairies (Market > Deliveries).", Theme.SageDeep, width);
             return;
         }
 

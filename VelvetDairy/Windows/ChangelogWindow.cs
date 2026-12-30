@@ -23,6 +23,13 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.25", "A new look for the main window", new[]
+        {
+            "The main window has a calmer, flatter look: plain cards on a warm background, easier-to-read text and a slim header with your dairy, role chips, the week's contract, who's online and your coins.",
+            "Every page scrolls as a whole now, and cards are as tall as what's in them: no more small boxes that scroll on their own.",
+            "One row of tabs per place, next to its title. Market's Creamery pages are Market tabs of their own: Shop, Pantry, Your pay, Deliveries, Seed market and Season.",
+            "Today: Care is a short list (drink, the milk cooler, then what you have to eat) with the rest a click away in the Pantry. The big total tiles are gone; their numbers sit in a side card or a short strip.",
+        }),
         new("0.9.99.24", "Slappy & Grabby", new[]
         {
             "Hand milking plays Slappy & Grabby's animations when you both have it (as pairs, with its DPS on): a bull being hand-milked gets a stroke in the farmer's hand. Slappy & Grabby asks the farmer first, its own way.",

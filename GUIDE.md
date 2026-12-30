@@ -22,7 +22,7 @@ Eorzea Milkers is an 18+ game that runs inside Final Fantasy XIV through the Dal
 
 ### Finding your way around
 
-The main window has six places down the left side: **Today** (your quota, bottles, care, milking and goals, plus your Cow and Bull pages), **Herd** (farm work and your Farmer page), **Dairy**, **Market** (Shop, Pantry and Creamery), **Dairies** and **Progress**. **Settings** and the **Guide** are at the bottom. Places with more than one page show them as pills along the top.
+The main window has six places down the left side: **Today** (your quota, bottles, care, milking and goals, plus your Cow and Bull pages), **Herd** (farm work and your Farmer page), **Dairy**, **Market** (Shop, Pantry, Your pay, Deliveries, Seed market and Season), **Dairies** and **Progress**. **Settings** and the **Guide** are at the bottom. Places with more than one page show them as one row of tabs next to the title, and every page scrolls as a whole.
 
 ### Your first five minutes
 
@@ -168,7 +168,7 @@ Breeding works with the **Corruption** plugin. When a bull from your dairy finis
 The dairy's seed tank isn't only for breeding stalls:
 
 - **Velvet musk** (Herd Care > **Musk**): a farmer or the owner puts musk on a cow or bull for **5 oz** from the seed tank. For an hour, every bit of farmer care on them (grooming, feeding, watering, shelf treats) gives **half as much again**: a groom gives Happy +9% instead of +6%. One at a time; you can't put it on yourself. +15 farmer XP. Herd Care shows who's wearing it.
-- **The Breeding season** (Market > Creamery > **Breeding season**): the **first Friday to Sunday of every month** (Central time). Farmers and the owner pour seed from the seed tank into one meter for the whole network. At **100 oz** everyone's milk and seed is **+3%**, at **300 oz +6%**, at **600 oz +10%**, from the moment a tier is reached until a week after the season closes. Each oz gives your dairy 2 dairy XP and you 1 farmer XP. When it closes, the top three dairies carry **Season champion**, **runner-up** and **third** on the Dairies list until the next season.
+- **The Breeding season** (Market > **Season**): the **first Friday to Sunday of every month** (Central time). Farmers and the owner pour seed from the seed tank into one meter for the whole network. At **100 oz** everyone's milk and seed is **+3%**, at **300 oz +6%**, at **600 oz +10%**, from the moment a tier is reached until a week after the season closes. Each oz gives your dairy 2 dairy XP and you 1 farmer XP. When it closes, the top three dairies carry **Season champion**, **runner-up** and **third** on the Dairies list until the next season.
 - **The Experimental lab** (Kitchen > **Experimental lab**, from farmer level 6, when flour opens): each experiment takes **4 oz of seed** plus a catalyst (3 butter or 3 flour from the dairy pantry, or 40 oz of milk from your jugs) and adds research by catalyst: **milk 1 to 2, butter 2 to 3, flour 2 to 4** (the more work the catalyst took, the more it gives; about 13, 8 or 7 experiments a find). Each farmer can run **one experiment every 30 minutes**, so a dairy with more farmers researches faster. Nobody knows what's being researched: the first experiment secretly draws something your dairy hasn't found yet, from what your farmer level allows. At **20 research** it's revealed, and it's the whole dairy's. Anyone in the dairy can then bake a found treat, whatever their level. Rare finds come up half as often as treats.
   - **Treats** (Kitchen recipes for the shelf; flour, butter and milk; each bonus for 20 minutes):
 
@@ -278,10 +278,10 @@ Baked treats go on the **dairy shelf**. Members buy them (you get 80% of the pri
 
 Your **farmer tank** is how much milk you can carry: a 32 oz pail at first. Buy bigger tanks in **Market > Shop > Farmer tank** (200, 400, 900, 1,600, 2,500, 4,000 and 7,500 coins, unlocking at farmer levels 2, 5, 10, 16, 22, 30 and 40, up to 400 oz).
 
-- **Drop-offs** (Market > Creamery > Deliveries): walk into any other dairy and leave milk from your jugs in their tank, no order needed. The Grand Creamery pays you 1.5 coins an oz, your own **dairy fund gets 2 coins per oz**, and you get 2.5 farmer XP an oz.
-- **Other dairies' buy orders** (Market > Creamery > Deliveries): the milk goes into their tank and the coins they offered go to you.
+- **Drop-offs** (Market > Deliveries): walk into any other dairy and leave milk from your jugs in their tank, no order needed. The Grand Creamery pays you 1.5 coins an oz, your own **dairy fund gets 2 coins per oz**, and you get 2.5 farmer XP an oz.
+- **Other dairies' buy orders** (Market > Deliveries): the milk goes into their tank and the coins they offered go to you.
 - **Tank rules** (Dairy tab, owner only): how much milk each farmer may take from the tank into jugs a day, how much seed they may use (musk, breeding stalls, the season, the lab, seed deliveries), where their milk may go (the contract, other dairies' orders, drop-offs), and whether they may deliver the dairy's seed to other dairies (**off until the owner allows it**). One rule for every farmer; tick **Own rule** to give a farmer their own. The **tank log** shows who took how much milk and seed each day this week. The owner is never limited.
-- **Seed deliveries** (Market > Creamery > Deliveries, once the owner allows them): standing in another dairy, deliver seed straight from your own dairy's seed tank. It pays **5 times** milk's delivery pay an oz, and an oz of seed counts as 5 oz of milk toward the daily limit.
+- **Seed deliveries** (Market > Deliveries, once the owner allows them): standing in another dairy, deliver seed straight from your own dairy's seed tank. It pays **5 times** milk's delivery pay an oz, and an oz of seed counts as 5 oz of milk toward the daily limit.
 - **Dairies in need**: a dairy can ask for milk or seed (Dairy tab, under the fund: owners and farmers). It also asks by itself while its weekly contract is behind (milk) or a breeding stall's seed tank is under 15 oz (seed). The Dairies list shows it, and **delivering what they need pays 50% more** (the Grand Creamery pays the extra, not them).
 - **Daily delivery limit**: 30 oz a day to other dairies at farmer level 1, plus 2 oz a level (128 at level 50, 228 at level 100). Drop-offs and buy orders share it. You can also make only **10 deliveries a day**, and drop off at each dairy **once a day** (until the daily reset).
 - **The weekly contract**: take jugs to the Grand Creamery (Dairy > Contract shows where) and ship. Each shipment gives you farmer XP (half the oz) and the dairy XP and fund coins.
@@ -360,7 +360,7 @@ You can drop any of your own roles any time; only the owner takes a role away fr
 
 **The Velvet pump** (Dairy > Feed & pump, from dairy level 5): 1,000 coins turns on +15% milk and seed for everyone in the dairy for 2 hours. Best used when lots of people are on. Turning it on tells everyone on the network (a private dairy: just its members), and the Dairies list shows it running, so people can come milk while it's on.
 
-**Buy orders** (Market > Creamery > Deliveries): ask other dairies for milk. The coins are held until someone fills the order or you cancel.
+**Buy orders** (Market > Deliveries): ask other dairies for milk. The coins are held until someone fills the order or you cancel.
 
 **Shelf prices**: set what members pay for each baked treat, within a range.
 

@@ -1906,7 +1906,7 @@ public sealed partial class MainWindow : Window
             var seed = G.Net.Progress?.Tank?.Seed ?? 0;
             Ui.Wrapped($"Breeding stalls: the owner switches a stall to breeding, and farmers or the owner load it with breedings ({Units.Oz(DairyGame.BreedStallSeedOz)} " +
                        $"of seed each, up to {DairyGame.BreedStallMaxLoaded}). A cow who sits in it for {DairyGame.BreedStallMinutes} minutes uses one and is bred (the same bonus as a scene, " +
-                       $"no pregnancy). The seed tank has {Units.Oz(seed, "0.#")} now: bulls fill it, or buy seed on Market > Creamery > Seed market.", seed < DairyGame.BreedStallSeedOz ? Theme.RoseDeep : Theme.InkSoft, width);
+                       $"no pregnancy). The seed tank has {Units.Oz(seed, "0.#")} now: bulls fill it, or buy seed on Market > Seed market.", seed < DairyGame.BreedStallSeedOz ? Theme.RoseDeep : Theme.InkSoft, width);
         }
 
         Gap(6);
@@ -2454,7 +2454,7 @@ public sealed partial class MainWindow : Window
         Ui.Wrapped("1. Join a dairy (Dairies tab, ask the owner for an invite) or start your own on the Dairy tab.\n" +
                    "2. Cows: milk fills up over time, faster with Fed, Watered, Comfy and Happy (Today > Care).\n" +
                    "3. Get milked on one of your dairy's stalls, or by a farmer pressing Milk on you. You're paid by your grade.\n" +
-                   "4. Farmers: Herd Care is on the HUD and the Kitchen is on Herd > Farmer. Fill jugs in the Kitchen, then deliver on Market > Creamery.\n" +
+                   "4. Farmers: Herd Care is on the HUD and the Kitchen is on Herd > Farmer. Fill jugs in the Kitchen, then deliver on Market > Deliveries.\n" +
                    "5. Spend coins in the Shop. The full guide is the ? at the top, or /milkers guide.", Theme.Ink, width);
 
         SubHeading("Having trouble?", width);
