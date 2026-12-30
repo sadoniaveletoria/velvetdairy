@@ -101,6 +101,12 @@ public static class Theme
     public static readonly Vector4 Side = new(0.984f, 0.965f, 0.937f, 1f);      // the header and the sidebar
     public static readonly Vector4 Divider = new(0.941f, 0.902f, 0.863f, 1f);   // between rows in a card
     public static readonly Vector4 Title = new(0.494f, 0.231f, 0.302f, 1f);     // the window's title bar
+    // Candy colours for bubbly buttons (0.9.99.27)
+    public static readonly Vector4 Bubblegum = new(0.914f, 0.522f, 0.627f, 1f);
+    public static readonly Vector4 Mint = new(0.788f, 0.910f, 0.792f, 1f);
+    public static readonly Vector4 Sky = new(0.784f, 0.871f, 0.965f, 1f);
+    public static readonly Vector4 Butter = new(0.988f, 0.886f, 0.647f, 1f);
+    public static readonly Vector4 Lilac = new(0.894f, 0.851f, 0.957f, 1f);
     // Role chips: a soft fill and a deep text colour
     public static readonly Vector4 CowChip = new(0.953f, 0.867f, 0.886f, 1f), CowInk = new(0.557f, 0.247f, 0.333f, 1f);
     public static readonly Vector4 BullChip = new(0.961f, 0.910f, 0.812f, 1f), BullInk = new(0.478f, 0.329f, 0.094f, 1f);
@@ -177,9 +183,11 @@ public static class Ui
     /// <summary>Cream card with a fine double rule.</summary>
     public static void Card(ImDrawListPtr dl, Vector2 min, Vector2 max, bool blue = false, bool velvet = false)
     {
-        // Flat: a white-cream card with a fine border (0.9.99.25)
-        dl.AddRectFilled(min, max, U(Theme.CardBg), 12);
-        dl.AddRect(min, max, U(Theme.Line), 12, ImDrawFlags.None, 1f);
+        // Bubbly (0.9.99.27): very round, a soft pink shadow under it and a rosy rim
+        const float r = 18f;
+        dl.AddRectFilled(min + new Vector2(0, 4), max + new Vector2(0, 4), U(Theme.Rose, 0.9f), r);
+        dl.AddRectFilled(min, max, U(Theme.CardBg), r);
+        dl.AddRect(min, max, U(Theme.Darken(Theme.Rose, 0.06f)), r, ImDrawFlags.None, 1.5f);
         if (velvet) VelvetFrame(dl, min, max);
     }
 
@@ -464,7 +472,13 @@ public static class Ui
         var r = (max.Y - min.Y) / 2;
         dl.AddRectFilled(min, max, U(Theme.Linen), r);
         var fx = min.X + (max.X - min.X) * Math.Clamp(t, 0f, 1f);
-        if (fx > min.X + 1) dl.AddRectFilled(min, new Vector2(fx, max.Y), U(color), r);
+        if (fx > min.X + 1)
+        {
+            dl.AddRectFilled(min, new Vector2(Math.Max(fx, min.X + r * 2), max.Y), U(color), r);
+            // A little shine along the top, like a jelly bar
+            if (max.Y - min.Y >= 6 && fx - min.X > r * 2)
+                dl.AddRectFilled(min + new Vector2(r * 0.6f, 1), new Vector2(fx - r * 0.6f, min.Y + (max.Y - min.Y) * 0.4f), U(new Vector4(1, 1, 1, 1), 0.35f), r);
+        }
     }
 
     // ---------------------------------------------------------------- buttons
@@ -492,15 +506,20 @@ public static class Ui
         if (!enabled) (fill, ink, edge) = (Theme.Cream, Theme.InkSoft, Theme.Line);
         else (fill, ink, edge) = color switch
         {
-            "rose" => (Theme.RoseDeep, new Vector4(1, 1, 1, 1), Theme.RoseDeep),
-            "sage" => (Theme.Sage, Theme.Darken(Theme.SageDeep, 0.15f), Theme.Darken(Theme.Sage, 0.12f)),
-            "blue" => (Theme.Blue, Theme.BlueDeep, Theme.Darken(Theme.Blue, 0.12f)),
-            "honey" => (Theme.Honey, Theme.Darken(Theme.HoneyDeep, 0.15f), Theme.Darken(Theme.Honey, 0.12f)),
-            _ => (Theme.CardBg, Theme.Ink, Theme.Line),
+            "rose" => (Theme.Bubblegum, new Vector4(1, 1, 1, 1), Theme.Darken(Theme.Bubblegum, 0.18f)),
+            "sage" => (Theme.Mint, Theme.FarmerInk, Theme.Darken(Theme.Mint, 0.16f)),
+            "blue" => (Theme.Sky, Theme.DairyInk, Theme.Darken(Theme.Sky, 0.16f)),
+            "honey" => (Theme.Butter, Theme.BullInk, Theme.Darken(Theme.Butter, 0.16f)),
+            "mauve" => (Theme.Lilac, Theme.Ink, Theme.Darken(Theme.Lilac, 0.16f)),
+            _ => (Theme.CardBg, Theme.CowInk, Theme.Darken(Theme.Rose, 0.12f)),
         };
-        if (enabled && hovered) fill = color == "rose" ? Theme.Darken(fill, 0.1f) : Theme.Darken(fill, 0.04f);
-        dl.AddRectFilled(min, max, U(fill), 8);
-        dl.AddRect(min, max, U(edge), 8, ImDrawFlags.None, 1f);
+        if (enabled && hovered) fill = Theme.Lighten(fill, 0.18f);
+        // A round bubble: a darker lip under it, the fill, then a shine across the top half
+        var rr = (max.Y - min.Y) / 2;
+        if (enabled && !held) dl.AddRectFilled(min + new Vector2(0, 2.5f), max + new Vector2(0, 2.5f), U(edge), rr);
+        dl.AddRectFilled(min, max, U(fill), rr);
+        if (enabled) dl.AddRectFilled(min + new Vector2(rr * 0.7f, 2), new Vector2(max.X - rr * 0.7f, min.Y + (max.Y - min.Y) * 0.42f), U(new Vector4(1, 1, 1, 1), color == "cream" ? 0.6f : 0.3f), rr);
+        dl.AddRect(min, max, U(edge), rr, ImDrawFlags.None, 1.2f);
         Text(dl, Fonts?.Cap, label.ToUpperInvariant(), (min + max) / 2, ink, 0.5f, 0.5f);
 
         if (tooltip != null && hovered) ImGui.SetTooltip(Units.Text(tooltip));

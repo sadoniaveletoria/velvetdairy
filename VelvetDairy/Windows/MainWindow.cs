@@ -216,8 +216,12 @@ public sealed partial class MainWindow : Window
         var winMin = ImGui.GetWindowPos();
         var winMax = winMin + ImGui.GetWindowSize();
 
-        // 0.9.99.25: a plain warm ground (the wallpaper made every page busy)
+        // A warm ground with soft pink polka dots (0.9.99.27)
         dl.AddRectFilled(origin, origin + avail, Ui.U(Theme.Paper));
+        var dot = Ui.U(Theme.Rose, 0.55f);
+        for (var dy = 12f; dy < avail.Y; dy += 26f)
+            for (var dx = ((int)(dy / 26f) % 2 == 0 ? 10f : 23f); dx < avail.X; dx += 26f)
+                dl.AddCircleFilled(origin + new Vector2(dx, dy), 2.2f, dot, 8);
 
         var headerH = DrawHeader(dl, origin, avail.X);
         DrawSidebar(dl, origin + new Vector2(0, headerH), avail.Y - headerH);
@@ -241,8 +245,9 @@ public sealed partial class MainWindow : Window
     private float DrawHeader(ImDrawListPtr dl, Vector2 o, float width)
     {
         const float h = 64f;
-        dl.AddRectFilled(o, o + new Vector2(width, h), Ui.U(Theme.Side));
-        dl.AddLine(o + new Vector2(0, h - 1), o + new Vector2(width, h - 1), Ui.U(Theme.Line), 1f);
+        dl.AddRectFilledMultiColor(o, o + new Vector2(width, h), Ui.U(Theme.Rose), Ui.U(Theme.Lighten(Theme.Rose, 0.5f)), Ui.U(Theme.Lighten(Theme.Rose, 0.5f)), Ui.U(Theme.Rose));
+        // A scalloped edge under the header
+        for (var sx = 0f; sx < width; sx += 16f) dl.AddCircleFilled(o + new Vector2(sx + 8, h - 1), 8f, Ui.U(Theme.Lighten(Theme.Rose, 0.25f)), 12);
 
         Ui.Avatar(dl, "you", o + new Vector2(18 + 21, h / 2), 21);
         var mx = o.X + 18 + 42 + 14;
@@ -432,9 +437,10 @@ public sealed partial class MainWindow : Window
             if (ImGui.InvisibleButton($"##sub{id}{i}", new Vector2(bw, h))) sel = i;
             var hov = ImGui.IsItemHovered();
             var on = sel == i;
-            dl.AddRectFilled(p, p + new Vector2(bw, h), Ui.U(on ? Theme.Rose : hov ? Theme.Paper : Theme.CardBg), h / 2);
-            dl.AddRect(p, p + new Vector2(bw, h), Ui.U(on ? Theme.Darken(Theme.Rose, 0.08f) : Theme.Line), h / 2, ImDrawFlags.None, 1f);
-            Ui.Text(dl, fonts.Small, labels[i], p + new Vector2(bw / 2, h / 2), on ? Theme.CowInk : Theme.InkSoft, 0.5f, 0.5f);
+            var fill = on ? Theme.Bubblegum : hov ? Theme.Lighten(Theme.Rose, 0.3f) : Theme.CardBg;
+            dl.AddRectFilled(p + new Vector2(0, 2), p + new Vector2(bw, h + 2), Ui.U(Theme.Darken(on ? Theme.Bubblegum : Theme.Rose, 0.12f)), h / 2);
+            dl.AddRectFilled(p, p + new Vector2(bw, h), Ui.U(fill), h / 2);
+            Ui.Text(dl, fonts.Small, labels[i], p + new Vector2(bw / 2, h / 2), on ? new Vector4(1, 1, 1, 1) : Theme.CowInk, 0.5f, 0.5f);
             x += bw + 6;
         }
 
@@ -449,7 +455,7 @@ public sealed partial class MainWindow : Window
         const float h = 32f, pad = 3f;
         var widths = labels.Select(l => Ui.Measure(fonts.Small, l).X + 30).ToArray();
         var total = widths.Sum() + pad * 2;
-        dl.AddRectFilled(at, at + new Vector2(total, h), Ui.U(Theme.Cream, 0.7f), 9);
+        dl.AddRectFilled(at, at + new Vector2(total, h), Ui.U(Theme.Rose), h / 2);
         var x = at.X + pad;
         for (var i = 0; i < labels.Length; i++)
         {
@@ -460,12 +466,13 @@ public sealed partial class MainWindow : Window
             var hov = ImGui.IsItemHovered();
             if (i == sel)
             {
-                dl.AddRectFilled(p, p + sz, Ui.U(Theme.CardBg), 7);
-                dl.AddRect(p, p + sz, Ui.U(Theme.Line), 7, ImDrawFlags.None, 1f);
+                dl.AddRectFilled(p + new Vector2(0, 1.5f), p + sz + new Vector2(0, 1.5f), Ui.U(Theme.Darken(Theme.Bubblegum, 0.15f)), sz.Y / 2);
+                dl.AddRectFilled(p, p + sz, Ui.U(Theme.Bubblegum), sz.Y / 2);
+                dl.AddRectFilled(p + new Vector2(sz.Y * 0.4f, 2), new Vector2(p.X + sz.X - sz.Y * 0.4f, p.Y + sz.Y * 0.42f), Ui.U(new Vector4(1, 1, 1, 1), 0.3f), sz.Y / 2);
             }
-            else if (hov) dl.AddRectFilled(p, p + sz, Ui.U(Theme.CardBg, 0.5f), 7);
+            else if (hov) dl.AddRectFilled(p, p + sz, Ui.U(Theme.CardBg, 0.6f), sz.Y / 2);
 
-            Ui.Text(dl, fonts.Small, labels[i], p + sz / 2, i == sel ? Theme.Ink : Theme.InkSoft, 0.5f, 0.5f);
+            Ui.Text(dl, fonts.Small, labels[i], p + sz / 2, i == sel ? new Vector4(1, 1, 1, 1) : Theme.CowInk, 0.5f, 0.5f);
             x += widths[i];
         }
 

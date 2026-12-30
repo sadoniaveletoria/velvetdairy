@@ -135,12 +135,21 @@ public sealed partial class MainWindow
         var clicked = ImGui.InvisibleButton($"##side{name}", size);
         var hovered = ImGui.IsItemHovered();
         if (hovered) ImGui.SetTooltip(tip);
-        if (sel) dl.AddRectFilled(min, min + size, Ui.U(Theme.Rose), 9);
-        else if (hovered) dl.AddRectFilled(min, min + size, Ui.U(Theme.Rose, 0.45f), 9);
+        // A pink bubble for the page you're on, a soft one under the mouse; each icon sits in a little round bubble
+        var r = size.Y / 2;
+        if (sel)
+        {
+            dl.AddRectFilled(min + new Vector2(0, 2.5f), min + size + new Vector2(0, 2.5f), Ui.U(Theme.Darken(Theme.Bubblegum, 0.18f)), r);
+            dl.AddRectFilled(min, min + size, Ui.U(Theme.Bubblegum), r);
+            dl.AddRectFilled(min + new Vector2(r * 0.6f, 2), new Vector2(min.X + size.X - r * 0.6f, min.Y + size.Y * 0.42f), Ui.U(new Vector4(1, 1, 1, 1), 0.3f), r);
+        }
+        else if (hovered) dl.AddRectFilled(min, min + size, Ui.U(Theme.Rose), r);
 
-        Ui.Icon(dl, icon, min + new Vector2(20, size.Y / 2), small ? 10 : 12, sel || hovered ? 1f : 0.75f);
-        Ui.Text(dl, small ? fonts.Small : fonts.Row, name, min + new Vector2(40, size.Y / 2),
-            sel ? Theme.CowInk : small ? Theme.InkSoft : Theme.Ink, 0f, 0.5f);
+        var ic = min + new Vector2(r, size.Y / 2);
+        dl.AddCircleFilled(ic, small ? 12 : 15, Ui.U(sel ? new Vector4(1, 1, 1, 1) : Theme.Rose, sel ? 0.9f : 0.8f));
+        Ui.Icon(dl, icon, ic, small ? 9 : 11, 1f);
+        Ui.Text(dl, small ? fonts.Small : fonts.Row, name, min + new Vector2(r * 2 + 6, size.Y / 2),
+            sel ? new Vector4(1, 1, 1, 1) : small ? Theme.InkSoft : Theme.CowInk, 0f, 0.5f);
         y += rowH + 2;
         return clicked;
     }

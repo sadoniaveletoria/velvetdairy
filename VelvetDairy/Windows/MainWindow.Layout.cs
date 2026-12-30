@@ -64,9 +64,15 @@ public sealed partial class MainWindow
         var y = p.Y + CardPadY;
         if (c.Title.Length > 0)
         {
-            var t = Ui.Text(dl, fonts.Cap, c.Title.ToUpperInvariant(), new Vector2(p.X + CardPadX, y), Theme.InkSoft);
-            if (c.Tip != null) InfoDot(dl, new Vector2(p.X + CardPadX + t.X + 12, y + t.Y / 2), c.Tip);
-            y += t.Y + 10;
+            // The title in a little pink pill with a heart before it
+            var ts = Ui.Measure(fonts.Cap, c.Title.ToUpperInvariant());
+            var a0 = new Vector2(p.X + CardPadX - 4, y - 2);
+            var a1 = a0 + new Vector2(ts.X + 34, ts.Y + 6);
+            dl.AddRectFilled(a0, a1, Ui.U(Theme.Rose), (a1.Y - a0.Y) / 2);
+            Heart(dl, new Vector2(a0.X + 13, (a0.Y + a1.Y) / 2), 4.5f, Theme.Bubblegum);
+            Ui.Text(dl, fonts.Cap, c.Title.ToUpperInvariant(), new Vector2(a0.X + 24, y + 1), Theme.CowInk);
+            if (c.Tip != null) InfoDot(dl, new Vector2(a1.X + 12, (a0.Y + a1.Y) / 2), c.Tip);
+            y = a1.Y + 10;
         }
 
         ImGui.SetCursorScreenPos(new Vector2(p.X + CardPadX, y));
@@ -79,6 +85,15 @@ public sealed partial class MainWindow
         dl.ChannelsMerge();
         ImGui.SetCursorScreenPos(new Vector2(p.X, bottom));
         return bottom;
+    }
+
+    /// <summary>A tiny heart: two circles and a point.</summary>
+    private static void Heart(ImDrawListPtr dl, Vector2 c, float s, Vector4 color)
+    {
+        var col = Ui.U(color);
+        dl.AddCircleFilled(c + new Vector2(-s * 0.5f, -s * 0.25f), s * 0.58f, col, 12);
+        dl.AddCircleFilled(c + new Vector2(s * 0.5f, -s * 0.25f), s * 0.58f, col, 12);
+        dl.AddTriangleFilled(c + new Vector2(-s * 1.05f, 0), c + new Vector2(s * 1.05f, 0), c + new Vector2(0, s * 1.1f), col);
     }
 
     /// <summary>A small "i" that shows the longer explanation when hovered (instead of a paragraph on the card).</summary>
