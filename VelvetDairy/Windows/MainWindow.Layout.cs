@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using VelvetDairy.Game;
 
 namespace VelvetDairy.Windows;
 
