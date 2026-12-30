@@ -1,0 +1,63 @@
+using System;
+using Dalamud.Plugin.Ipc;
+
+namespace VelvetDairy.Game;
+
+/// <summary>
+/// Plays Slappy &amp; Grabby's animations during hand milking, through its public plugin API (gates named "GrabbySlappy.").
+/// A bull being hand-milked gets a stroke in the farmer's right hand (Dps.Live); a cow gets their Milk squeeze once Slappy &amp;
+/// Grabby has a gate for it (Milk.Live, asked for). Only between Slappy &amp; Grabby pairs: Slappy &amp; Grabby asks the other
+/// player itself (its own consent), and leaves out Lalafell. Nothing of Slappy &amp; Grabby's code is used here, only its gates.
+/// Every call is on the framework thread; while Slappy &amp; Grabby isn't installed (or is off) nothing happens.
+/// </summary>
+public sealed class SlappyGrabbyLink
+{
+    // Dps.Live spots: 0 pussy, 1 butthole, 2 mouth, 3 left hand, 4 right hand, 5 breasts
+    public const int RightHand = 4;
+
+    private readonly ICallGateSubscriber<int> apiVersion;
+    private readonly ICallGateSubscriber<bool> isEnabled;
+    private readonly ICallGateSubscriber<bool> dpsOn;
+    private readonly ICallGateSubscriber<int, int, bool, bool, string> liveStart;   // (partner index, spot, receive, ask) -> why not, or ""
+    private readonly ICallGateSubscriber<int, int, bool, bool> liveEnd;             // (partner index, spot, receive) -> ended
+    // Their Milk squeeze, when it has a gate (asked for: Milk.Live.Start(partner, sides, ask) -> why not, or ""; Milk.Live.End(partner))
+    private readonly ICallGateSubscriber<int, int, bool, string> milkStart;
+    private readonly ICallGateSubscriber<int, bool> milkEnd;
+
+    public SlappyGrabbyLink()
+    {
+        var pi = Plugin.PluginInterface;
+        apiVersion = pi.GetIpcSubscriber<int>("GrabbySlappy.Api.Version");
+        isEnabled = pi.GetIpcSubscriber<bool>("GrabbySlappy.IsEnabled");
+        dpsOn = pi.GetIpcSubscriber<bool>("GrabbySlappy.Dps.IsOn");
+        liveStart = pi.GetIpcSubscriber<int, int, bool, bool, string>("GrabbySlappy.Dps.Live.Start");
+        liveEnd = pi.GetIpcSubscriber<int, int, bool, bool>("GrabbySlappy.Dps.Live.End");
+        milkStart = pi.GetIpcSubscriber<int, int, bool, string>("GrabbySlappy.Milk.Live.Start");
+        milkEnd = pi.GetIpcSubscriber<int, bool>("GrabbySlappy.Milk.Live.End");
+    }
+
+    /// <summary>Slappy &amp; Grabby is installed, switched on, with its DPS on.</summary>
+    public bool Available => Try(() => apiVersion.InvokeFunc() >= 2 && isEnabled.InvokeFunc() && dpsOn.InvokeFunc(), false);
+
+    /// <summary>Their Milk squeeze can be started (it has a gate yet).</summary>
+    public bool HasMilk => milkStart.HasFunction;
+
+    /// <summary>A bull: your shaft in the farmer's right hand. Why not, or "" (started, or the farmer is being asked).</summary>
+    public string StartStroke(int farmer) => Try(() => liveStart.InvokeFunc(farmer, RightHand, false, true), "Slappy & Grabby didn't answer.");
+
+    public void EndStroke(int farmer) => Try(() => liveEnd.InvokeFunc(farmer, RightHand, false), false);
+
+    /// <summary>A cow: the farmer's hands milk both breasts. Why not, or "" (started, or asked).</summary>
+    public string StartMilk(int farmer) => HasMilk ? Try(() => milkStart.InvokeFunc(farmer, 3, true), "Slappy & Grabby didn't answer.") : "Slappy & Grabby has no milking for other plugins yet.";
+
+    public void EndMilk(int farmer)
+    {
+        if (milkEnd.HasFunction) Try(() => milkEnd.InvokeFunc(farmer), false);
+    }
+
+    private static T Try<T>(Func<T> f, T otherwise)
+    {
+        try { return f(); }
+        catch { return otherwise; }   // not installed, an older version, or it failed: as if it weren't there
+    }
+}

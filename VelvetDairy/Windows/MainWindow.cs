@@ -2266,6 +2266,13 @@ public sealed partial class MainWindow : Window
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(Units.Text("A scan shows your milk and seed, what's speeding them up, your bred bonus, pregnancy and when you can be bred again."));
 
+        b = F.SlappyGrabby;
+        if (ImGui.Checkbox("Hand milking plays Slappy & Grabby's animations", ref b)) { F.SlappyGrabby = b; changed = true; }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(Units.Text("When a farmer hand-milks you and you both have Slappy & Grabby (as pairs, with DPS on): a bull gets a stroke in the farmer's hand. "
+                                        + "Cows get Slappy & Grabby's milking once it lets other plugins start it. Slappy & Grabby asks the farmer first, its own way."
+                                        + (G.Slappy.Available ? "" : " (Slappy & Grabby isn't installed or is switched off.)")));
+
         // Milkers Stats, the website: link this character to your Discord account to see "My stats" there
         if (F.NetEnabled)
         {

@@ -38,6 +38,7 @@ public sealed class Plugin : IDalamudPlugin
     public HudWindow Hud { get; }
     public Sounds Sounds { get; }
     public CorruptionLink Corruption { get; }
+    public SlappyGrabbyLink Slappy { get; private set; } = null!;
     public Companions Companions { get; }
     public NetClient Net { get; private set; }
     public MembersWindow Members { get; }
@@ -103,6 +104,7 @@ public sealed class Plugin : IDalamudPlugin
         Sounds = new Sounds(this);
         // Breeding and pregnancy come from the Corruption plugin; its events go to whichever character is playing
         Corruption = new CorruptionLink();
+        Slappy = new SlappyGrabbyLink();
         Companions = new Companions(this);
         Corruption.PartnerClimax += (name, world) => Game.OnPartnerClimax(name, world);
         Corruption.Climax += () => Game.OnClimax();

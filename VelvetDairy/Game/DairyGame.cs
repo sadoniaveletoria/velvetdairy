@@ -985,6 +985,7 @@ public sealed partial class DairyGame
         // Tell the server right away when you arrive or leave, so jugs, chores and hand milking pay count at once
         if (Networked && Where.InDairy != wasInDairy) Net.Poke();
         WatchActivity();
+        UpdateSlappy();
         if (Networked) WatchCreamery();
 
         if (Blocked() != null || Paused)
@@ -1682,6 +1683,7 @@ public sealed partial class DairyGame
         var p = HandProblem(fh);
         if (p != null) return Fail(p);
         Begin(SessionKind.Hand, null, fh);
+        slappyPending = true;
         // Tell the server now, so the farmer's plugin sees the milking has started
         if (Networked) Net.Poke();
         nextTestStroke = now + 1.5;
@@ -1808,6 +1810,9 @@ public sealed partial class DairyGame
         var s = Active;
         Active = null;
         if (s == null) return;
+        slappyPending = false;
+        if (slappyOn != null) slappyEnd = slappyOn;   // ended on the next frame (the framework thread)
+        slappyOn = null;
         autoHold = true;
         // Tell the server now: a farmer's plugin can end their milking emote, and the milk reaches the dairy tank before you walk off
         if (Networked) Net.Poke();
@@ -1929,6 +1934,33 @@ public sealed partial class DairyGame
         F.Farmhands!.Remove(fh);
         netFarmers.Remove(fh);
         plugin.SaveConfig();
+    }
+
+    // ----- Slappy & Grabby during hand milking (bull: a stroke in the farmer's hand; cow: their milking, once it has a gate)
+    public SlappyGrabbyLink Slappy => plugin.Slappy;
+    private bool slappyPending;
+    private (int Farmer, bool Milk)? slappyOn, slappyEnd;
+
+    /// <summary>Every frame (the framework thread): starts Slappy &amp; Grabby's animation once a hand milking is going, ends it after.</summary>
+    private void UpdateSlappy()
+    {
+        if (slappyEnd is { } end)
+        {
+            slappyEnd = null;
+            if (end.Milk) Slappy.EndMilk(end.Farmer);
+            else Slappy.EndStroke(end.Farmer);
+        }
+
+        if (!slappyPending || Active is not { Kind: SessionKind.Hand, Hand: { } fh }) return;
+        slappyPending = false;
+        if (!F.SlappyGrabby || fh.IsTest || !Slappy.Available || HandObject(fh) is not { } farmer) return;
+        // A cow (a cow who's also a bull too) gets the milking; a bull who isn't a cow, the stroke
+        var milk = ProducesMilk;
+        if (milk && !Slappy.HasMilk) return;   // not until Slappy & Grabby lets other plugins start its milking
+        if (!milk && !ProducesSeed) return;
+        var why = milk ? Slappy.StartMilk(farmer.ObjectIndex) : Slappy.StartStroke(farmer.ObjectIndex);
+        if (why.Length == 0) slappyOn = (farmer.ObjectIndex, milk);
+        else Diag.Info("slappy", $"Slappy & Grabby didn't start it: {why}");
     }
 
     private IPlayerCharacter? HandObject(Farmhand fh)
