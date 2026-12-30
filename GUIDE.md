@@ -459,6 +459,10 @@ Bars and treat timers pause while you're dozing, asleep or logged out, so you do
 
 After **12 hours of making milk in one day** you're tired: milk (and seed) comes in at half speed until the daily reset (midnight Central time). Steady producer (level 18) makes it 14 hours, Night owl (level 62) adds 2 more, and a Second wind tonic adds 2 hours for one day.
 
+## Slappy & Grabby
+
+If you and the farmer milking you by hand both have the **Slappy & Grabby** plugin (added as pairs there, with its DPS on), hand milking plays its animations: a **bull** gets a stroke in the farmer's hand. **Cows** get Slappy & Grabby's milking as soon as it lets other plugins start it. Slappy & Grabby asks the farmer first, its own way, and leaves Lalafell out. Turn it off in Settings: *Hand milking plays Slappy & Grabby's animations*.
+
 ## Milkers Stats: the website
 
 Milkers Stats is the network's website (in the plugin: Settings > Open Milkers Stats). It has leaderboards (this week's top cows and bulls, and all-time milk, seed, best milking, coins, calves, breedings, orders and levels), every public dairy (its herd this week, contracts, lab discoveries, and whether it needs milk or seed), player pages and search.

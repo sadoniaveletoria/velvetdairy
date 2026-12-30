@@ -23,6 +23,11 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.24", "Slappy & Grabby", new[]
+        {
+            "Hand milking plays Slappy & Grabby's animations when you both have it (as pairs, with its DPS on): a bull being hand-milked gets a stroke in the farmer's hand. Slappy & Grabby asks the farmer first, its own way.",
+            "Cows get Slappy & Grabby's milking as soon as it lets other plugins start it. Turn it off in Settings: \"Hand milking plays Slappy & Grabby's animations\".",
+        }),
         new("0.9.99.23", "Balance: levels, pay and deliveries", new[]
         {
             "Levels take longer: about 7 months to reach 100 for a dedicated player (it was about 4), and level 30 in about two weeks. Your levels stay where they are: your xp moved to the new curve.",
