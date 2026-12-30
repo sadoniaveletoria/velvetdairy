@@ -13,41 +13,39 @@ public sealed partial class MainWindow
     private void DrawRoles(Vector2 min, Vector2 max, bool pills = true)
     {
         var top = pills ? SubTabs("roles", new[] { "Cow", "Farmer", "Bull" }, min, max.X - min.X) : min;
-        var mid = (min.X + max.X) / 2;
         switch (Sub("roles"))
         {
             case 0:
-                Panel("##cowlevel", top, new Vector2(mid - 7, max.Y), "Cow level", w =>
+                Flow("##cow", top, max, new[]
                 {
-                    RoleNote("cow", w);
-                    DrawCowLevel(w);
-                    DrawCowBreeding(w);
-                    DrawCowEmotes(w);
-                });
-                Panel("##cowquality", new Vector2(mid + 7, top.Y), max, "Milk quality", DrawMilkQuality, true);
+                    new Card("Cow level", w =>
+                    {
+                        RoleNote("cow", w);
+                        DrawCowLevel(w);
+                        DrawCowBreeding(w);
+                        DrawCowEmotes(w);
+                    }),
+                }, new[] { new Card("Milk quality", DrawMilkQuality) }, 380);
                 break;
             case 1:
-                Panel("##farmerlevel", top, new Vector2(mid - 7, max.Y), "Farmer level", DrawFarmerRole);
-                Panel("##farmertank", new Vector2(mid + 7, top.Y), max, "Farmer tank & goals", w =>
-                {
-                    DrawFarmerTankSummary(w);
-                    SubHeading("Today's goals", w);
-                    DrawDaily(w);
-                }, true);
+                Flow("##farmer", top, max, new[] { new Card("Farmer level", DrawFarmerRole) },
+                    new[] { new Card("Farmer tank", DrawFarmerTankSummary), new Card("Today's goals", DrawDaily) }, 380);
                 break;
             default:
-                Panel("##bulllevel", top, new Vector2(mid - 7, max.Y), "Bull level", w =>
+                Flow("##bull", top, max, new[]
                 {
-                    DrawBullRole(w);
-                    // Hand milking settings: the same ones for cows and bulls (set on the Cow tab if you're both)
-                    if (G.IsBull && !G.IsCow) DrawCowEmotes(w);
-                    else if (G.IsBull)
+                    new Card("Bull level", w =>
                     {
-                        SubHeading("Being hand milked", w);
-                        Ui.Wrapped("Your milking emotes and \"start without asking\" are on the Cow tab. They're the same whether a farmer milks your milk or your seed.", Theme.InkSoft, w);
-                    }
-                });
-                Panel("##seedquality", new Vector2(mid + 7, top.Y), max, "Your seed", DrawSeedQuality, true);
+                        DrawBullRole(w);
+                        // Hand milking settings: the same ones for cows and bulls (set on the Cow tab if you're both)
+                        if (G.IsBull && !G.IsCow) DrawCowEmotes(w);
+                        else if (G.IsBull)
+                        {
+                            SubHeading("Being hand milked", w);
+                            Ui.Wrapped("Your milking emotes and \"start without asking\" are on the Cow tab. They're the same whether a farmer milks your milk or your seed.", Theme.InkSoft, w);
+                        }
+                    }),
+                }, new[] { new Card("Your seed", DrawSeedQuality) }, 380);
                 break;
         }
     }

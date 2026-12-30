@@ -18,26 +18,25 @@ public sealed partial class MainWindow
         var labels = new List<string> { PantryFood };
         if (G.CanCarry || Catalog.Ingredients.Any(i => G.IngredientCount(i.Id) > 0)) labels.Add(PantryIngredients);
         if (G.Networked && F.NetMember != null) labels.Add(PantryShelf);
-        min.Y = DrawTiles(min, max.X, PantryTiles());
         var top = SubTabs("pantry", labels.ToArray(), min, max.X - min.X);
         var which = labels[Math.Clamp(Sub("pantry"), 0, labels.Count - 1)];
-        var mid = min.X + (max.X - min.X) * 0.58f;
         switch (which)
         {
             case PantryIngredients:
-                Panel("##pantryingr", top, new Vector2(mid - 7, max.Y), "Ingredients", DrawIngredients);
-                Panel("##pantryingrinfo", new Vector2(mid + 7, top.Y), max, "Baking", w =>
-                    Ui.Wrapped("Ingredients are only used to make other things in the Kitchen (Herd > Kitchen). Butter is churned from milk in your jugs.", Theme.InkSoft, w), true);
+                Flow("##pantryingr", top, max, new[] { new Card("Ingredients", DrawIngredients) }, new[]
+                {
+                    new Card("Baking", w => Ui.Wrapped("Ingredients are only used to make other things in the Kitchen (Herd > Kitchen). Butter is churned from milk in your jugs.", Theme.InkSoft, w)),
+                }, 320);
                 break;
             case PantryShelf:
-                Panel("##pantryshelf", top, new Vector2(mid - 7, max.Y), "Dairy shelf", DrawShelf);
-                Panel("##pantryshelfinfo", new Vector2(mid + 7, top.Y), max, "How the shelf works", w =>
-                    Ui.Wrapped("Your dairy's farmers bake treats for the shelf. Buy them inside the dairy; the baker gets 80% of the price and the dairy fund 20%. " +
-                               "The owner sets the prices. What you buy goes to Food & treats.", Theme.InkSoft, w), true);
+                Flow("##pantryshelf", top, max, new[] { new Card("Dairy shelf", DrawShelf) }, new[]
+                {
+                    new Card("How the shelf works", w => Ui.Wrapped("Your dairy's farmers bake treats for the shelf. Buy them inside the dairy; the baker gets 80% of the price and the dairy fund 20%. " +
+                                                                  "The owner sets the prices. What you buy goes to Food & treats.", Theme.InkSoft, w)),
+                }, 320);
                 break;
             default:
-                Panel("##pantry", top, new Vector2(mid - 7, max.Y), "Your pantry", DrawPantryList);
-                Panel("##pantryinfo", new Vector2(mid + 7, top.Y), max, "Milk quality", DrawPantryInfo, true);
+                Flow("##pantry", top, max, new[] { new Card("Your pantry", DrawPantryList) }, new[] { new Card("", w => StatList(PantryTiles(), w)), new Card("Milk quality", DrawPantryInfo) }, 340);
                 break;
         }
     }

@@ -17,84 +17,102 @@ public sealed partial class MainWindow
 {
     private void DrawDairyOverview(Vector2 min, Vector2 max)
     {
+        // 0.9.99.25: the totals are one short strip and the unlocks one card, all in the page's scroll
         var p = G.Net.Progress;
-        const float gap = 14f;
-        var y = min.Y;
+        var main = new List<Card>();
         if (p != null)
         {
             var tank = p.Tank;
             var c = p.Contract;
-            y = DrawTiles(new Vector2(min.X, y), max.X, new Tile[]
+            var tiles = new Tile[]
             {
                 new("Dairy level", $"{p.Level}", p.NextXp is { } n ? $"{p.Xp:N0} / {n:N0} xp" : "Max level", p.LevelProgress, Theme.SageDeep),
                 new("Dairy fund", $"{p.Fund:N0}", "coins", -1, Theme.HoneyDeep),
                 new("Tanks", Units.Oz(tank?.Total ?? 0, "0"), $"milk · {Units.Oz(tank?.Seed ?? 0, "0.#")} seed", -1, Theme.BlueDeep),
                 new("Contract", c == null ? "..." : c.Completed ? "Done!" : $"{Units.Num(c.OzDone, "0")} / {Units.Num(c.OzNeed)}",
                     c == null ? "" : c.Completed ? "paid at the week's end" : $"{Units.Unit} shipped this week", c == null ? -1 : c.OzNeed > 0 ? Math.Clamp(c.OzDone / c.OzNeed, 0f, 1f) : 1f, Theme.BlueDeep),
-            });
-            y = DrawUnlockLine(new Vector2(min.X, y), max.X, p) + gap;
+            };
+            main.Add(new Card("", w => StatStrip(tiles, w)));
         }
 
-        var mid = (min.X + max.X) / 2;
-        var top = new Vector2(min.X, y);
-        Panel("##netplace", top, new Vector2(mid - gap / 2, max.Y), "Your dairy", DrawNetPlace);
-        Panel("##netlevel", new Vector2(mid + gap / 2, top.Y), max, G.IsOwner ? "Spend the fund" : "Level, fund and tank", w =>
+        main.Add(new Card("Your dairy", DrawNetPlace));
+        if (p != null) main.Add(new Card("What each dairy level unlocks", w => UnlockChips(p, w)));
+        Flow("##overview", min, max, main, new[]
         {
-            if (G.IsOwner)
+            new Card(G.IsOwner ? "Spend the fund" : "Level, fund and tank", w =>
             {
-                DrawSpendFund(w);
-                Gap(6);
-            }
+                if (G.IsOwner)
+                {
+                    DrawSpendFund(w);
+                    Gap(6);
+                }
 
-            DrawDairyLevel(w);
-        }, true);
+                DrawDairyLevel(w);
+            }),
+        }, 380);
     }
 
-    /// <summary>One summary tile: a small title, a big number, a line under it and an optional bar (Bar &lt; 0: none).</summary>
-    private readonly record struct Tile(string Title, string Big, string Small, float Bar, Vector4 Color);
-
-    /// <summary>A row of summary tiles across the top of a page (the same look on every page). Returns where the page goes on below them.</summary>
-    private float DrawTiles(Vector2 min, float maxX, IReadOnlyList<Tile> tiles)
+    /// <summary>A few totals side by side in one card: a small label, the number, a line under it and an optional bar.</summary>
+    private void StatStrip(IReadOnlyList<Tile> tiles, float width)
     {
-        const float gap = 14f;
-        if (tiles.Count == 0) return min.Y;
-        var tw = (maxX - min.X - gap * (tiles.Count - 1)) / tiles.Count;
-        var inner = tw - 56;   // the same insets as the panels, so nothing touches the card's frame
         var dl = ImGui.GetWindowDrawList();
-        var lineH = Ui.Measure(fonts.Small, "Ag").Y + 1;
-        // Lay every tile out first: the row is as tall as its tallest tile, so a line that wraps never runs off the card
-        var laid = new List<(IFontHandle? Font, Vector2 Big, int Lines)>();
-        var tileH = 0f;
-        foreach (var t in tiles)
-        {
-            var font = Ui.Measure(fonts.Heading, t.Big).X <= inner ? fonts.Heading : null;   // too wide: the body font
-            var big = Ui.Measure(font, t.Big);
-            var lines = t.Small.Length == 0 ? 0 : WrapText(t.Small, inner, fonts.Small).Count();
-            laid.Add((font, big, lines));
-            tileH = Math.Max(tileH, 48 + big.Y + 4 + lines * lineH + 22);
-        }
-
-        tileH = Math.Max(tileH, 112f);
+        var o = ImGui.GetCursorScreenPos();
+        const float gap = 20f;
+        var tw = (width - gap * (tiles.Count - 1)) / tiles.Count;
+        var bottom = o.Y;
         for (var i = 0; i < tiles.Count; i++)
         {
             var t = tiles[i];
-            var (font, big, _) = laid[i];
-            var a = new Vector2(min.X + i * (tw + gap), min.Y);
-            var b = a + new Vector2(tw, tileH);
-            Ui.Card(dl, a, b);
-            Ui.Eyebrow(dl, t.Title, a + new Vector2(28, 22), inner, Theme.RoseDeep);
-            Ui.Text(dl, font, t.Big, a + new Vector2(28, 48), Theme.Ink);
-            // The bar sits beside the big number (not under it), so the card stays short and nothing reaches its frame
-            if (t.Bar >= 0 && inner - big.X > 50)
-                Ui.Bar(dl, a + new Vector2(28 + big.X + 14, 48 + big.Y / 2 - 3), a + new Vector2(28 + inner, 48 + big.Y / 2 + 3), Math.Clamp(t.Bar, 0f, 1f), t.Color);
-            TextWrapped(dl, fonts.Small, t.Small, a + new Vector2(28, 48 + big.Y + 4), inner, Theme.InkSoft);
+            var x = o.X + i * (tw + gap);
+            if (i > 0) dl.AddLine(new Vector2(x - gap / 2, o.Y + 2), new Vector2(x - gap / 2, o.Y + 58), Ui.U(Theme.Divider), 1f);
+            var cap = Ui.Text(dl, fonts.Cap, t.Title.ToUpperInvariant(), new Vector2(x, o.Y), Theme.InkSoft);
+            var font = Ui.Measure(fonts.Heading, t.Big).X <= tw ? fonts.Heading : null;
+            var big = Ui.Text(dl, font, t.Big, new Vector2(x, o.Y + cap.Y + 4), Theme.Ink);
+            var y = o.Y + cap.Y + 4 + big.Y + 2;
+            if (t.Bar >= 0 && tw - big.X > 40)
+                Ui.Bar(dl, new Vector2(x + big.X + 10, o.Y + cap.Y + 4 + big.Y / 2 - 3), new Vector2(x + tw, o.Y + cap.Y + 4 + big.Y / 2 + 3), Math.Clamp(t.Bar, 0f, 1f), t.Color);
+            y += TextWrapped(dl, fonts.Small, t.Small, new Vector2(x, y), tw, Theme.InkSoft);
+            bottom = Math.Max(bottom, y);
         }
 
-        return min.Y + tileH + gap;
+        ImGui.SetCursorScreenPos(o);
+        ImGui.Dummy(new Vector2(width, bottom - o.Y));
     }
 
-    /// <summary>What each dairy level unlocks, as a row of chips that wraps (green: yours, rose: next, grey: later). Returns the bottom.</summary>
-    private float DrawUnlockLine(Vector2 min, float maxX, Network.DairyProgress p)
+    /// <summary>Totals one under the other in a side card (label, number, line, bar), with rules between them.</summary>
+    private void StatList(IReadOnlyList<Tile> tiles, float width)
+    {
+        var dl = ImGui.GetWindowDrawList();
+        for (var i = 0; i < tiles.Count; i++)
+        {
+            var t = tiles[i];
+            var o = ImGui.GetCursorScreenPos();
+            if (i > 0)
+            {
+                dl.AddLine(o + new Vector2(0, -6), o + new Vector2(width, -6), Ui.U(Theme.Divider), 1f);
+                o.Y += 6;
+            }
+
+            var cap = Ui.Text(dl, fonts.Cap, t.Title.ToUpperInvariant(), o, Theme.InkSoft);
+            var big = Ui.Text(dl, fonts.Heading, t.Big, new Vector2(o.X + width, o.Y - 2), Theme.Ink, 1f);
+            var y = o.Y + Math.Max(cap.Y, big.Y) + 2;
+            if (t.Bar >= 0)
+            {
+                Ui.Bar(dl, new Vector2(o.X, y + 2), new Vector2(o.X + width, y + 7), Math.Clamp(t.Bar, 0f, 1f), t.Color);
+                y += 12;
+            }
+
+            y += TextWrapped(dl, fonts.Small, t.Small, new Vector2(o.X, y), width, Theme.InkSoft);
+            ImGui.SetCursorScreenPos(o);
+            ImGui.Dummy(new Vector2(width, y - o.Y + 12));
+            ImGui.SetCursorScreenPos(new Vector2(o.X, y + 12));
+        }
+
+        ImGui.Dummy(new Vector2(width, 1));
+    }
+
+    /// <summary>What each dairy level unlocks, as chips that wrap (green: yours, rose: next, grey: later).</summary>
+    private void UnlockChips(Network.DairyProgress p, float width)
     {
         var dl = ImGui.GetWindowDrawList();
         var marks = new SortedDictionary<int, List<string>>();
@@ -109,45 +127,36 @@ public sealed partial class MainWindow
         Add(12, "Gilded stalls");
         Add(p.PumpLevel, "Velvet pump");
         var next = marks.Keys.FirstOrDefault(l => l > p.Level);
-
-        // Lay the chips out first, to know how tall the card is
-        var inner = maxX - min.X - 56;
-        const float chipH = 30f, chipGap = 8f;
-        var chips = new List<(string Text, int Level, Vector2 At, float W)>();
-        float cx = 0, cy = 0;
+        var o = ImGui.GetCursorScreenPos();
+        Ui.Text(dl, fonts.Small, next > 0 ? $"Level {p.Level} · next unlock at level {next}" : $"Level {p.Level} · everything unlocked", o, Theme.InkSoft);
+        const float chipH = 26f, chipGap = 6f;
+        float cx = 0, cy = 24;
         foreach (var (level, what) in marks)
         {
             var text = $"Lv {level} · {string.Join(", ", what)}";
-            var w = Ui.Measure(fonts.Small, text).X + 24;
-            if (cx > 0 && cx + w > inner)
+            var w = Ui.Measure(fonts.Small, text).X + 22;
+            if (cx > 0 && cx + w > width)
             {
                 cx = 0;
                 cy += chipH + chipGap;
             }
 
-            chips.Add((text, level, new Vector2(cx, cy), w));
+            var a0 = o + new Vector2(cx, cy);
+            var a1 = a0 + new Vector2(w, chipH);
+            var owned = p.Level >= level;
+            var (fill, ink) = owned ? (Theme.Sage, Theme.FarmerInk) : level == next ? (Theme.Rose, Theme.CowInk) : (Theme.Cream, Theme.InkSoft);
+            dl.AddRectFilled(a0, a1, Ui.U(fill), chipH / 2);
+            Ui.Text(dl, fonts.Small, text, a0 + new Vector2(11, chipH / 2), ink, 0f, 0.5f);
             cx += w + chipGap;
         }
 
-        var h = 24 + 32 + cy + chipH + 24;
-        var max = new Vector2(maxX, min.Y + h);
-        Ui.Card(dl, min, max);
-        var nextText = next > 0 ? $"Level {p.Level} · next unlock at level {next}" : $"Level {p.Level} · everything unlocked";
-        Ui.Eyebrow(dl, $"What each dairy level unlocks · {nextText}", min + new Vector2(28, 22), inner, Theme.RoseDeep);
-        var o = min + new Vector2(28, 24 + 32);
-        foreach (var ch in chips)
-        {
-            var a = o + ch.At;
-            var b = a + new Vector2(ch.W, chipH);
-            var owned = p.Level >= ch.Level;
-            var col = owned ? Theme.SageDeep : ch.Level == next ? Theme.RoseDeep : Theme.StoneDeep;
-            dl.AddRectFilled(a, b, Ui.U(owned ? Theme.Sage : ch.Level == next ? Theme.Rose : Theme.Stone, owned ? 0.45f : 0.35f), chipH / 2);
-            dl.AddRect(a, b, Ui.U(col, 0.7f), chipH / 2, ImDrawFlags.None, 1.2f);
-            Ui.Text(dl, fonts.Small, ch.Text, a + new Vector2(12, chipH / 2), Theme.Ink, 0f, 0.5f);
-        }
-
-        return max.Y;
+        ImGui.SetCursorScreenPos(o);
+        ImGui.Dummy(new Vector2(width, cy + chipH));
     }
+
+    /// <summary>One summary tile: a small title, a big number, a line under it and an optional bar (Bar &lt; 0: none).</summary>
+    private readonly record struct Tile(string Title, string Big, string Small, float Bar, Vector4 Color);
+
 
     /// <summary>The owner's next buys from the fund: the Velvet pump, the next feed for the bin, a new stall and stall tiers.</summary>
     private void DrawSpendFund(float width)

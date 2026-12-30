@@ -15,6 +15,8 @@ namespace VelvetDairy.Windows;
 public sealed partial class MainWindow
 {
     public const int TabToday = 9, TabHerd = 10, TabCow = 11, TabBull = 12, TabFarmer = 13;
+    // 0.9.99.25: the Creamery's pages are Market pages of their own (TabCreamery is Your pay)
+    public const int TabDeliveries = 14, TabSeedMarket = 15, TabSeason = 16;
 
     private sealed record Section(string Name, string Icon, int[] Pages, string[] Labels);
 
@@ -23,7 +25,8 @@ public sealed partial class MainWindow
         new("Today", "bucket", new[] { TabToday, TabCow, TabBull }, new[] { "Today", "Cow", "Bull" }),
         new("Herd", "hay", new[] { TabHerd, TabFarmer }, new[] { "Herd", "Farmer" }),
         new("Dairy", "milk", new[] { TabDairy }, new[] { "Dairy" }),
-        new("Market", "coin", new[] { TabShop, TabPantry, TabCreamery }, new[] { "Shop", "Pantry", "Creamery" }),
+        new("Market", "coin", new[] { TabShop, TabPantry, TabCreamery, TabDeliveries, TabSeedMarket, TabSeason },
+            new[] { "Shop", "Pantry", "Your pay", "Deliveries", "Seed market", "Season" }),
         new("Dairies", "bell", new[] { TabDairies }, new[] { "Dairies" }),
         new("Progress", "starclover", new[] { TabProgress }, new[] { "Progress" }),
     };
@@ -40,22 +43,40 @@ public sealed partial class MainWindow
 
     private Section SectionOf(int page) => Sections.FirstOrDefault(s => s.Pages.Contains(page)) ?? SettingsSection;
 
-    /// <summary>The pills for the section's pages (when it has more than one). Returns where the page starts.</summary>
-    private Vector2 SectionPills(Vector2 min, float width)
+    /// <summary>Pages that only some players have (deliveries for those who carry milk, the network pages for members).</summary>
+    private bool PageShown(int page) => page switch
     {
+        TabDeliveries => G.CanCarry && G.Networked,
+        TabSeedMarket => G.Networked && F.NetMember != null,
+        TabSeason => G.Networked,
+        _ => true,
+    };
+
+    /// <summary>The page's title and its one row of tabs (0.9.99.25). Returns where the page starts.</summary>
+    private Vector2 PageTop(Vector2 min, Vector2 max)
+    {
+        var dl = ImGui.GetWindowDrawList();
         var s = SectionOf(tab);
-        if (s.Pages.Length < 2) return min;
-        var id = $"section{s.Name}";
-        subTabs[id] = Array.IndexOf(s.Pages, tab);
-        var top = SubTabs(id, s.Labels, min, width);
-        tab = s.Pages[Math.Clamp(Sub(id), 0, s.Pages.Length - 1)];
-        return top;
+        var idx = Enumerable.Range(0, s.Pages.Length).Where(i => PageShown(s.Pages[i])).ToArray();
+        if (idx.Length > 0 && !idx.Any(i => s.Pages[i] == tab)) tab = s.Pages[idx[0]];
+        var title = Ui.Text(dl, fonts.Heading, s.Name, new Vector2(min.X, min.Y + 16), Theme.Ink, 0f, 0.5f);
+        if (idx.Length < 2) return new Vector2(min.X, min.Y + 32 + 14);
+
+        var labels = idx.Select(i => s.Labels[i]).ToArray();
+        var sel = Array.FindIndex(idx, i => s.Pages[i] == tab);
+        var at = new Vector2(min.X + title.X + 24, min.Y);
+        var width = labels.Sum(l => Ui.Measure(fonts.Small, l).X + 30) + 6;
+        var below = at.X + width > max.X;   // a narrow window: the tabs go under the title
+        if (below) at = new Vector2(min.X, min.Y + 40);
+        sel = Segmented($"page{s.Name}", labels, sel, at, out _);
+        tab = s.Pages[idx[Math.Clamp(sel, 0, idx.Length - 1)]];
+        return new Vector2(min.X, at.Y + 32 + 16);
     }
 
     private void DrawPage(Vector2 min, Vector2 max)
     {
         tab = PageFor(tab);
-        var top = SectionPills(min, max.X - min.X);
+        var top = PageTop(min, max);
         switch (tab)
         {
             case TabToday: DrawToday(top, max); break;
@@ -65,7 +86,7 @@ public sealed partial class MainWindow
             case TabHerd: DrawHerd(top, max); break;
             case TabPantry: DrawPantry(top, max); break;
             case TabShop: DrawShop(top, max); break;
-            case TabCreamery: DrawCreamery(top, max); break;
+            case TabCreamery or TabDeliveries or TabSeedMarket or TabSeason: DrawCreamery(top, max); break;
             case TabDairy: DrawDairy(top, max); break;
             case TabDairies: DrawNetwork(top, max); break;
             case TabProgress: DrawProgress(top, max); break;
@@ -76,22 +97,22 @@ public sealed partial class MainWindow
     /// <summary>The sections down the left side, then Settings and the Guide, then the plugins Eorzea Milkers works with.</summary>
     private void DrawSidebar(ImDrawListPtr dl, Vector2 o, float h)
     {
-        dl.AddRectFilled(o, o + new Vector2(SideW, h), Ui.U(Theme.Paper, 0.9f));
-        dl.AddLine(o + new Vector2(SideW, 0), o + new Vector2(SideW, h), Ui.U(Theme.RoseDeep, 0.22f), 1f);
+        dl.AddRectFilled(o, o + new Vector2(SideW, h), Ui.U(Theme.Side));
+        dl.AddLine(o + new Vector2(SideW, 0), o + new Vector2(SideW, h), Ui.U(Theme.Line), 1f);
 
-        const float rowH = 42f;
-        var y = o.Y + 12;
+        const float rowH = 40f;
+        var y = o.Y + 14;
         var current = SectionOf(PageFor(tab));
         foreach (var s in Sections)
         {
             if (SidebarRow(dl, o, ref y, rowH, s.Name, s.Icon, current == s, SectionTip(s))) tab = s.Pages[0];
         }
 
-        y += 6;
-        dl.AddLine(new Vector2(o.X + 14, y), new Vector2(o.X + SideW - 14, y), Ui.U(Theme.RoseDeep, 0.18f), 1f);
         y += 8;
-        if (SidebarRow(dl, o, ref y, 34f, "Settings", "gear", current == SettingsSection, "Settings, backups and support.", small: true)) tab = TabSettings;
-        if (SidebarRow(dl, o, ref y, 34f, "Guide", "ribbon", false, "How everything works (/milkers guide).", small: true)) plugin.Guide.Open();
+        dl.AddLine(new Vector2(o.X + 16, y), new Vector2(o.X + SideW - 16, y), Ui.U(Theme.Line), 1f);
+        y += 10;
+        if (SidebarRow(dl, o, ref y, 36f, "Settings", "gear", current == SettingsSection, "Settings, backups and support.", small: true)) tab = TabSettings;
+        if (SidebarRow(dl, o, ref y, 36f, "Guide", "ribbon", false, "How everything works (/milkers guide).", small: true)) plugin.Guide.Open();
 
         DrawCompanions(dl, o, h, y);
     }
@@ -101,30 +122,26 @@ public sealed partial class MainWindow
         "Today" => "Your quota, bottles, care and goals. Cow and Bull settings are here too.",
         "Herd" => "Farm work: care for and milk the herd, chores, jugs. Your farmer level.",
         "Dairy" => "Your dairy: stalls, the fund, the feed bin and pump, the contract.",
-        "Market" => "The Shop, your pantry, your pay and deliveries to other dairies.",
+        "Market" => "The Shop, your pantry, your pay, deliveries, the seed market and the breeding season.",
         "Dairies" => "Every dairy, invites, and visiting.",
         _ => "Levels, goals, awards and stats.",
     };
 
     private bool SidebarRow(ImDrawListPtr dl, Vector2 o, ref float y, float rowH, string name, string icon, bool sel, string tip, bool small = false)
     {
-        var min = new Vector2(o.X + 10, y);
-        var size = new Vector2(SideW - 20, rowH);
+        var min = new Vector2(o.X + 12, y);
+        var size = new Vector2(SideW - 24, rowH);
         ImGui.SetCursorScreenPos(min);
         var clicked = ImGui.InvisibleButton($"##side{name}", size);
         var hovered = ImGui.IsItemHovered();
         if (hovered) ImGui.SetTooltip(tip);
-        if (sel)
-        {
-            dl.AddRectFilled(min, min + size, Ui.U(Theme.Rose, 0.38f), 8);
-            dl.AddRectFilled(min, min + new Vector2(3, size.Y), Ui.U(Theme.RoseDeep), 2);
-        }
-        else if (hovered) dl.AddRectFilled(min, min + size, Ui.U(Theme.Rose, 0.16f), 8);
+        if (sel) dl.AddRectFilled(min, min + size, Ui.U(Theme.Rose), 9);
+        else if (hovered) dl.AddRectFilled(min, min + size, Ui.U(Theme.Rose, 0.45f), 9);
 
-        Ui.Icon(dl, icon, min + new Vector2(20, size.Y / 2), small ? 11 : 13, sel || hovered ? 1f : 0.8f);
-        Ui.Text(dl, small ? fonts.Small : fonts.Label, small ? name : name.ToUpperInvariant(), min + new Vector2(40, size.Y / 2),
-            sel ? Theme.Ink : hovered ? Theme.RoseDeep : Theme.InkSoft, 0f, 0.5f);
-        y += rowH + 3;
+        Ui.Icon(dl, icon, min + new Vector2(20, size.Y / 2), small ? 10 : 12, sel || hovered ? 1f : 0.75f);
+        Ui.Text(dl, small ? fonts.Small : fonts.Row, name, min + new Vector2(40, size.Y / 2),
+            sel ? Theme.CowInk : small ? Theme.InkSoft : Theme.Ink, 0f, 0.5f);
+        y += rowH + 2;
         return clicked;
     }
 
@@ -141,54 +158,68 @@ public sealed partial class MainWindow
             if (G.Networked && (G.IsFarmer || F.NetMember?.IsOwner == true)) DrawFarmBarn(min, max);
             else
             {
-                var (a, b) = Column(min, max, 760);
-                Panel("##todaynone", a, b, "Today", w =>
+                var (a, b) = Column(min, max, 820);
+                Flow("##todaynone", a, b, new[]
                 {
-                    Ui.Wrapped("You're not a cow or a bull, so nothing fills up for you. Become one on Today > Cow or Today > Bull, or play a farmer (Herd).", Theme.Ink, w);
-                    SubHeading("Today's goals", w);
-                    DrawDaily(w);
+                    new Card("Today", w => Ui.Wrapped("You're not a cow or a bull, so nothing fills up for you. Become one on Today > Cow or Today > Bull, or play a farmer (Herd).", Theme.Ink, w)),
+                    new Card("Today's goals", DrawDaily),
                 });
             }
 
             return;
         }
 
-        const float gap = 14f, careH = 132f;
+        // 0.9.99.25: one scrolling page. The quota, Care and today's goals down the main column; your bottles (or the
+        // milking while it's on) and how you're doing at the side.
         var blocked = G.Blocked();
-        var rightW = Math.Clamp((max.X - min.X) * 0.34f, 290f, 380f);
-        var leftMax = new Vector2(max.X - rightW - gap, max.Y);
-        // Tall enough for its words (a long pay line wraps onto more lines on a narrower window)
-        var heroH = Math.Max(Math.Clamp((max.Y - min.Y) * 0.32f, 196f, 224f), QuotaHeroHeight(leftMax.X - min.X));
-
-        DrawQuotaHero(min, new Vector2(leftMax.X, min.Y + heroH));
-        var careMin = new Vector2(min.X, min.Y + heroH + gap);
-        DrawCareRow(careMin, new Vector2(leftMax.X, careMin.Y + careH));
-        // Your bottles beside the quota and Care, the same height as the two of them. While you're being milked the
-        // whole card turns into the milking (who, how much, Stop) and goes back to your bottles when it ends.
-        var rightMin = new Vector2(max.X - rightW, min.Y);
-        var lowY = careMin.Y + careH + gap;
-        var cardMax = new Vector2(max.X, lowY - gap);
-        if (G.Active != null) Panel("##milking", rightMin, cardMax, "Milking now", DrawMilking, true);
-        else
+        var top = min;
+        if (blocked != null && blocked != "Not logged in.")
         {
-            DrawBottleCard(rightMin, cardMax);
-            // Stalls don't start by themselves for you: the Start stall button sits on the card
-            if (!G.AutoStall)
-            {
-                var problem = G.StallProblem();
-                if (Ui.Button("##todaystall", "Start stall", new Vector2(120, 30), "blue", problem == null, problem ?? "Starts the stall you're sitting on.",
-                        new Vector2(rightMin.X + 16, cardMax.Y - 46)))
-                    G.StartStall();
-            }
+            Ui.Text(ImGui.GetWindowDrawList(), fonts.Small, blocked, min, Theme.Warn);
+            top.Y += 22;
         }
 
-        // Below: how you're doing and today's goals across the whole width
-        var mid = (min.X + max.X) / 2;
-        Panel("##needs", new Vector2(min.X, lowY), new Vector2(mid - gap / 2, max.Y), "How you're doing", DrawNeeds);
-        Panel("##todaygoals", new Vector2(mid + gap / 2, lowY), max, "Today's goals", DrawDaily);
+        var main = new[]
+        {
+            new Card("", QuotaCard),
+            new Card("Care", DrawCareList, "Drinking, eating and treats each wait a while between uses. Farmers can also feed you from the dairy's feed bin."),
+            new Card("Today's goals", DrawDaily),
+        };
+        var side = new[]
+        {
+            G.Active != null ? new Card("Milking now", DrawMilking) : new Card("", BottleCard),
+            new Card("How you're doing", DrawNeeds),
+        };
+        Flow("##today", top, max, main, side, 340);
+    }
 
-        if (blocked != null && blocked != "Not logged in.")
-            ImGui.GetWindowDrawList().AddText(min + new Vector2(28, -4), Ui.U(Theme.Warn), blocked);
+    /// <summary>The quota card drawn inside a flow card (it lays itself out at a fixed height for its width).</summary>
+    private void QuotaCard(float w)
+    {
+        var p = ImGui.GetCursorScreenPos() - new Vector2(CardPadX, CardPadY);
+        var full = w + CardPadX * 2;
+        var h = Math.Max(196f, QuotaHeroHeight(full));
+        DrawQuotaHero(p, p + new Vector2(full, h));
+        ImGui.Dummy(new Vector2(w, h - CardPadY * 2 + 4));
+    }
+
+    /// <summary>Your bottles drawn inside a flow card, with Start stall when stalls don't start by themselves.</summary>
+    private void BottleCard(float w)
+    {
+        var p = ImGui.GetCursorScreenPos() - new Vector2(CardPadX, CardPadY);
+        var full = w + CardPadX * 2;
+        const float h = 330f;
+        DrawBottleCard(p, p + new Vector2(full, h));
+        if (!G.AutoStall)
+        {
+            var problem = G.StallProblem();
+            if (Ui.Button("##todaystall", "Start stall", new Vector2(120, 30), "blue", problem == null, problem ?? "Starts the stall you're sitting on.",
+                    new Vector2(p.X + 16, p.Y + h - 46)))
+                G.StartStall();
+        }
+
+        ImGui.SetCursorScreenPos(p + new Vector2(CardPadX, CardPadY));
+        ImGui.Dummy(new Vector2(w, h - CardPadY * 2 + 4));
     }
 
     /// <summary>The daily quota as a ring: how far along, how long to go, what it pays, and Claim.</summary>
@@ -233,7 +264,6 @@ public sealed partial class MainWindow
         if (Ui.Button("##herohow", "Your pay", new Vector2(120, 34), "cream", true, "How your pay is worked out (Market > Creamery).", new Vector2(x + 212, y)))
         {
             tab = TabCreamery;
-            subTabs["creamery"] = 0;
         }
     }
 
@@ -307,24 +337,20 @@ public sealed partial class MainWindow
     {
         if (!G.Networked || !(G.IsFarmer || F.NetMember?.IsOwner == true))
         {
-            var (a, b) = Column(min, max, 760);
-            Panel("##herdnone", a, b, "Herd", w =>
+            var (a, b) = Column(min, max, 820);
+            Flow("##herdnone", a, b, new[]
             {
-                Ui.Wrapped("Herd is farm work: feeding, grooming and hand milking your dairy's cows and bulls, cleaning stalls, filling jugs and delivering milk. "
-                           + "A farmer or the owner can give you the farmer role.", Theme.Ink, w);
-                if (!G.Networked) Ui.Wrapped("You're playing off the network, so there's no herd here.", Theme.InkSoft, w);
+                new Card("Herd", w =>
+                {
+                    Ui.Wrapped("Herd is farm work: feeding, grooming and hand milking your dairy's cows and bulls, cleaning stalls, filling jugs and delivering milk. "
+                               + "A farmer or the owner can give you the farmer role.", Theme.Ink, w);
+                    if (!G.Networked) Ui.Wrapped("You're playing off the network, so there's no herd here.", Theme.InkSoft, w);
+                }),
             });
             return;
         }
 
-        const float gap = 14f;
-        var rightW = Math.Clamp((max.X - min.X) * 0.42f, 340f, 460f);
-        var split = max.X - rightW - gap;
-        Panel("##herdcows", min, new Vector2(split, max.Y), "The herd", w => DrawHandMilkCows(w, false));
-        Panel("##herdchores", new Vector2(split + gap, min.Y), max, "Chores & jugs", w =>
-        {
-            DrawFarmerButtons(w);
-            DrawCleanStalls(w);
-        }, true);
+        Flow("##herd", min, max, new[] { new Card("The herd", w => DrawHandMilkCows(w, false)) },
+            new[] { new Card("Chores & jugs", w => { DrawFarmerButtons(w); DrawCleanStalls(w); }) }, 400);
     }
 }

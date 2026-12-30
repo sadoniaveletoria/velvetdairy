@@ -16,6 +16,7 @@ public sealed class Fonts : IDisposable
     public IFontHandle Label { get; }     // small caps labels and buttons
     public IFontHandle Row { get; }       // list entry titles
     public IFontHandle Tiny { get; }      // the smallest print (the version under the plugins list)
+    public IFontHandle Cap { get; }       // small capital labels over cards and columns
 
     // Jupiter has no "0" glyph, so text with numbers in it is drawn with Axis (the game's UI font) instead
     private readonly IFontHandle numTitle;
@@ -27,9 +28,10 @@ public sealed class Fonts : IDisposable
         var atlas = Plugin.PluginInterface.UiBuilder.FontAtlas;
         Title = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.TrumpGothic34)); // big Jupiter is missing most letters
         Heading = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Jupiter23));
-        Small = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Jupiter16));
+        Small = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Axis14));   // plain and readable (0.9.99.25: was Jupiter)
         Label = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.TrumpGothic23));
-        Row = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Jupiter20));
+        Row = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Axis18));     // list titles, the same face as the text under them
+        Cap = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.TrumpGothic184));
         Tiny = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Axis12));
         numTitle = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Axis36));
         numHeading = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Axis18));
@@ -38,7 +40,7 @@ public sealed class Fonts : IDisposable
 
     /// <summary>TrumpGothic (Label) has no middle dot, arrow or ellipsis; it draws them as "tt". Swap them for plain characters.</summary>
     public string Clean(IFontHandle? font, string text) =>
-        font == Label ? text.Replace(" · ", " - ").Replace("·", "-").Replace("→", "-").Replace("…", "...") : text;
+        font == Label || font == Cap ? text.Replace(" · ", " - ").Replace("·", "-").Replace("→", "-").Replace("…", "...") : text;
 
     /// <summary>The font to actually draw with: swaps a Jupiter font for Axis when the text has digits.</summary>
     public IFontHandle? For(IFontHandle? font, string text)
@@ -60,6 +62,7 @@ public sealed class Fonts : IDisposable
     public void Dispose()
     {
         Tiny.Dispose();
+        Cap.Dispose();
         Title.Dispose();
         Heading.Dispose();
         Small.Dispose();
@@ -74,24 +77,35 @@ public sealed class Fonts : IDisposable
 /// <summary>Boutique creamery palette: warm cream, dusty rose, powder blue, sage, honey.</summary>
 public static class Theme
 {
-    public static readonly Vector4 Paper = new(0.985f, 0.968f, 0.935f, 1f);
-    public static readonly Vector4 Cream = new(0.955f, 0.925f, 0.875f, 1f);
-    public static readonly Vector4 Linen = new(0.915f, 0.880f, 0.825f, 1f);
-    public static readonly Vector4 Ink = new(0.36f, 0.23f, 0.26f, 1f);
-    public static readonly Vector4 InkSoft = new(0.55f, 0.44f, 0.45f, 1f);
-    public static readonly Vector4 Rose = new(0.87f, 0.67f, 0.69f, 1f);
-    public static readonly Vector4 RoseDeep = new(0.66f, 0.38f, 0.44f, 1f);
-    public static readonly Vector4 Blue = new(0.70f, 0.78f, 0.855f, 1f);
-    public static readonly Vector4 BlueDeep = new(0.38f, 0.50f, 0.635f, 1f);
-    public static readonly Vector4 Sage = new(0.72f, 0.80f, 0.705f, 1f);
-    public static readonly Vector4 SageDeep = new(0.415f, 0.54f, 0.43f, 1f);
-    public static readonly Vector4 Honey = new(0.895f, 0.80f, 0.61f, 1f);
-    public static readonly Vector4 HoneyDeep = new(0.69f, 0.54f, 0.305f, 1f);
-    public static readonly Vector4 Mauve = new(0.78f, 0.70f, 0.77f, 1f);
-    public static readonly Vector4 Stone = new(0.84f, 0.815f, 0.785f, 1f);
-    public static readonly Vector4 StoneDeep = new(0.54f, 0.51f, 0.49f, 1f);
-    public static readonly Vector4 Warn = new(0.74f, 0.32f, 0.30f, 1f);
-    public static readonly Vector4 Shadow = new(0.35f, 0.22f, 0.22f, 0.18f);
+    // 0.9.99.25: a calmer, flatter look. Deep colours are for text, bars and filled buttons; the plain ones are soft tints.
+    public static readonly Vector4 Paper = new(0.969f, 0.945f, 0.910f, 1f);     // the window
+    public static readonly Vector4 CardBg = new(1.000f, 0.988f, 0.969f, 1f);    // cards
+    public static readonly Vector4 Line = new(0.902f, 0.847f, 0.792f, 1f);      // card borders and row rules
+    public static readonly Vector4 Cream = new(0.937f, 0.898f, 0.855f, 1f);
+    public static readonly Vector4 Linen = new(0.937f, 0.898f, 0.855f, 1f);
+    public static readonly Vector4 Ink = new(0.243f, 0.165f, 0.184f, 1f);
+    public static readonly Vector4 InkSoft = new(0.478f, 0.384f, 0.404f, 1f);
+    public static readonly Vector4 Rose = new(0.953f, 0.867f, 0.886f, 1f);
+    public static readonly Vector4 RoseDeep = new(0.659f, 0.345f, 0.420f, 1f);
+    public static readonly Vector4 Blue = new(0.882f, 0.910f, 0.941f, 1f);
+    public static readonly Vector4 BlueDeep = new(0.243f, 0.353f, 0.471f, 1f);
+    public static readonly Vector4 Sage = new(0.886f, 0.925f, 0.867f, 1f);
+    public static readonly Vector4 SageDeep = new(0.306f, 0.478f, 0.353f, 1f);
+    public static readonly Vector4 Honey = new(0.961f, 0.910f, 0.812f, 1f);
+    public static readonly Vector4 HoneyDeep = new(0.604f, 0.420f, 0.122f, 1f);
+    public static readonly Vector4 Mauve = new(0.910f, 0.875f, 0.902f, 1f);
+    public static readonly Vector4 Stone = new(0.900f, 0.880f, 0.860f, 1f);
+    public static readonly Vector4 StoneDeep = new(0.480f, 0.450f, 0.430f, 1f);
+    public static readonly Vector4 Warn = new(0.700f, 0.250f, 0.230f, 1f);
+    public static readonly Vector4 Shadow = new(0.35f, 0.22f, 0.22f, 0.10f);
+    public static readonly Vector4 Side = new(0.984f, 0.965f, 0.937f, 1f);      // the header and the sidebar
+    public static readonly Vector4 Divider = new(0.941f, 0.902f, 0.863f, 1f);   // between rows in a card
+    public static readonly Vector4 Title = new(0.494f, 0.231f, 0.302f, 1f);     // the window's title bar
+    // Role chips: a soft fill and a deep text colour
+    public static readonly Vector4 CowChip = new(0.953f, 0.867f, 0.886f, 1f), CowInk = new(0.557f, 0.247f, 0.333f, 1f);
+    public static readonly Vector4 BullChip = new(0.961f, 0.910f, 0.812f, 1f), BullInk = new(0.478f, 0.329f, 0.094f, 1f);
+    public static readonly Vector4 FarmerChip = new(0.886f, 0.925f, 0.867f, 1f), FarmerInk = new(0.247f, 0.400f, 0.286f, 1f);
+    public static readonly Vector4 DairyChip = new(0.882f, 0.910f, 0.941f, 1f), DairyInk = new(0.243f, 0.353f, 0.471f, 1f);
 
     public static Vector4 Alpha(Vector4 c, float a) => new(c.X, c.Y, c.Z, c.W * a);
     public static Vector4 Lighten(Vector4 c, float k) => new(c.X + (1 - c.X) * k, c.Y + (1 - c.Y) * k, c.Z + (1 - c.Z) * k, c.W);
@@ -163,18 +177,10 @@ public static class Ui
     /// <summary>Cream card with a fine double rule.</summary>
     public static void Card(ImDrawListPtr dl, Vector2 min, Vector2 max, bool blue = false, bool velvet = false)
     {
-        var tex = Art?.Card(blue);
-        if (tex != null)
-        {
-            Windows.Art.NineSlice(dl, tex, min, max, 48f, 34f);
-            if (velvet) VelvetFrame(dl, min, max);
-            return;
-        }
-
-        dl.AddRectFilled(min + new Vector2(0, 3), max + new Vector2(0, 3), U(Theme.Shadow), 14);
-        dl.AddRectFilled(min, max, U(Theme.Paper), 14);
-        dl.AddRect(min, max, U(blue ? Theme.BlueDeep : Theme.RoseDeep, 0.5f), 14, ImDrawFlags.None, 1.5f);
-        dl.AddRect(min + new Vector2(9, 9), max - new Vector2(9, 9), U(blue ? Theme.BlueDeep : Theme.RoseDeep, 0.35f), 8, ImDrawFlags.None, 1f);
+        // Flat: a white-cream card with a fine border (0.9.99.25)
+        dl.AddRectFilled(min, max, U(Theme.CardBg), 12);
+        dl.AddRect(min, max, U(Theme.Line), 12, ImDrawFlags.None, 1f);
+        if (velvet) VelvetFrame(dl, min, max);
     }
 
     /// <summary>Cow level 75: a velvet border with a thin gold line inside it around the HUD.</summary>
@@ -216,13 +222,13 @@ public static class Ui
         dl.AddCircleFilled(at + new Vector2(0.5f * w, 0.55f * h), h * 0.1f, U(Theme.RoseDeep));
     }
 
-    /// <summary>Small-caps label with a hairline after it, like a menu board heading.</summary>
+    /// <summary>A small capital label over a card or a group of rows (0.9.99.25: no hairline, a quieter colour).</summary>
     public static void Eyebrow(ImDrawListPtr dl, string text, Vector2 pos, float width, Vector4? color = null)
     {
-        var c = color ?? Theme.RoseDeep;
-        var size = Text(dl, Fonts?.Label, text.ToUpperInvariant(), pos, c);
-        var y = pos.Y + size.Y * 0.55f;
-        if (width > size.X + 12) dl.AddLine(new Vector2(pos.X + size.X + 10, y), new Vector2(pos.X + width, y), U(c, 0.35f), 1f);
+        var c = color ?? Theme.InkSoft;
+        // The deep role colours read as labels; plain rose headings go to the soft ink
+        if (c == Theme.RoseDeep || c == Theme.BlueDeep) c = Theme.InkSoft;
+        Text(dl, Fonts?.Cap, text.ToUpperInvariant(), pos, c);
     }
 
     public static void Icon(ImDrawListPtr dl, string name, Vector2 center, float radius, float alpha = 1f)
@@ -476,32 +482,23 @@ public static class Ui
         var held = ImGui.IsItemActive();
         var dl = ImGui.GetWindowDrawList();
 
-        var min = p + new Vector2(0, enabled && held ? 1.5f : 0f);
-        var max = p + size + new Vector2(0, enabled && held ? 1.5f : 0f);
-        var tex = Art?.Button(enabled ? color : "cream");
-
-        if (tex != null)
+        // Flat (0.9.99.25): rose is the filled main action; sage, blue and honey are soft tints; cream and mauve are plain
+        var min = p + new Vector2(0, enabled && held ? 1f : 0f);
+        var max = p + size + new Vector2(0, enabled && held ? 1f : 0f);
+        Vector4 fill, ink, edge;
+        if (!enabled) (fill, ink, edge) = (Theme.Cream, Theme.InkSoft, Theme.Line);
+        else (fill, ink, edge) = color switch
         {
-            uint tint = !enabled ? 0xB0FFFFFFu : held ? 0xFFE0E0E0u : 0xFFFFFFFFu;
-            Windows.Art.NineSlice(dl, tex, min, max, 40f, size.Y * 0.45f, tint);
-            if (enabled && hovered) dl.AddRectFilled(min + new Vector2(2, 2), max - new Vector2(2, 4), U(Theme.Paper, 0.18f), size.Y / 2);
-        }
-        else
-        {
-            var c = enabled ? color switch
-            {
-                "blue" => Theme.Blue,
-                "sage" => Theme.Sage,
-                "honey" => Theme.Honey,
-                "mauve" => Theme.Mauve,
-                "cream" => Theme.Cream,
-                _ => Theme.Rose,
-            } : Theme.Linen;
-            dl.AddRectFilled(min, max, U(hovered && enabled ? Theme.Lighten(c, 0.15f) : c), size.Y / 2);
-            dl.AddRect(min, max, U(Theme.Darken(c, 0.3f), 0.8f), size.Y / 2, ImDrawFlags.None, 1.5f);
-        }
-
-        Text(dl, Fonts?.Label, label.ToUpperInvariant(), (min + max) / 2 + new Vector2(0, -1), enabled ? Theme.Ink : Theme.InkSoft, 0.5f, 0.5f);
+            "rose" => (Theme.RoseDeep, new Vector4(1, 1, 1, 1), Theme.RoseDeep),
+            "sage" => (Theme.Sage, Theme.Darken(Theme.SageDeep, 0.15f), Theme.Darken(Theme.Sage, 0.12f)),
+            "blue" => (Theme.Blue, Theme.BlueDeep, Theme.Darken(Theme.Blue, 0.12f)),
+            "honey" => (Theme.Honey, Theme.Darken(Theme.HoneyDeep, 0.15f), Theme.Darken(Theme.Honey, 0.12f)),
+            _ => (Theme.CardBg, Theme.Ink, Theme.Line),
+        };
+        if (enabled && hovered) fill = color == "rose" ? Theme.Darken(fill, 0.1f) : Theme.Darken(fill, 0.04f);
+        dl.AddRectFilled(min, max, U(fill), 8);
+        dl.AddRect(min, max, U(edge), 8, ImDrawFlags.None, 1f);
+        Text(dl, Fonts?.Label, label.ToUpperInvariant(), (min + max) / 2 + new Vector2(0, -1), ink, 0.5f, 0.5f);
 
         if (tooltip != null && hovered) ImGui.SetTooltip(Units.Text(tooltip));
         return clicked && enabled;

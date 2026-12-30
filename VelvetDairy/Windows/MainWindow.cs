@@ -152,25 +152,29 @@ public sealed partial class MainWindow : Window
         C(ImGuiCol.WindowBg, Theme.Paper);
         C(ImGuiCol.ChildBg, new Vector4(0, 0, 0, 0));
         C(ImGuiCol.PopupBg, Theme.Paper);
-        C(ImGuiCol.Border, Theme.Alpha(Theme.RoseDeep, 0.35f));
-        C(ImGuiCol.TitleBg, Theme.Rose);
-        C(ImGuiCol.TitleBgActive, Theme.RoseDeep);
-        C(ImGuiCol.TitleBgCollapsed, Theme.Rose);
+        C(ImGuiCol.Border, Theme.Line);
+        C(ImGuiCol.TitleBg, Theme.Lighten(Theme.Title, 0.2f));
+        C(ImGuiCol.TitleBgActive, Theme.Title);
+        C(ImGuiCol.TitleBgCollapsed, Theme.Lighten(Theme.Title, 0.2f));
         C(ImGuiCol.Text, Theme.Ink);
         C(ImGuiCol.TextDisabled, Theme.InkSoft);
-        C(ImGuiCol.FrameBg, Theme.Cream);
-        C(ImGuiCol.FrameBgHovered, Theme.Linen);
-        C(ImGuiCol.FrameBgActive, Theme.Linen);
-        C(ImGuiCol.Button, Theme.Rose);
-        C(ImGuiCol.ButtonHovered, Theme.Lighten(Theme.Rose, 0.15f));
-        C(ImGuiCol.ButtonActive, Theme.RoseDeep);
+        C(ImGuiCol.FrameBg, Theme.CardBg);
+        C(ImGuiCol.FrameBgHovered, Theme.Paper);
+        C(ImGuiCol.FrameBgActive, Theme.Paper);
+        C(ImGuiCol.Button, Theme.CardBg);
+        C(ImGuiCol.ButtonHovered, Theme.Rose);
+        C(ImGuiCol.ButtonActive, Theme.Rose);
         C(ImGuiCol.Header, Theme.Alpha(Theme.Rose, 0.6f));
         C(ImGuiCol.HeaderHovered, Theme.Rose);
         C(ImGuiCol.HeaderActive, Theme.RoseDeep);
         C(ImGuiCol.CheckMark, Theme.RoseDeep);
         C(ImGuiCol.SliderGrab, Theme.RoseDeep);
         C(ImGuiCol.SliderGrabActive, Theme.Ink);
-        C(ImGuiCol.Separator, Theme.Alpha(Theme.RoseDeep, 0.3f));
+        C(ImGuiCol.Separator, Theme.Divider);
+        C(ImGuiCol.TableBorderLight, Theme.Divider);
+        C(ImGuiCol.TableBorderStrong, Theme.Line);
+        C(ImGuiCol.TableHeaderBg, new Vector4(0, 0, 0, 0));
+        C(ImGuiCol.TableRowBgAlt, Theme.Alpha(Theme.Paper, 0.6f));
         C(ImGuiCol.ScrollbarBg, new Vector4(0, 0, 0, 0));
         C(ImGuiCol.ScrollbarGrab, Theme.Alpha(Theme.RoseDeep, 0.35f));
         C(ImGuiCol.ScrollbarGrabHovered, Theme.Alpha(Theme.RoseDeep, 0.55f));
@@ -183,6 +187,7 @@ public sealed partial class MainWindow : Window
         V(ImGuiStyleVar.FrameRounding, 8f);
         V(ImGuiStyleVar.GrabRounding, 8f);
         V(ImGuiStyleVar.ScrollbarSize, 10f);
+        V(ImGuiStyleVar.FrameBorderSize, 1f);
         // WindowPadding is a Vector2 style var: pushing a float here is a fatal ImGui error
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         pushedVars++;
@@ -211,18 +216,13 @@ public sealed partial class MainWindow : Window
         var winMin = ImGui.GetWindowPos();
         var winMax = winMin + ImGui.GetWindowSize();
 
-        // Wallpaper behind everything
-        var bg = art.Background;
-        if (bg != null)
-        {
-            var (uv0, uv1) = Art.Cover(bg, avail);
-            dl.AddImage(bg.Handle, origin, origin + avail, uv0, uv1);
-        }
+        // 0.9.99.25: a plain warm ground (the wallpaper made every page busy)
+        dl.AddRectFilled(origin, origin + avail, Ui.U(Theme.Paper));
 
         var headerH = DrawHeader(dl, origin, avail.X);
         DrawSidebar(dl, origin + new Vector2(0, headerH), avail.Y - headerH);
-        var bodyMin = origin + new Vector2(SideW + Pad, headerH + 14);
-        var bodyMax = origin + avail - new Vector2(Pad, Pad);
+        var bodyMin = origin + new Vector2(SideW + 24, headerH + 18);
+        var bodyMax = origin + avail - new Vector2(16, 12);
 
         if (!F.Confirmed18) DrawGate(bodyMin, bodyMax);
         else if (plugin.BackupSetupNeeded) DrawBackupSetup(bodyMin, bodyMax);
@@ -234,47 +234,50 @@ public sealed partial class MainWindow : Window
         DrawToasts(ImGui.GetForegroundDrawList(), winMin, winMax);
     }
 
+    /// <summary>
+    /// The slim header (0.9.99.25): you and your dairy on the left with your role chips and the week's contract,
+    /// and on the right how many are playing, your coins, Discord and the "?" for the guide.
+    /// </summary>
     private float DrawHeader(ImDrawListPtr dl, Vector2 o, float width)
     {
-        const float h = 92f;
+        const float h = 64f;
+        dl.AddRectFilled(o, o + new Vector2(width, h), Ui.U(Theme.Side));
+        dl.AddLine(o + new Vector2(0, h - 1), o + new Vector2(width, h - 1), Ui.U(Theme.Line), 1f);
 
-        // A cream band with a rose rule under it
-        dl.AddRectFilled(o, o + new Vector2(width, h), Ui.U(Theme.Paper, 0.92f));
-        dl.AddLine(o + new Vector2(0, h - 4), o + new Vector2(width, h - 4), Ui.U(Theme.RoseDeep, 0.55f), 2f);
-        dl.AddLine(o + new Vector2(0, h - 1), o + new Vector2(width, h - 1), Ui.U(Theme.RoseDeep, 0.3f), 1f);
-
-        Ui.Avatar(dl, "you", o + new Vector2(Pad + 30, 44), 30);
-        var tx = o.X + Pad + 74;
-        Ui.Text(dl, fonts.Label, "EORZEA", new Vector2(tx, o.Y + 14), Theme.RoseDeep);
-        var brandW = Ui.Text(dl, fonts.Title, "MILKERS", new Vector2(tx - 1, o.Y + 34), Theme.Ink).X;
+        Ui.Avatar(dl, "you", o + new Vector2(18 + 21, h / 2), 21);
+        var mx = o.X + 18 + 42 + 14;
 
         // Your dairy and you in it: name, your roles, the dairy's level and this week's contract
-        var mx = tx + Math.Max(150, brandW + 24);
         var member = F.NetMember;
         var dairyTitle = G.Networked ? member?.Dairy ?? "No dairy yet" : F.Dairy?.Name ?? "No dairy yet";
-        Ui.Text(dl, fonts.Heading, dairyTitle, new Vector2(mx, o.Y + 14), Theme.Ink);
+        Ui.Text(dl, fonts.Heading, dairyTitle, new Vector2(mx, o.Y + 8), Theme.Ink);
         var px = mx;
-        void Pill(string text, Vector4 color, string? tip = null, float progress = -1)
+        const float chipY = 37f;
+        void Chip(string text, Vector4 fill, Vector4 ink, string? tip = null, float progress = -1)
         {
-            var size = Ui.Measure(fonts.Small, text);
-            var a0 = new Vector2(px, o.Y + 42);
-            var a1 = a0 + new Vector2(size.X + 10, size.Y + 2);
-            dl.AddRectFilled(a0, a1, Ui.U(color, 0.14f), 99);
-            // A role's level: how far to the next one, as a fill inside the pill
-            if (progress >= 0) dl.AddRectFilled(a0, new Vector2(a0.X + (a1.X - a0.X) * Math.Clamp(progress, 0f, 1f), a1.Y), Ui.U(color, 0.22f), 99);
-            dl.AddRect(a0, a1, Ui.U(color, 0.55f), 99, ImDrawFlags.None, 1f);
-            Ui.Text(dl, fonts.Small, text, a0 + new Vector2(5, 1), color);
+            var size = Ui.Measure(fonts.Cap, text);
+            var a0 = new Vector2(px, o.Y + chipY);
+            var a1 = a0 + new Vector2(size.X + 16, 20);
+            dl.AddRectFilled(a0, a1, Ui.U(fill), 99);
+            // A role's level: how far to the next one, as a darker fill inside the chip
+            if (progress > 0) dl.AddRectFilled(a0, new Vector2(a0.X + (a1.X - a0.X) * Math.Clamp(progress, 0f, 1f), a1.Y), Ui.U(Theme.Darken(fill, 0.06f)), 99);
+            Ui.Text(dl, fonts.Cap, text, (a0 + a1) / 2, ink, 0.5f, 0.5f);
             if (tip != null && ImGui.IsMouseHoveringRect(a0, a1)) ImGui.SetTooltip(Units.Text(tip));
-            px = a1.X + 4;
+            px = a1.X + 6;
         }
 
         foreach (var r in G.MyRoles)
         {
-            var color = r == "farmer" ? Theme.SageDeep : r == "bull" ? Theme.HoneyDeep : Theme.RoseDeep;
+            var (fill, ink) = r switch
+            {
+                "farmer" => (Theme.FarmerChip, Theme.FarmerInk),
+                "bull" => (Theme.BullChip, Theme.BullInk),
+                _ => (Theme.CowChip, Theme.CowInk),
+            };
             var xp = r switch { "cow" => F.Xp, "farmer" => F.FarmerXp, "bull" => F.BullXp, _ => -1 };
             if (xp < 0)
             {
-                Pill(r.ToUpperInvariant(), color);
+                Chip(r.ToUpperInvariant(), fill, ink);
                 continue;
             }
 
@@ -282,75 +285,81 @@ public sealed partial class MainWindow : Window
             var name = char.ToUpperInvariant(r[0]) + r[1..];
             var tip = lvl >= Leveling.MaxLevel ? $"{name} level {lvl} (the top level)"
                 : $"{name} level {lvl}\n{into:N0} / {need:N0} xp to level {lvl + 1} ({(int)(100f * into / Math.Max(1, need))}%)";
-            Pill($"{r.ToUpperInvariant()} {lvl}", color, tip, lvl >= Leveling.MaxLevel ? 1f : into / (float)Math.Max(1, need));
+            Chip($"{r.ToUpperInvariant()} {lvl}", fill, ink, tip, lvl >= Leveling.MaxLevel ? 1f : into / (float)Math.Max(1, need));
         }
-        if (G.Networked && member != null) Pill($"DAIRY LV {G.DairyLevel}", Theme.BlueDeep);
+
+        if (G.Networked && member != null) Chip($"DAIRY LV {G.DairyLevel}", Theme.DairyChip, Theme.DairyInk);
         // Where you are: in the dairy (or its private place) or away from it
         if (member != null || F.Dairy != null)
         {
             if (G.AtHome)
-                Pill(G.InPrivatePlace ? "PRIVATE" : G.Where.Seated ? "RESTING" : "HERE", Theme.SageDeep,
+                Chip(G.InPrivatePlace ? "PRIVATE" : G.Where.Seated ? "RESTING" : "HERE", Theme.FarmerChip, Theme.FarmerInk,
                     (G.InPrivatePlace ? "In your dairy's private place. " : G.Where.Seated ? "Sitting in your dairy. " : "In your dairy. ") + G.Where.Why);
             else if (G.Where.Guest)
-                Pill("VISITING", Theme.SageDeep, $"{G.Where.Why} You're a guest: you can be milked on its stalls and cared for here like at home, and your milk goes into its tank. Its farmers can hand milk you (you'll get an Allow first).");
+                Chip("VISITING", Theme.FarmerChip, Theme.FarmerInk, $"{G.Where.Why} You're a guest: you can be milked on its stalls and cared for here like at home, and your milk goes into its tank. Its farmers can hand milk you (you'll get an Allow first).");
             else if (G.CreameryHere is { } cr)
-                Pill("CREAMERY", Theme.BlueDeep, $"At {cr.Name}: ship your contract milk on Dairy > Contract. Milking, care and chores only work inside your dairy.");
-            else Pill("AWAY", Theme.InkSoft, G.Where.Why + " Milking, care and chores only work inside the dairy.");
+                Chip("CREAMERY", Theme.DairyChip, Theme.DairyInk, $"At {cr.Name}: ship your contract milk on Dairy > Contract. Milking, care and chores only work inside your dairy.");
+            else Chip("AWAY", Theme.Cream, Theme.InkSoft, G.Where.Why + " Milking, care and chores only work inside the dairy.");
         }
 
+        // The week's contract, after the chips
+        var cx = px + 10;
         var con = G.Networked ? G.Net.Progress?.Contract : null;
         if (con != null)
         {
             var left = NextMonday() - DateTime.UtcNow;
-            Ui.Bar(dl, new Vector2(mx, o.Y + 66), new Vector2(mx + 240, o.Y + 72), con.Progress, con.Completed ? Theme.SageDeep : Theme.BlueDeep);
-            Ui.Text(dl, fonts.Small, con.Completed ? "Weekly contract done!" : $"Contract {Units.Num(con.OzDone, "0")} / {Units.Num(con.OzNeed)} {Units.Unit} · {(int)left.TotalDays}d {left.Hours}h left",
-                new Vector2(mx + 248, o.Y + 61), con.Completed ? Theme.SageDeep : Theme.InkSoft);
+            Ui.Bar(dl, new Vector2(cx, o.Y + chipY + 8), new Vector2(cx + 110, o.Y + chipY + 13), con.Progress, con.Completed ? Theme.SageDeep : Theme.BlueDeep);
+            var ct = con.Completed ? "Contract done!" : $"Contract {Units.Num(con.OzDone, "0")} / {Units.Num(con.OzNeed)} {Units.Unit} · {(int)left.TotalDays}d {left.Hours}h";
+            var cs = Ui.Text(dl, fonts.Small, ct, new Vector2(cx + 118, o.Y + chipY + 2), con.Completed ? Theme.SageDeep : Theme.InkSoft);
+            if (ImGui.IsMouseHoveringRect(new Vector2(cx, o.Y + chipY), new Vector2(cx + 118 + cs.X, o.Y + chipY + 20)))
+                ImGui.SetTooltip(Units.Text(con.Completed ? "Your dairy finished this week's Grand Creamery contract." : $"Your dairy's Grand Creamery contract this week: {Units.Num(con.OzDone, "0")} of {Units.Num(con.OzNeed)} {Units.Unit} shipped, {(int)left.TotalDays}d {left.Hours}h left (Dairy > Contract)."));
         }
         else if (G.Networked && member == null)
-            Ui.Text(dl, fonts.Small, "Start your own dairy or get invited (Dairy tab)", new Vector2(mx, o.Y + 64), Theme.RoseDeep);
+            Ui.Text(dl, fonts.Small, "Start your own dairy or get invited (Dairy)", new Vector2(cx, o.Y + chipY + 2), Theme.RoseDeep);
         else if (!G.Networked)
-            Ui.Text(dl, fonts.Small, "Playing on your own", new Vector2(mx, o.Y + 64), Theme.InkSoft);
+            Ui.Text(dl, fonts.Small, "Playing on your own", new Vector2(cx, o.Y + chipY + 2), Theme.InkSoft);
 
-        // Coins and where you are, right aligned
-        var right = o.X + width - Pad;
+        // Right side, from the edge in: Discord, coins, online, "?"
+        var right = o.X + width - 16;
+        foreach (var (id, label, color, tip, open) in HeaderLinks)
+        {
+            var bw = Ui.Measure(fonts.Label, label.ToUpperInvariant()).X + 28;
+            right -= bw;
+            if (Ui.Button(id, label, new Vector2(bw, 30), color, true, tip, new Vector2(right, o.Y + (h - 30) / 2))) open();
+            right -= 18;
+        }
+
         var coins = $"{F.Coins:N0}";
         var cw = Ui.Measure(fonts.Heading, coins).X;
-        Ui.Icon(dl, "coin", new Vector2(right - cw - 22, o.Y + 36), 16);
-        Ui.Text(dl, fonts.Heading, coins, new Vector2(right, o.Y + 24), Theme.Ink, 1f);
+        Ui.Text(dl, fonts.Heading, coins, new Vector2(right, o.Y + h / 2), Theme.Ink, 1f, 0.5f);
+        Ui.Icon(dl, "coin", new Vector2(right - cw - 14, o.Y + h / 2), 11);
+        if (ImGui.IsMouseHoveringRect(new Vector2(right - cw - 26, o.Y + 12), new Vector2(right, o.Y + h - 12))) ImGui.SetTooltip("Your coins");
+        right -= cw + 26 + 18;
+
         // How many people are playing right now
         if (G.Net.Last != null)
         {
             var online = $"{G.Net.Last.Online:N0} online";
             var ow = Ui.Measure(fonts.Small, online).X;
-            var ox = right - cw - 40 - ow;
-            dl.AddCircleFilled(new Vector2(ox - 9, o.Y + 35), 4f, Ui.U(Theme.SageDeep));
-            Ui.Text(dl, fonts.Small, online, new Vector2(ox, o.Y + 27), Theme.SageDeep);
+            Ui.Text(dl, fonts.Small, online, new Vector2(right, o.Y + h / 2), Theme.SageDeep, 1f, 0.5f);
+            dl.AddCircleFilled(new Vector2(right - ow - 9, o.Y + h / 2), 4f, Ui.U(Theme.SageDeep));
+            right -= ow + 18 + 16;
         }
 
         // "?" opens How to play
-        var qc = new Vector2(right - cw - 40 - (G.Net.Last != null ? Ui.Measure(fonts.Small, $"{G.Net.Last.Online:N0} online").X + 34 : 0) - 14, o.Y + 35);
+        var qc = new Vector2(right - 13, o.Y + h / 2);
         ImGui.SetCursorScreenPos(qc - new Vector2(13, 13));
         if (ImGui.InvisibleButton("##guidebtn", new Vector2(26, 26))) plugin.Guide.Open();
         var qh = ImGui.IsItemHovered();
         if (qh) ImGui.SetTooltip(Units.Text("How to play (/milkers guide)"));
-        dl.AddCircleFilled(qc, 12f, Ui.U(qh ? Theme.Rose : Theme.Paper));
-        dl.AddCircle(qc, 12f, Ui.U(Theme.RoseDeep, 0.6f), 0, 1.5f);
-        Ui.Text(dl, fonts.Small, "?", qc, Theme.RoseDeep, 0.5f, 0.5f);
-
-        // Links under the coins: Discord (and Donate later)
-        var lx = right;
-        foreach (var (id, label, color, tip, open) in HeaderLinks)
-        {
-            var bw = Ui.Measure(fonts.Label, label.ToUpperInvariant()).X + 36;
-            lx -= bw;
-            if (Ui.Button(id, label, new Vector2(bw, 26), color, true, tip, new Vector2(lx, o.Y + 56))) open();
-            lx -= 8;
-        }
+        dl.AddCircleFilled(qc, 13f, Ui.U(qh ? Theme.Rose : Theme.CardBg));
+        dl.AddCircle(qc, 13f, Ui.U(Theme.Line), 0, 1f);
+        Ui.Text(dl, fonts.Label, "?", qc, Theme.RoseDeep, 0.5f, 0.5f);
 
         return h;
     }
 
-    private const float SideW = 150f;
+    private const float SideW = 184f;
 
     /// <summary>The plugins Eorzea Milkers works with, at the bottom of the sidebar (a green dot and the name when installed), and the version.
     /// Hover a plugin for what it's for; click a missing one to copy its repository link.</summary>
@@ -361,8 +370,8 @@ public sealed partial class MainWindow : Window
         var lineH = Ui.Measure(fonts.Small, "Ag").Y + 3;
         var top = o.Y + h - 12 - all.Count * lineH - 24 - lineH - 4;   // the plugins, then this plugin's version
         if (top < y + 8) return;   // a very short window
-        dl.AddLine(new Vector2(o.X + 14, top), new Vector2(o.X + SideW - 14, top), Ui.U(Theme.RoseDeep, 0.18f), 1f);
-        Ui.Text(dl, fonts.Small, "PLUGINS", new Vector2(o.X + 18, top + 5), Theme.InkSoft);
+        dl.AddLine(new Vector2(o.X + 14, top), new Vector2(o.X + SideW - 14, top), Ui.U(Theme.Line), 1f);
+        Ui.Text(dl, fonts.Cap, "WORKS WITH", new Vector2(o.X + 18, top + 6), Theme.InkSoft);
         var ly = top + 24;
         foreach (var c in all)
         {
@@ -407,30 +416,61 @@ public sealed partial class MainWindow : Window
 
     private int Sub(string id) => subTabs.TryGetValue(id, out var v) ? v : 0;
 
-    /// <summary>Draws the sub-tab pills at the top of the body and returns where the content starts.</summary>
+    /// <summary>In-page filters as small chips (0.9.99.25). Returns where the content starts.</summary>
     private Vector2 SubTabs(string id, string[] labels, Vector2 min, float width)
     {
         var dl = ImGui.GetWindowDrawList();
         var sel = Math.Clamp(Sub(id), 0, labels.Length - 1);
-        const float h = 30f;
+        const float h = 28f;
         var x = min.X;
         for (var i = 0; i < labels.Length; i++)
         {
             var size = Ui.Measure(fonts.Small, labels[i]);
-            var bw = size.X + 30;
+            var bw = size.X + 26;
             var p = new Vector2(x, min.Y);
             ImGui.SetCursorScreenPos(p);
             if (ImGui.InvisibleButton($"##sub{id}{i}", new Vector2(bw, h))) sel = i;
             var hov = ImGui.IsItemHovered();
             var on = sel == i;
-            dl.AddRectFilled(p, p + new Vector2(bw, h), Ui.U(on ? Theme.Rose : Theme.Paper, on ? 0.95f : hov ? 0.95f : 0.75f), h / 2);
-            dl.AddRect(p, p + new Vector2(bw, h), Ui.U(Theme.RoseDeep, on ? 0.7f : 0.3f), h / 2, ImDrawFlags.None, 1.2f);
-            Ui.Text(dl, fonts.Small, labels[i], p + new Vector2(bw / 2, h / 2), on ? Theme.Ink : hov ? Theme.RoseDeep : Theme.InkSoft, 0.5f, 0.5f);
-            x += bw + 8;
+            dl.AddRectFilled(p, p + new Vector2(bw, h), Ui.U(on ? Theme.Rose : hov ? Theme.Paper : Theme.CardBg), h / 2);
+            dl.AddRect(p, p + new Vector2(bw, h), Ui.U(on ? Theme.Darken(Theme.Rose, 0.08f) : Theme.Line), h / 2, ImDrawFlags.None, 1f);
+            Ui.Text(dl, fonts.Small, labels[i], p + new Vector2(bw / 2, h / 2), on ? Theme.CowInk : Theme.InkSoft, 0.5f, 0.5f);
+            x += bw + 6;
         }
 
         subTabs[id] = sel;
-        return new Vector2(min.X, min.Y + h + 10);
+        return new Vector2(min.X, min.Y + h + 12);
+    }
+
+    /// <summary>The page's one row of tabs (0.9.99.25): segments in a soft tray. Returns the picked index.</summary>
+    private int Segmented(string id, string[] labels, int sel, Vector2 at, out float right)
+    {
+        var dl = ImGui.GetWindowDrawList();
+        const float h = 32f, pad = 3f;
+        var widths = labels.Select(l => Ui.Measure(fonts.Small, l).X + 30).ToArray();
+        var total = widths.Sum() + pad * 2;
+        dl.AddRectFilled(at, at + new Vector2(total, h), Ui.U(Theme.Cream, 0.7f), 9);
+        var x = at.X + pad;
+        for (var i = 0; i < labels.Length; i++)
+        {
+            var p = new Vector2(x, at.Y + pad);
+            var sz = new Vector2(widths[i], h - pad * 2);
+            ImGui.SetCursorScreenPos(p);
+            if (ImGui.InvisibleButton($"##seg{id}{i}", sz)) sel = i;
+            var hov = ImGui.IsItemHovered();
+            if (i == sel)
+            {
+                dl.AddRectFilled(p, p + sz, Ui.U(Theme.CardBg), 7);
+                dl.AddRect(p, p + sz, Ui.U(Theme.Line), 7, ImDrawFlags.None, 1f);
+            }
+            else if (hov) dl.AddRectFilled(p, p + sz, Ui.U(Theme.CardBg, 0.5f), 7);
+
+            Ui.Text(dl, fonts.Small, labels[i], p + sz / 2, i == sel ? Theme.Ink : Theme.InkSoft, 0.5f, 0.5f);
+            x += widths[i];
+        }
+
+        right = at.X + total;
+        return sel;
     }
 
     /// <summary>A centered column at most maxWidth wide, for screens with one list.</summary>
@@ -471,11 +511,11 @@ public sealed partial class MainWindow : Window
     {
         var dl = ImGui.GetWindowDrawList();
         Ui.Card(dl, min, max, blue);
-        var inMin = min + new Vector2(28, 24);
-        var inMax = max - new Vector2(28, 24);
-        Ui.Eyebrow(dl, title, inMin, inMax.X - inMin.X, blue ? Theme.BlueDeep : Theme.RoseDeep);
-        ImGui.SetCursorScreenPos(inMin + new Vector2(0, 32));
-        var size = inMax - inMin - new Vector2(0, 32);
+        var inMin = min + new Vector2(20, 16);
+        var inMax = max - new Vector2(14, 12);
+        Ui.Eyebrow(dl, title, inMin, inMax.X - inMin.X);
+        ImGui.SetCursorScreenPos(inMin + new Vector2(0, 28));
+        var size = inMax - inMin - new Vector2(0, 28);
         if (size.X > 10 && size.Y > 10 && ImGui.BeginChild(id, size, false))
         {
             body(ImGui.GetContentRegionAvail().X);
@@ -567,7 +607,7 @@ public sealed partial class MainWindow : Window
             if (Ui.Button(b.Id, b.Label, new Vector2(widths[i], bh), b.Color, b.Enabled, b.Tip, pos[i])) clicked = i;
         }
 
-        dl.AddLine(new Vector2(p.X, bottom), new Vector2(p.X + width, bottom), Ui.U(Theme.RoseDeep, 0.15f), 1f);
+        dl.AddLine(new Vector2(p.X, bottom), new Vector2(p.X + width, bottom), Ui.U(Theme.Divider), 1f);
         ImGui.SetCursorScreenPos(new Vector2(p.X, bottom + 6));
         ImGui.Dummy(new Vector2(width, 1));
         return clicked;
@@ -623,7 +663,7 @@ public sealed partial class MainWindow : Window
         Gap(6);
         var dl = ImGui.GetWindowDrawList();
         Ui.Eyebrow(dl, text, ImGui.GetCursorScreenPos(), width, Theme.InkSoft);
-        Gap(28);
+        Gap(24);
     }
 
     private static string Mins(TimeSpan t) => t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes}m" : t.TotalMinutes >= 1 ? $"{t.Minutes}m {t.Seconds}s" : $"{Math.Max(0, t.Seconds)}s";
@@ -763,18 +803,18 @@ public sealed partial class MainWindow : Window
 
     private void DrawFarmBarn(Vector2 min, Vector2 max)
     {
-        var mid = (min.X + max.X) / 2;
-        Panel("##farmherd", min, new Vector2(mid - 7, max.Y), "Farm work", w =>
+        Flow("##farmbarn", min, max, new[]
         {
-            DrawFarmerButtons(w);
-            DrawCleanStalls(w);
-        }, true);
-        Panel("##farmwork", new Vector2(mid + 7, min.Y), max, G.IsFarmer ? $"Farmer level {G.FarmerLevel}" : "Your work", w =>
+            new Card("Farm work", w =>
+            {
+                DrawFarmerButtons(w);
+                DrawCleanStalls(w);
+            }),
+        }, new[]
         {
-            DrawFarmerTankSummary(w);
-            SubHeading("Today's goals", w);
-            DrawDaily(w);
-        }, true);
+            new Card(G.IsFarmer ? $"Farmer level {G.FarmerLevel}" : "Your work", DrawFarmerTankSummary),
+            new Card("Today's goals", DrawDaily),
+        }, -1);
     }
 
     private void DrawBottleCard(Vector2 min, Vector2 max)
@@ -1050,28 +1090,17 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>Care as one slim row of cards: drink, rest, then what you have to eat. More than fits: a card to open the Pantry.</summary>
-    private void DrawCareRow(Vector2 min, Vector2 max)
+    /// <summary>Care as a short list (0.9.99.25): drink, the milk cooler, then what you have to eat, each with its button.</summary>
+    private void DrawCareList(float width)
     {
-        var dl = ImGui.GetWindowDrawList();
-        Ui.Card(dl, min, max);
-        var inMin = min + new Vector2(22, 16);
-        var width = max.X - min.X - 44;
-        Ui.Eyebrow(dl, "Care", inMin, width, Theme.RoseDeep);
         var problem = G.CareProblem();
         if (problem != null)
         {
             // The first sentence, in full (the rest when you hover it)
             var first = problem.Contains(". ") ? problem[..(problem.IndexOf(". ", StringComparison.Ordinal) + 1)] : problem;
-            var lines = WrapText(first, width * 0.62f);
-            var lh = Ui.Measure(fonts.Small, "Ag").Y;
-            for (var li = 0; li < lines.Count; li++)
-            {
-                var lw = Ui.Measure(fonts.Small, lines[li]).X;
-                Ui.Text(dl, fonts.Small, lines[li], new Vector2(inMin.X + width - lw, inMin.Y + 1 - (lines.Count - 1) * lh + li * lh), Theme.RoseDeep);
-            }
-
-            if (ImGui.IsMouseHoveringRect(new Vector2(inMin.X + width * 0.38f, inMin.Y - lh * lines.Count), new Vector2(inMin.X + width, inMin.Y + lh)))
-                ImGui.SetTooltip(problem);
+            Ui.Wrapped(first, Theme.RoseDeep, width);
+            if (ImGui.IsItemHovered() && first != problem) ImGui.SetTooltip(problem);
+            Gap(4);
         }
 
         var ok = problem == null;
@@ -1111,58 +1140,18 @@ public sealed partial class MainWindow : Window
         if (cells.Count == 1)
             cells.Add(("##careshop", "clover", "No treats", G.Networked ? "Buy treats in the Shop" : "Buy feed in the Shop", "Shop", "cream", true, G.Networked ? "Buy treats and tonics. Farmers feed you from the dairy's feed bin." : "Buy feed and treats.", () => tab = TabShop));
 
-        const float cellGap = 10f, cellH = 56f;
-        // Cards down to 175 px wide, so a small window still fits three (Drink, the milk cooler, then the rest)
-        var fits = Math.Clamp((int)((width + cellGap) / (175 + cellGap)), 2, 6);
-        var more = cells.Count > fits ? cells.Count - (fits - 1) : 0;
-        // Only two fit: keep the two free ones (Drink and the milk cooler) over a "more in your pantry" card
-        if (more > 0 && fits == 2 && cells.Count > 1 && cells[1].Id == "##cooler")
+        // Drink and the milk cooler, then up to four things to eat; the rest are in the Pantry
+        const int showFood = 4;
+        var free = cells.Count(c => c.Id is "##drink" or "##cooler");
+        var more = Math.Max(0, cells.Count - free - showFood);
+        foreach (var c in cells.Take(free + showFood))
         {
-            cells.RemoveRange(2, cells.Count - 2);
-            more = 0;
+            var btns = c.Btn.Length > 0 ? new[] { new Btn(c.Id, c.Btn, c.Color, c.Enabled, c.Tip, 92) } : Array.Empty<Btn>();
+            if (ListRow(Ico(c.Icon, c.Enabled ? 1f : 0.65f), c.Title, Theme.Ink, new[] { new Line(c.Sub, Theme.InkSoft) }, btns, width) == 0) c.Act();
         }
 
-        var perRow = more > 0 ? fits : Math.Min(fits, Math.Max(cells.Count, 3));   // at least three across, so a short row doesn't stretch
-        var shown = more > 0 ? perRow - 1 : cells.Count;
-        var cellW = (width - cellGap * (perRow - 1)) / perRow;
-        var y = inMin.Y + 30;
-        for (var i = 0; i < perRow; i++)
-        {
-            var c0 = new Vector2(inMin.X + i * (cellW + cellGap), y);
-            var c1 = c0 + new Vector2(cellW, cellH);
-            if (i >= shown && more == 0) break;
-            dl.AddRectFilled(c0, c1, Ui.U(Theme.Paper, 0.95f), 8);
-            dl.AddRect(c0, c1, Ui.U(Theme.RoseDeep, 0.18f), 8, ImDrawFlags.None, 1f);
-            var midY = c0.Y + cellH / 2;
-            if (i < shown)
-            {
-                var c = cells[i];
-                Ui.Icon(dl, c.Icon, new Vector2(c0.X + 24, midY), 15, c.Enabled ? 1f : 0.65f);
-                // A cell with no button (Comfy: it happens by itself) uses the whole width for its text
-                var bw = c.Btn.Length > 0 ? Math.Max(62f, Ui.Measure(fonts.Label, c.Btn.ToUpperInvariant()).X + 26) : 0f;
-                if (bw > 0 && Ui.Button(c.Id, c.Btn, new Vector2(bw, 28), c.Color, c.Enabled, c.Tip, new Vector2(c1.X - bw - 10, midY - 14))) c.Act();
-                var tw = c1.X - (bw > 0 ? bw + 18 : 12) - (c0.X + 46);
-                var titleH = Ui.Measure(fonts.Label, "A").Y;
-                var subH = Ui.Measure(fonts.Small, "Ag").Y;
-                var subLines = WrapText(c.Sub, tw);
-                var shownLines = Math.Min(2, subLines.Count);
-                var ty = midY - (titleH + subH * shownLines + 2) / 2;
-                Ui.Text(dl, fonts.Label, c.Title.ToUpperInvariant(), new Vector2(c0.X + 46, ty), Theme.Ink);
-                for (var li = 0; li < shownLines; li++)
-                    Ui.Text(dl, fonts.Small, li == 1 && subLines.Count > 2 ? string.Join(" ", subLines.Skip(1)) : subLines[li], new Vector2(c0.X + 46, ty + titleH + 2 + li * subH), Theme.InkSoft);
-                if (ImGui.IsMouseHoveringRect(c0, new Vector2(c1.X - (bw > 0 ? bw + 14 : 0), c1.Y))) ImGui.SetTooltip($"{c.Title}: {c.Sub}");
-            }
-            else
-            {
-                // More than fits: the rest are in the Pantry
-                Ui.Icon(dl, "hay", new Vector2(c0.X + 24, midY), 15);
-                var titleH = Ui.Measure(fonts.Label, "A").Y;
-                var ty = midY - (titleH + Ui.Measure(fonts.Small, "Ag").Y + 2) / 2;
-                Ui.Text(dl, fonts.Label, $"{more} MORE", new Vector2(c0.X + 46, ty), Theme.Ink);
-                Ui.Text(dl, fonts.Small, "in your pantry", new Vector2(c0.X + 46, ty + titleH + 2), Theme.InkSoft);
-                if (Ui.Button("##caremore", "Pantry", new Vector2(80, 28), "cream", true, "Everything you have to eat and drink.", new Vector2(c1.X - 90, midY - 14))) tab = TabPantry;
-            }
-        }
+        if (more > 0 && Row("##caremore", "hay", $"{more} more to eat", "in your pantry", "Pantry", "cream", true, "Everything you have to eat and drink.", width))
+            tab = TabPantry;
     }
 
     /// <summary>Shortens text with "..." to fit a width.</summary>
@@ -1395,21 +1384,14 @@ public sealed partial class MainWindow : Window
 
     private void DrawCreamery(Vector2 min, Vector2 max)
     {
-        // The seed market is for every member (owners buy and sell; others can see it)
-        var labels = new List<string> { "Your pay" };
-        if (G.CanCarry && G.Networked) labels.Add("Deliveries");
-        if (G.Networked && F.NetMember != null) labels.Add("Seed market");
-        if (G.Networked) labels.Add("Breeding season");
-        min.Y = DrawTiles(min, max.X, CreameryTiles());
-        var top = SubTabs("creamery", labels.ToArray(), min, max.X - min.X);
-        var (cmin, cmax) = Column(top, max, 760);
-        var pick = labels[Math.Clamp(Sub("creamery"), 0, labels.Count - 1)];
-        switch (pick)
+        // 0.9.99.25: each Creamery page is a Market tab of its own (the seed market is for every member)
+        var side = new[] { new Card("", w => StatList(CreameryTiles(), w)) };
+        switch (tab)
         {
-            case "Deliveries": Panel("##netorders", cmin, cmax, "Deliveries to other dairies", DrawNetOrders, true); return;
-            case "Seed market": Panel("##seedmarket", cmin, cmax, "Seed market", DrawSeedMarket, true); return;
-            case "Breeding season": Panel("##season", cmin, cmax, "Breeding season", DrawSeason, true); return;
-            default: Panel("##pay", cmin, cmax, "Your pay", DrawPay); return;
+            case TabDeliveries: Flow("##netorders", min, max, new[] { new Card("Deliveries to other dairies", DrawNetOrders) }, side, 300); return;
+            case TabSeedMarket: Flow("##seedmarket", min, max, new[] { new Card("Seed market", DrawSeedMarket) }, side, 300); return;
+            case TabSeason: Flow("##season", min, max, new[] { new Card("Breeding season", DrawSeason) }, side, 300); return;
+            default: Flow("##pay", min, max, new[] { new Card("Your pay", DrawPay) }, side, 300); return;
         }
     }
 
@@ -1617,22 +1599,18 @@ public sealed partial class MainWindow : Window
 
     private void DrawShop(Vector2 min, Vector2 max)
     {
-        min.Y = DrawTiles(min, max.X, ShopTiles());
         var sub = SubTabs("shop", G.CanCarry ? new[] { "Feed & treats", "Level rewards", "Farmer tank" } : new[] { "Feed & treats", "Level rewards" }, min, max.X - min.X);
-        var mid = (min.X + max.X) / 2;
+        var side = new[] { new Card("", w => StatList(ShopTiles(), w)) };
         switch (Sub("shop"))
         {
             case 0:
-                Panel("##feedshop", sub, new Vector2(mid - 7, max.Y), "Feed", w => DrawFeedShop(w, false));
-                Panel("##treatshop", new Vector2(mid + 7, sub.Y), max, "Quality treats", w => DrawFeedShop(w, true), true);
+                Flow("##shopfeed", sub, max, new[] { new Card("Feed", w => DrawFeedShop(w, false)), new Card("Quality treats", w => DrawFeedShop(w, true)) }, side, 300);
                 break;
             case 1:
-                Panel("##rewards", sub, new Vector2(mid - 7, max.Y), "Rewards by level", DrawLevelRewards);
-                Panel("##bottlenow", new Vector2(mid + 7, sub.Y), max, "Your bottles now", DrawBottleSummary, true);
+                Flow("##shoprewards", sub, max, new[] { new Card("Rewards by level", DrawLevelRewards) }, new[] { side[0], new Card("Your bottles now", DrawBottleSummary) }, 300);
                 break;
             default:
-                Panel("##tankshop", sub, new Vector2(mid - 7, max.Y), "Farmer tank", DrawFarmerTankShop);
-                Panel("##tanknow", new Vector2(mid + 7, sub.Y), max, "What you carry now", DrawFarmerTankSummary, true);
+                Flow("##shoptank", sub, max, new[] { new Card("Farmer tank", DrawFarmerTankShop) }, new[] { side[0], new Card("What you carry now", DrawFarmerTankSummary) }, 300);
                 break;
         }
     }
@@ -1854,20 +1832,18 @@ public sealed partial class MainWindow : Window
         }
 
         var top = SubTabs("dairylocal", new[] { "Overview", "Stalls", "Farmhands" }, min, max.X - min.X);
-        var mid = (min.X + max.X) / 2;
         switch (Sub("dairylocal"))
         {
             case 0:
-                var (cmin, cmax) = Column(top, max, 760);
-                Panel("##place", cmin, cmax, "Your dairy", DrawPlace);
+                var (cmin, cmax) = Column(top, max, 820);
+                Flow("##place", cmin, cmax, new[] { new Card("Your dairy", DrawPlace) });
                 break;
             case 1:
-                Panel("##stalls", top, new Vector2(mid - 7, max.Y), "Stalls", DrawStalls);
-                Panel("##stallups", new Vector2(mid + 7, top.Y), max, "Stall upgrades", DrawStallUpgrades, true);
+                Flow("##stalls", top, max, new[] { new Card("Stalls", DrawStalls) }, new[] { new Card("Stall upgrades", DrawStallUpgrades) }, 360);
                 break;
             default:
-                var (fmin, fmax) = Column(top, max, 760);
-                Panel("##hands", fmin, fmax, "Farmhands", DrawFarmhands, true);
+                var (fmin, fmax) = Column(top, max, 820);
+                Flow("##hands", fmin, fmax, new[] { new Card("Farmhands", DrawFarmhands) });
                 break;
         }
     }
@@ -2086,12 +2062,9 @@ public sealed partial class MainWindow : Window
     private void DrawProgress(Vector2 min, Vector2 max)
     {
         // Your levels down the left; Today and Awards wide on the right, one above the other, so their text fits on a line
-        min.Y = DrawTiles(min, max.X, ProgressTiles());
-        var leftW = Math.Clamp((max.X - min.X) * 0.34f, 300f, 400f);
-        Panel("##level", min, new Vector2(min.X + leftW, max.Y), "Your levels", DrawLevelsSummary);
-        var midY = min.Y + (max.Y - min.Y) * 0.5f;
-        Panel("##daily", new Vector2(min.X + leftW + 14, min.Y), new Vector2(max.X, midY - 7), "Today", DrawDaily, true);
-        Panel("##awards", new Vector2(min.X + leftW + 14, midY + 7), max, "Awards", DrawAwards);
+        // Today's goals and awards wide in the main column; your levels at the side
+        Flow("##progress", min, max, new[] { new Card("", w => StatStrip(ProgressTiles(), w)), new Card("Today's goals", DrawDaily), new Card("Awards", DrawAwards) },
+            new[] { new Card("Your levels", DrawLevelsSummary) }, 380);
     }
 
     /// <summary>A small level line for one role (each role levels on its own).</summary>
@@ -2225,9 +2198,7 @@ public sealed partial class MainWindow : Window
 
     private void DrawSettings(Vector2 min, Vector2 max)
     {
-        var mid = (min.X + max.X) / 2;
-        Panel("##prefs", min, new Vector2(mid - 7, max.Y), "Settings", DrawPrefs);
-        Panel("##dev", new Vector2(mid + 7, min.Y), max, G.Dev ? "Developer" : "Help", DrawDev, true);
+        Flow("##settings", min, max, new[] { new Card("Settings", DrawPrefs) }, new[] { new Card(G.Dev ? "Developer" : "Help", DrawDev) }, -1);
     }
 
     private void DrawPrefs(float width)

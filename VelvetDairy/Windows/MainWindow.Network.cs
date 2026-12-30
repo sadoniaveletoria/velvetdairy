@@ -57,10 +57,9 @@ public sealed partial class MainWindow
     private void DrawNetwork(Vector2 min, Vector2 max)
     {
         G.Net.WantDirectory = true;
-        min.Y = DrawTiles(min, max.X, NetworkTiles());
-        var split = min.X + (max.X - min.X) * 0.62f;
-        Panel("##directory", min, new Vector2(split - 7, max.Y), "Dairies on the network", DrawDirectory);
-        Panel("##netstatus", new Vector2(split + 7, min.Y), max, "Network", DrawNetStatus, true);
+
+        Flow("##dairies", min, max, new[] { new Card("Dairies on the network", DrawDirectory) },
+            new[] { new Card("", w => StatList(NetworkTiles(), w)), new Card("Network", DrawNetStatus) }, 400);
     }
 
     private Tile[] NetworkTiles()
@@ -347,45 +346,46 @@ public sealed partial class MainWindow
         var m = F.NetMember;
         if (m == null)
         {
-            var (a, b) = Column(min, max, 760);
-            Panel("##netplace", a, b, "Your dairy", DrawNetPlace);
+            var (a, b) = Column(min, max, 820);
+            Flow("##netplace", a, b, new[] { new Card("Your dairy", DrawNetPlace) });
             return;
         }
 
         var labels = m.IsOwner ? new[] { "Overview", "Contract", "Stalls", "Feed & pump", "Listing" } : new[] { "Overview", "Contract", "Stalls", "Feed & pump" };
         var top = SubTabs("dairynet", labels, min, max.X - min.X);
-        var mid = (min.X + max.X) / 2;
         switch (Sub("dairynet"))
         {
             case 0:
                 DrawDairyOverview(top, max);
                 break;
             case 1:
-                Panel("##contract", top, new Vector2(mid - 7, max.Y), "This week's creamery contract", DrawContract);
-                Panel("##contractship", new Vector2(mid + 7, top.Y), max, "Deliver to the Grand Creamery", DrawContractShip, true);
+                Flow("##contract", top, max, new[] { new Card("This week's creamery contract", DrawContract) }, new[] { new Card("Deliver to the Grand Creamery", DrawContractShip) }, -1);
                 break;
             case 2:
-                Panel("##stalls", top, new Vector2(mid - 7, max.Y), "Stalls", DrawStalls);
-                Panel("##stallside", new Vector2(mid + 7, top.Y), max, G.IsOwner ? "Stall upgrades" : "Hand milking", w =>
+                Flow("##stalls", top, max, new[] { new Card("Stalls", DrawStalls) }, new[]
                 {
-                    if (G.IsOwner) DrawStallUpgrades(w);
-                    else Ui.Wrapped("Cows: your milking emotes are on Today > Cow. Farmers: the dairy's cows and the emotes that milk them are in Herd Care (HUD).", Theme.InkSoft, w);
-                }, true);
+                    new Card(G.IsOwner ? "Stall upgrades" : "Hand milking", w =>
+                    {
+                        if (G.IsOwner) DrawStallUpgrades(w);
+                        else Ui.Wrapped("Cows: your milking emotes are on Today > Cow. Farmers: the dairy's cows and the emotes that milk them are in Herd Care (HUD).", Theme.InkSoft, w);
+                    }),
+                }, 360);
                 break;
             case 3:
-                Panel("##feedbin", top, new Vector2(mid - 7, max.Y), "Feed bin", DrawFeedBin);
-                Panel("##pump", new Vector2(mid + 7, top.Y), max, "Velvet pump", DrawPump, true);
+                Flow("##feedpump", top, max, new[] { new Card("Feed bin", DrawFeedBin) }, new[] { new Card("Velvet pump", DrawPump) }, -1);
                 break;
             default:
-                var (lmin, lmax) = Column(top, max, 760);
-                Panel("##listing", lmin, lmax, "Listing", w =>
+                var (lmin, lmax) = Column(top, max, 820);
+                Flow("##listing", lmin, lmax, new[]
                 {
-                    DrawRegisterForm(w, true);
-                    Gap(10);
-                    SubHeading("Close the dairy", w);
-                    Ui.Wrapped("Removes your dairy from the network. Members are told, and its stalls, fund, tank and orders go away.", Theme.InkSoft, w);
-                    if (Ui.Button("##closedairy", "Close dairy", new Vector2(150, 30), "cream", ImGui.GetIO().KeyShift, "Hold Shift and click."))
-                        G.CloseDairy();
+                    new Card("Listing", w => DrawRegisterForm(w, true)),
+                    new Card("Close the dairy", w =>
+                    {
+                        Ui.Wrapped("Removes your dairy from the network. Members are told, and its stalls, fund, tank and orders go away.", Theme.InkSoft, w);
+                        Gap(4);
+                        if (Ui.Button("##closedairy", "Close dairy", new Vector2(150, 30), "cream", ImGui.GetIO().KeyShift, "Hold Shift and click."))
+                            G.CloseDairy();
+                    }),
                 });
                 break;
         }
