@@ -65,6 +65,13 @@ public sealed class SlappyGrabbyLink
     /// <summary>Is one of Slappy &amp; Grabby's going right now between you and the character at that object table index?</summary>
     public bool LiveWith(int other) => other > 0 && Try(() => livePairs.InvokeFunc().Any(p => p.Item1 == other || p.Item2 == other), false);
 
+    /// <summary>
+    /// Is the character at that index stroking you in Slappy &amp; Grabby right now (your shaft in their hand, started by
+    /// either of you, any way)? That's a hand milking of your seed by itself: no emote needed.
+    /// </summary>
+    public bool StrokedBy(int other) => other > 0 && Try(() => livePairs.InvokeFunc().Any(p =>
+        p.Item3 is 3 or RightHand && ((p.Item1 == 0 && p.Item2 == other) || (p.Item1 == other && p.Item2 == 0))), false);
+
     public void EndStroke(int farmer) => Try(() => liveEnd.InvokeFunc(farmer, RightHand, false), false);
 
     /// <summary>A cow: the farmer's hands milk both breasts. Why not, or "" (started, or asked).</summary>

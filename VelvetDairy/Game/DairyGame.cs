@@ -1677,12 +1677,21 @@ public sealed partial class DairyGame
     }
 
     /// <summary>Starts a hand milking. It only moves while the farmhand does one of the milking emotes on you.</summary>
-    public bool StartHand(Farmhand fh)
+    public bool StartHand(Farmhand fh, bool fromSlappy = false)
     {
         if (Active != null) return false;
         var p = HandProblem(fh);
         if (p != null) return Fail(p);
         Begin(SessionKind.Hand, null, fh);
+        if (fromSlappy)
+        {
+            // Slappy & Grabby's stroke is already going: nothing to start; it's stopped when you're empty
+            if (HandObject(fh) is { } o) slappyOn = (o.ObjectIndex, false);
+            if (Networked) Net.Poke();
+            Say($"{fh.Name} is milking your seed with their hand (Slappy & Grabby).", 1);
+            return true;
+        }
+
         slappyPending = true;
         // Tell the server now, so the farmer's plugin sees the milking has started
         if (Networked) Net.Poke();
@@ -2946,15 +2955,18 @@ public sealed partial class DairyGame
     }
 
     /// <summary>A farmer milking you: holding the loop close by, and they pressed Milk on you.</summary>
-    private bool MilkingMe(Farmhand f, FarmhandSight s) => (Milking(s) || SlappyMilking(f, s)) && PressedMilkOnMe(f);
+    private bool MilkingMe(Farmhand f, FarmhandSight s) => (Milking(s) && PressedMilkOnMe(f)) || SlappyStroking(f, s);
 
     /// <summary>
-    /// While Slappy &amp; Grabby's animation is going between you and this farmer, they don't hold their milking emote
-    /// (their plugin stops it so it doesn't fight the animation): close by and targeting you is enough.
+    /// A farmer stroking you in Slappy &amp; Grabby (your shaft in their hand) milks your seed by itself: no Milk button and
+    /// no emote. Slappy &amp; Grabby's own consent (pairs, and its asking) is the yes. Bulls only, with the setting on.
     /// </summary>
-    private bool SlappyMilking(Farmhand f, FarmhandSight s) =>
-        slappyOn is { } on && s.Present && s.Distance <= HandRange && (!HandNeedsTarget || s.TargetingYou)
-        && HandObject(f) is { } o && o.ObjectIndex == on.Farmer && Slappy.LiveWith(on.Farmer);
+    private bool SlappyStroking(Farmhand f, FarmhandSight s) =>
+        F.SlappyGrabby && ProducesSeed && !f.IsTest && s.Present && s.Distance <= SlappyRange
+        && HandObject(f) is { } o && Slappy.StrokedBy(o.ObjectIndex);
+
+    /// <summary>Slappy &amp; Grabby keeps you in reach of each other's hands; a little slack for its poses.</summary>
+    private const float SlappyRange = 5f;
 
     /// <summary>A farmer close by, targeting you, who pressed Milk on you (they wait for your Allow before the emote).</summary>
     private bool AskingMe(Farmhand f) => Sight(f) is { Present: true, TargetingYou: true } s && s.Distance <= HandRange && PressedMilkOnMe(f);
@@ -3001,6 +3013,26 @@ public sealed partial class DairyGame
         // A farmer close by and targeting you may be grooming or milking you: check in with the server sooner
         if (Networked && Farmhands.Any(f => !f.IsTest && Sight(f) is { Present: true, TargetingYou: true } s && s.Distance <= HandRange))
             Net.BeatWithin(Active != null ? 5 : 10);   // being milked: the farmer sees your milk go down sooner
+
+        // A farmer of your dairy (or one you're visiting) stroking you in Slappy & Grabby: that's hand milking your seed
+        if (Active == null && Networked && Producer)
+            foreach (var f in Farmhands.Where(f => !f.IsTest))
+            {
+                if (!SlappyStroking(f, Sight(f))) continue;
+                var why = HandProblem(f);
+                if (why != null)
+                {
+                    if (now >= nextHandHint)
+                    {
+                        nextHandHint = now + 20;
+                        Say($"{f.Name} is stroking you, but: {why}", 2);
+                    }
+
+                    continue;
+                }
+
+                if (StartHand(f, fromSlappy: true)) return;
+            }
 
         // "Farmers can start milking me without asking" is off: a farmer pressing Milk on you asks first (a pop-up)
         if (MilkAsk is { } asking && (Active != null || !AskingMe(asking) || HandProblem(asking) != null)) MilkAsk = null;

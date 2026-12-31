@@ -1182,8 +1182,11 @@ public sealed partial class MainWindow : Window
         }
 
         var b = F.SlappyGrabby;
-        if (ImGui.Checkbox("Bull: a stroke in the farmer's hand when they hand milk your seed", ref b)) { F.SlappyGrabby = b; changed = true; }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("Slappy & Grabby asks the farmer first, its own way. It ends when the milking does."));
+        if (ImGui.Checkbox("Bull: a farmer stroking you in Slappy & Grabby milks your seed", ref b)) { F.SlappyGrabby = b; changed = true; }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(Units.Text("A farmer of your dairy (or of the public dairy you're visiting) strokes you with Slappy & Grabby: that's a hand milking by itself, "
+                                        + "no Milk button and no emote. It ends when you're empty or the stroke stops. A farmer who presses Milk on you starts the stroke too "
+                                        + "(Slappy & Grabby asks them first) and their emote stops once it's going."));
         b = F.SlappyCow;
         var milkReady = sg.HasMilk;
         if (ImGui.Checkbox(milkReady ? "Cow: their milking when a farmer hand milks you" : "Cow: their milking when a farmer hand milks you (coming: waiting on Slappy & Grabby)", ref b))
