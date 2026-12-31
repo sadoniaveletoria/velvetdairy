@@ -1162,6 +1162,52 @@ public sealed partial class MainWindow : Window
             tab = TabPantry;
     }
 
+    /// <summary>
+    /// Slappy &amp; Grabby during hand milking: whether it's ready, and the cow and bull animations as separate settings,
+    /// with a choice for players who are both (one hand milking collects milk and seed together, so it plays one of them).
+    /// </summary>
+    private void DrawSlappySettings(float w, ref bool changed)
+    {
+        SubHeading("Slappy & Grabby (hand milking)", w);
+        var sg = G.Slappy;
+        var (state, col) = !sg.Installed ? ("Not installed. Copy its repository link and add it in /xlsettings > Experimental > Custom Plugin Repositories.", Theme.InkSoft)
+            : !sg.Enabled ? ("Installed, but switched off in Slappy & Grabby.", Theme.Warn)
+            : !sg.DpsOn ? ("Installed, but its DPS is off. Turn DPS on in Slappy & Grabby (/slappy).", Theme.Warn)
+            : ("Ready. The farmer needs it too, and you have to be pairs in Slappy & Grabby.", Theme.SageDeep);
+        Ui.Wrapped(state, col, w);
+        if (!sg.Installed && Ui.Button("##sgrepo", "Copy its repository link", new Vector2(220, 30), "blue", true, SlappyGrabbyLink.Repo))
+        {
+            ImGui.SetClipboardText(SlappyGrabbyLink.Repo);
+            G.Notify("Copied the Slappy & Grabby repository link. Add it in /xlsettings > Experimental > Custom Plugin Repositories.", 1);
+        }
+
+        var b = F.SlappyGrabby;
+        if (ImGui.Checkbox("Bull: a stroke in the farmer's hand when they hand milk your seed", ref b)) { F.SlappyGrabby = b; changed = true; }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("Slappy & Grabby asks the farmer first, its own way. It ends when the milking does."));
+        b = F.SlappyCow;
+        var milkReady = sg.HasMilk;
+        if (ImGui.Checkbox(milkReady ? "Cow: their milking when a farmer hand milks you" : "Cow: their milking when a farmer hand milks you (coming: waiting on Slappy & Grabby)", ref b))
+        {
+            F.SlappyCow = b;
+            changed = true;
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(Units.Text(milkReady ? "Slappy & Grabby asks the farmer first, its own way. It ends when the milking does."
+                : "Slappy & Grabby can't start its milking from other plugins yet. This turns on by itself once it can."));
+
+        // Both roles: one hand milking gets your milk and seed together, so pick which animation it plays
+        if (G.IsCow && G.IsBull)
+        {
+            ImGui.TextColored(Theme.Ink, "You're a cow and a bull. Hand milking plays:");
+            if (ImGui.RadioButton("The cow's milking##sgboth", F.SlappyBoth != "bull")) { F.SlappyBoth = "cow"; changed = true; }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(Units.Text(milkReady ? "Slappy & Grabby's milking." : "Until Slappy & Grabby's milking is ready, you get the bull's stroke instead."));
+            ImGui.SameLine();
+            if (ImGui.RadioButton("The bull's stroke##sgboth", F.SlappyBoth == "bull")) { F.SlappyBoth = "bull"; changed = true; }
+        }
+    }
+
     /// <summary>Shortens text with "..." to fit a width.</summary>
     /// <summary>A line of coloured text that wraps at the panel's edge instead of running off it.</summary>
     /// <summary>Text that wraps at the column pushed around it (TextLine wraps at the window's edge instead).</summary>
@@ -2245,12 +2291,7 @@ public sealed partial class MainWindow : Window
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(Units.Text("A scan shows your milk and seed, what's speeding them up, your bred bonus, pregnancy and when you can be bred again."));
 
-        b = F.SlappyGrabby;
-        if (ImGui.Checkbox("Hand milking plays Slappy & Grabby's animations", ref b)) { F.SlappyGrabby = b; changed = true; }
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(Units.Text("When a farmer hand-milks you and you both have Slappy & Grabby (as pairs, with DPS on): a bull gets a stroke in the farmer's hand. "
-                                        + "Cows get Slappy & Grabby's milking once it lets other plugins start it. Slappy & Grabby asks the farmer first, its own way."
-                                        + (G.Slappy.Available ? "" : " (Slappy & Grabby isn't installed or is switched off.)")));
+        DrawSlappySettings(width, ref changed);
 
         // Milkers Stats, the website: link this character to your Discord account to see "My stats" there
         if (F.NetEnabled)

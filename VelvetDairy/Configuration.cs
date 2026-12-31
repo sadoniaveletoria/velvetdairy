@@ -117,7 +117,9 @@ public class FarmSave
     public List<Farmhand>? Farmhands { get; set; }
     public List<string>? HandEmotes { get; set; }     // emote commands a farmhand uses to milk you
     public bool AutoHand { get; set; } = true;
-    public bool SlappyGrabby { get; set; } = true;    // hand milking plays Slappy & Grabby's animations (when both have it and are pairs)
+    public bool SlappyGrabby { get; set; } = true;    // bull: hand milking your seed plays Slappy & Grabby's stroke (when both have it and are pairs)
+    public bool SlappyCow { get; set; } = true;       // cow: hand milking plays Slappy & Grabby's milking (once it lets other plugins start it)
+    public string SlappyBoth { get; set; } = "cow";   // a cow and a bull: "cow" (milking; the stroke until milking is available) or "bull" (the stroke)
     public int LevelCurve { get; set; }               // 1: xp is on the 0.9.99.22 level curve (older saves are moved to it once)
     public string ScanAllow { get; set; } = "anyone";   // who can scan you: anyone, dairy (your dairy only) or nobody
     public string MilkModDir { get; set; } = "";      // farmer: Penumbra mod switched on only while you milk (e.g. one that turns /beesknees into a massage)

@@ -30,6 +30,8 @@ public sealed class Companions
             new("Cummy", "creampies, so Corruption can get a cow pregnant", CummyCanCreampie(),
                 "https://raw.githubusercontent.com/RaylaPetal/cummy/main/repo.json", "https://github.com/RaylaPetal/cummy"),
             new("Lifestream", "Visit travels straight to a dairy", Lifestream.Installed),
+            new("Slappy & Grabby", "hand milking animations (a bull's stroke now, a cow's milking when it's ready)", plugin.Slappy.Installed,
+                SlappyGrabbyLink.Repo, SlappyGrabbyLink.Page),
         };
         return list;
     }

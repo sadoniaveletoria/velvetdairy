@@ -23,6 +23,11 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.29", "Slappy & Grabby settings", new[]
+        {
+            "Slappy & Grabby is in the \"Works with\" list (and the helper notice), with its repository link.",
+            "Settings > Slappy & Grabby: whether it's ready, a setting for bulls (the stroke) and one for cows (the milking). If you're a cow and a bull, pick which one hand milking plays.",
+        }),
         new("0.9.99.28", "A new layout for the main window", new[]
         {
             "The main window keeps its paper cards, colours and wallpaper, with a new layout: a slim header with your dairy, role chips, the week's contract, who's online and your coins, and a wider sidebar.",

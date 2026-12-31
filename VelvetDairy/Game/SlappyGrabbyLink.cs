@@ -36,6 +36,19 @@ public sealed class SlappyGrabbyLink
         milkEnd = pi.GetIpcSubscriber<int, bool>("GrabbySlappy.Milk.Live.End");
     }
 
+    /// <summary>Its custom repository (for the "Works with" list and the helper notice).</summary>
+    public const string Repo = "https://raw.githubusercontent.com/CandyAppleUwU/SlappyGrabby/main/repo.json";
+    public const string Page = "https://github.com/CandyAppleUwU/SlappyGrabby";
+
+    /// <summary>Slappy &amp; Grabby is installed and loaded (a version with the plugin API we use).</summary>
+    public bool Installed => Try(() => apiVersion.InvokeFunc() >= 2, false);
+
+    /// <summary>Switched on in Slappy &amp; Grabby (its own setting).</summary>
+    public bool Enabled => Try(() => isEnabled.InvokeFunc(), false);
+
+    /// <summary>Its DPS is on (needed for the stroke).</summary>
+    public bool DpsOn => Try(() => dpsOn.InvokeFunc(), false);
+
     /// <summary>Slappy &amp; Grabby is installed, switched on, with its DPS on.</summary>
     public bool Available => Try(() => apiVersion.InvokeFunc() >= 2 && isEnabled.InvokeFunc() && dpsOn.InvokeFunc(), false);
 

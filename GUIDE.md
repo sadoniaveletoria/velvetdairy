@@ -461,7 +461,13 @@ After **12 hours of making milk in one day** you're tired: milk (and seed) comes
 
 ## Slappy & Grabby
 
-If you and the farmer milking you by hand both have the **Slappy & Grabby** plugin (added as pairs there, with its DPS on), hand milking plays its animations: a **bull** gets a stroke in the farmer's hand. **Cows** get Slappy & Grabby's milking as soon as it lets other plugins start it. Slappy & Grabby asks the farmer first, its own way, and leaves Lalafell out. Turn it off in Settings: *Hand milking plays Slappy & Grabby's animations*.
+If you and the farmer milking you by hand both have the [Slappy & Grabby](https://github.com/CandyAppleUwU/SlappyGrabby) plugin (added as pairs there, with its DPS on), hand milking plays its animations: a **bull** gets a stroke in the farmer's hand. **Cows** get Slappy & Grabby's milking as soon as it lets other plugins start it. Slappy & Grabby asks the farmer first, its own way, and leaves Lalafell out.
+
+Its repository link for /xlsettings > Experimental > Custom Plugin Repositories is `https://raw.githubusercontent.com/CandyAppleUwU/SlappyGrabby/main/repo.json` (Settings in the plugin can copy it for you).
+
+**Settings > Slappy & Grabby** shows whether it's ready and has one setting for bulls (the stroke) and one for cows (the milking). If you're **both a cow and a bull**, one hand milking gets your milk and seed together, so you pick which animation it plays: the cow's milking (the bull's stroke until the milking is ready) or the bull's stroke.
+
+To try it: both of you need Slappy & Grabby installed and switched on, with DPS on, and to be pairs in it. Then the farmer hand milks you (Herd). Slappy & Grabby asks the farmer, and the animation runs until the milking ends. The test farmhand can't play it, since it isn't a real character.
 
 ## Milkers Stats: the website
 

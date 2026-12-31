@@ -1953,11 +1953,17 @@ public sealed partial class DairyGame
 
         if (!slappyPending || Active is not { Kind: SessionKind.Hand, Hand: { } fh }) return;
         slappyPending = false;
-        if (!F.SlappyGrabby || fh.IsTest || !Slappy.Available || HandObject(fh) is not { } farmer) return;
-        // A cow (a cow who's also a bull too) gets the milking; a bull who isn't a cow, the stroke
-        var milk = ProducesMilk;
-        if (milk && !Slappy.HasMilk) return;   // not until Slappy & Grabby lets other plugins start its milking
-        if (!milk && !ProducesSeed) return;
+        if (fh.IsTest || !Slappy.Available || HandObject(fh) is not { } farmer) return;
+        // Which animation: a cow gets the milking, a bull the stroke; someone who's both picks one in Settings
+        // (the milking falls back to the stroke while Slappy & Grabby can't start its milking for other plugins)
+        var cow = ProducesMilk && F.SlappyCow;
+        var bull = ProducesSeed && F.SlappyGrabby;
+        bool milk;
+        if (cow && bull) milk = F.SlappyBoth != "bull" && Slappy.HasMilk;
+        else if (cow) milk = true;
+        else if (bull) milk = false;
+        else return;
+        if (milk && !Slappy.HasMilk) return;   // a cow only: nothing until Slappy & Grabby lets other plugins start its milking
         var why = milk ? Slappy.StartMilk(farmer.ObjectIndex) : Slappy.StartStroke(farmer.ObjectIndex);
         if (why.Length == 0) slappyOn = (farmer.ObjectIndex, milk);
         else Diag.Info("slappy", $"Slappy & Grabby didn't start it: {why}");
