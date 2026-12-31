@@ -27,6 +27,7 @@ public sealed class ChangelogWindow : Window
         {
             "Slappy & Grabby is in the \"Works with\" list (and the helper notice), with its repository link.",
             "Settings > Slappy & Grabby: whether it's ready, a setting for bulls (the stroke) and one for cows (the milking). If you're a cow and a bull, pick which one hand milking plays.",
+            "Once Slappy & Grabby's animation starts, the farmer's milking emote (like /beesknees) stops so it doesn't fight the animation. The milking goes on while they stay close and keep you targeted, and ends with the animation.",
         }),
         new("0.9.99.28", "A new layout for the main window", new[]
         {

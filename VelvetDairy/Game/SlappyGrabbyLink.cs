@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Dalamud.Plugin.Ipc;
 
 namespace VelvetDairy.Game;
@@ -20,6 +22,7 @@ public sealed class SlappyGrabbyLink
     private readonly ICallGateSubscriber<bool> dpsOn;
     private readonly ICallGateSubscriber<int, int, bool, bool, string> liveStart;   // (partner index, spot, receive, ask) -> why not, or ""
     private readonly ICallGateSubscriber<int, int, bool, bool> liveEnd;             // (partner index, spot, receive) -> ended
+    private readonly ICallGateSubscriber<List<(int, int, int, bool)>> livePairs;   // every one going with you in it: (giver, receiver, spot, mine)
     // Their Milk squeeze, when it has a gate (asked for: Milk.Live.Start(partner, sides, ask) -> why not, or ""; Milk.Live.End(partner))
     private readonly ICallGateSubscriber<int, int, bool, string> milkStart;
     private readonly ICallGateSubscriber<int, bool> milkEnd;
@@ -32,6 +35,7 @@ public sealed class SlappyGrabbyLink
         dpsOn = pi.GetIpcSubscriber<bool>("GrabbySlappy.Dps.IsOn");
         liveStart = pi.GetIpcSubscriber<int, int, bool, bool, string>("GrabbySlappy.Dps.Live.Start");
         liveEnd = pi.GetIpcSubscriber<int, int, bool, bool>("GrabbySlappy.Dps.Live.End");
+        livePairs = pi.GetIpcSubscriber<List<(int, int, int, bool)>>("GrabbySlappy.Dps.Live.Pairs");
         milkStart = pi.GetIpcSubscriber<int, int, bool, string>("GrabbySlappy.Milk.Live.Start");
         milkEnd = pi.GetIpcSubscriber<int, bool>("GrabbySlappy.Milk.Live.End");
     }
@@ -57,6 +61,9 @@ public sealed class SlappyGrabbyLink
 
     /// <summary>A bull: your shaft in the farmer's right hand. Why not, or "" (started, or the farmer is being asked).</summary>
     public string StartStroke(int farmer) => Try(() => liveStart.InvokeFunc(farmer, RightHand, false, true), "Slappy & Grabby didn't answer.");
+
+    /// <summary>Is one of Slappy &amp; Grabby's going right now between you and the character at that object table index?</summary>
+    public bool LiveWith(int other) => other > 0 && Try(() => livePairs.InvokeFunc().Any(p => p.Item1 == other || p.Item2 == other), false);
 
     public void EndStroke(int farmer) => Try(() => liveEnd.InvokeFunc(farmer, RightHand, false), false);
 

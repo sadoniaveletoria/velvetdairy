@@ -1938,6 +1938,7 @@ public sealed partial class DairyGame
 
     // ----- Slappy & Grabby during hand milking (bull: a stroke in the farmer's hand; cow: their milking, once it has a gate)
     public SlappyGrabbyLink Slappy => plugin.Slappy;
+    private bool sgTookOver;   // farmer: Slappy & Grabby's animation is going with the cow you're milking (your emote stopped)
     private bool slappyPending;
     private (int Farmer, bool Milk)? slappyOn, slappyEnd;
 
@@ -2077,6 +2078,7 @@ public sealed partial class DairyGame
     {
         if (milkingCow != null && Networked) Net.Poke();
         milkingCow = null;
+        sgTookOver = false;
         awaitingAllow = false;
         pendingEmote = null;
         EndMilkMod();
@@ -2232,15 +2234,29 @@ public sealed partial class DairyGame
             return;
         }
 
+        // Slappy & Grabby took over (its animation is going with this cow or bull): stop your emote so it doesn't
+        // fight the animation; the milking goes on until they're empty or Slappy & Grabby's animation ends
+        var cowObj = milkingCow == null ? null : Plugin.ObjectTable.FirstOrDefault(o => o is IPlayerCharacter pc && pc.Name.TextValue.Equals(milkingCow, StringComparison.OrdinalIgnoreCase));
+        var sgLive = cowObj != null && Slappy.LiveWith(cowObj.ObjectIndex);
+        if (sgLive && !sgTookOver)
+        {
+            sgTookOver = true;
+            if (Emotes.Looping(me) != 0 && !Emotes.Perform("/pet motion")) Emotes.Perform("/pet");
+            Diag.Info("milk", "Slappy & Grabby's animation started, so your milking emote stopped");
+        }
+
+        // Their plugin ends Slappy & Grabby's animation when the milking ends, so its end counts as the end here too
+        var sgEnded = sgTookOver && !sgLive;
+
         // Stopping or switching emotes yourself ends it here too
-        if (loop != milkingEmote)
+        if (!sgTookOver && loop != milkingEmote)
         {
             Diag.Info("milk", $"You stopped or changed your emote (now {Emotes.Name(loop)}), so milking {milkingCow} ended");
             StopWatchingMilking();
             return;
         }
 
-        var done = now >= milkingEndsAt;
+        var done = now >= milkingEndsAt || sgEnded;
         if (!done && now >= nextMilkingCheck)
         {
             nextMilkingCheck = now + 5;
@@ -2930,7 +2946,15 @@ public sealed partial class DairyGame
     }
 
     /// <summary>A farmer milking you: holding the loop close by, and they pressed Milk on you.</summary>
-    private bool MilkingMe(Farmhand f, FarmhandSight s) => Milking(s) && PressedMilkOnMe(f);
+    private bool MilkingMe(Farmhand f, FarmhandSight s) => (Milking(s) || SlappyMilking(f, s)) && PressedMilkOnMe(f);
+
+    /// <summary>
+    /// While Slappy &amp; Grabby's animation is going between you and this farmer, they don't hold their milking emote
+    /// (their plugin stops it so it doesn't fight the animation): close by and targeting you is enough.
+    /// </summary>
+    private bool SlappyMilking(Farmhand f, FarmhandSight s) =>
+        slappyOn is { } on && s.Present && s.Distance <= HandRange && (!HandNeedsTarget || s.TargetingYou)
+        && HandObject(f) is { } o && o.ObjectIndex == on.Farmer && Slappy.LiveWith(on.Farmer);
 
     /// <summary>A farmer close by, targeting you, who pressed Milk on you (they wait for your Allow before the emote).</summary>
     private bool AskingMe(Farmhand f) => Sight(f) is { Present: true, TargetingYou: true } s && s.Distance <= HandRange && PressedMilkOnMe(f);

@@ -467,7 +467,7 @@ Its repository link for /xlsettings > Experimental > Custom Plugin Repositories 
 
 **Settings > Slappy & Grabby** shows whether it's ready and has one setting for bulls (the stroke) and one for cows (the milking). If you're **both a cow and a bull**, one hand milking gets your milk and seed together, so you pick which animation it plays: the cow's milking (the bull's stroke until the milking is ready) or the bull's stroke.
 
-To try it: both of you need Slappy & Grabby installed and switched on, with DPS on, and to be pairs in it. Then the farmer hand milks you (Herd). Slappy & Grabby asks the farmer, and the animation runs until the milking ends. The test farmhand can't play it, since it isn't a real character.
+To try it: both of you need Slappy & Grabby installed and switched on, with DPS on, and to be pairs in it. Then the farmer hand milks you (Herd). Slappy & Grabby asks the farmer; once it starts, the farmer's milking emote (like /beesknees) stops so it doesn't fight the animation, and the milking goes on while they stay close and keep you targeted. The test farmhand can't play it, since it isn't a real character.
 
 ## Milkers Stats: the website
 
