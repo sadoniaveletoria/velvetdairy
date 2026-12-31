@@ -143,7 +143,7 @@ public sealed partial class MainWindow
             dl.AddRectFilled(min, min + size, Ui.U(Theme.Bubblegum), r);
             dl.AddRectFilled(min + new Vector2(r * 0.6f, 2), new Vector2(min.X + size.X - r * 0.6f, min.Y + size.Y * 0.42f), Ui.U(new Vector4(1, 1, 1, 1), 0.3f), r);
         }
-        else if (hovered) dl.AddRectFilled(min, min + size, Ui.U(Theme.Rose), r);
+        else if (hovered) dl.AddRectFilled(min, min + size, Ui.U(Theme.Rose, 0.45f), r);
 
         var ic = min + new Vector2(r, size.Y / 2);
         dl.AddCircleFilled(ic, small ? 12 : 15, Ui.U(sel ? new Vector4(1, 1, 1, 1) : Theme.Rose, sel ? 0.9f : 0.8f));

@@ -28,9 +28,9 @@ public sealed class Fonts : IDisposable
         var atlas = Plugin.PluginInterface.UiBuilder.FontAtlas;
         Title = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.TrumpGothic34)); // big Jupiter is missing most letters
         Heading = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Jupiter23));
-        Small = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Axis14));   // plain and readable (0.9.99.25: was Jupiter)
+        Small = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Jupiter16));
         Label = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.TrumpGothic23));
-        Row = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Axis18));     // list titles, the same face as the text under them
+        Row = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Jupiter20));
         Cap = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.TrumpGothic184));
         Tiny = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Axis12));
         numTitle = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Axis36));
@@ -77,29 +77,29 @@ public sealed class Fonts : IDisposable
 /// <summary>Boutique creamery palette: warm cream, dusty rose, powder blue, sage, honey.</summary>
 public static class Theme
 {
-    // 0.9.99.25: a calmer, flatter look. Deep colours are for text, bars and filled buttons; the plain ones are soft tints.
-    public static readonly Vector4 Paper = new(0.969f, 0.945f, 0.910f, 1f);     // the window
-    public static readonly Vector4 CardBg = new(1.000f, 0.988f, 0.969f, 1f);    // cards
-    public static readonly Vector4 Line = new(0.902f, 0.847f, 0.792f, 1f);      // card borders and row rules
-    public static readonly Vector4 Cream = new(0.937f, 0.898f, 0.855f, 1f);
-    public static readonly Vector4 Linen = new(0.937f, 0.898f, 0.855f, 1f);
-    public static readonly Vector4 Ink = new(0.243f, 0.165f, 0.184f, 1f);
-    public static readonly Vector4 InkSoft = new(0.478f, 0.384f, 0.404f, 1f);
-    public static readonly Vector4 Rose = new(0.953f, 0.867f, 0.886f, 1f);
-    public static readonly Vector4 RoseDeep = new(0.659f, 0.345f, 0.420f, 1f);
-    public static readonly Vector4 Blue = new(0.882f, 0.910f, 0.941f, 1f);
-    public static readonly Vector4 BlueDeep = new(0.243f, 0.353f, 0.471f, 1f);
-    public static readonly Vector4 Sage = new(0.886f, 0.925f, 0.867f, 1f);
-    public static readonly Vector4 SageDeep = new(0.306f, 0.478f, 0.353f, 1f);
-    public static readonly Vector4 Honey = new(0.961f, 0.910f, 0.812f, 1f);
-    public static readonly Vector4 HoneyDeep = new(0.604f, 0.420f, 0.122f, 1f);
-    public static readonly Vector4 Mauve = new(0.910f, 0.875f, 0.902f, 1f);
-    public static readonly Vector4 Stone = new(0.900f, 0.880f, 0.860f, 1f);
-    public static readonly Vector4 StoneDeep = new(0.480f, 0.450f, 0.430f, 1f);
-    public static readonly Vector4 Warn = new(0.700f, 0.250f, 0.230f, 1f);
-    public static readonly Vector4 Shadow = new(0.35f, 0.22f, 0.22f, 0.10f);
-    public static readonly Vector4 Side = new(0.984f, 0.965f, 0.937f, 1f);      // the header and the sidebar
-    public static readonly Vector4 Divider = new(0.941f, 0.902f, 0.863f, 1f);   // between rows in a card
+    // The boutique creamery palette (the plugin's own look; 0.9.99.29 brought it back after the redesign tries)
+    public static readonly Vector4 Paper = new(0.985f, 0.968f, 0.935f, 1f);
+    public static readonly Vector4 CardBg = new(0.985f, 0.968f, 0.935f, 1f);    // plain buttons and tab trays
+    public static readonly Vector4 Line = new(0.87f, 0.80f, 0.76f, 1f);         // fine borders
+    public static readonly Vector4 Cream = new(0.955f, 0.925f, 0.875f, 1f);
+    public static readonly Vector4 Linen = new(0.915f, 0.880f, 0.825f, 1f);
+    public static readonly Vector4 Ink = new(0.36f, 0.23f, 0.26f, 1f);
+    public static readonly Vector4 InkSoft = new(0.55f, 0.44f, 0.45f, 1f);
+    public static readonly Vector4 Rose = new(0.87f, 0.67f, 0.69f, 1f);
+    public static readonly Vector4 RoseDeep = new(0.66f, 0.38f, 0.44f, 1f);
+    public static readonly Vector4 Blue = new(0.70f, 0.78f, 0.855f, 1f);
+    public static readonly Vector4 BlueDeep = new(0.38f, 0.50f, 0.635f, 1f);
+    public static readonly Vector4 Sage = new(0.72f, 0.80f, 0.705f, 1f);
+    public static readonly Vector4 SageDeep = new(0.415f, 0.54f, 0.43f, 1f);
+    public static readonly Vector4 Honey = new(0.895f, 0.80f, 0.61f, 1f);
+    public static readonly Vector4 HoneyDeep = new(0.69f, 0.54f, 0.305f, 1f);
+    public static readonly Vector4 Mauve = new(0.78f, 0.70f, 0.77f, 1f);
+    public static readonly Vector4 Stone = new(0.84f, 0.815f, 0.785f, 1f);
+    public static readonly Vector4 StoneDeep = new(0.54f, 0.51f, 0.49f, 1f);
+    public static readonly Vector4 Warn = new(0.74f, 0.32f, 0.30f, 1f);
+    public static readonly Vector4 Shadow = new(0.35f, 0.22f, 0.22f, 0.18f);
+    public static readonly Vector4 Side = new(0.985f, 0.968f, 0.935f, 0.9f);    // the header and the sidebar, over the wallpaper
+    public static readonly Vector4 Divider = new(0.88f, 0.80f, 0.78f, 1f);      // between rows in a card
     public static readonly Vector4 Title = new(0.494f, 0.231f, 0.302f, 1f);     // the window's title bar
     // Candy colours for bubbly buttons (0.9.99.27)
     public static readonly Vector4 Bubblegum = new(0.914f, 0.522f, 0.627f, 1f);
@@ -183,11 +183,19 @@ public static class Ui
     /// <summary>Cream card with a fine double rule.</summary>
     public static void Card(ImDrawListPtr dl, Vector2 min, Vector2 max, bool blue = false, bool velvet = false)
     {
-        // Bubbly (0.9.99.27): very round, a soft pink shadow under it and a rosy rim
-        const float r = 18f;
-        dl.AddRectFilled(min + new Vector2(0, 4), max + new Vector2(0, 4), U(Theme.Rose, 0.9f), r);
-        dl.AddRectFilled(min, max, U(Theme.CardBg), r);
-        dl.AddRect(min, max, U(Theme.Darken(Theme.Rose, 0.06f)), r, ImDrawFlags.None, 1.5f);
+        // The plugin's own paper card texture
+        var tex = Art?.Card(blue);
+        if (tex != null)
+        {
+            Windows.Art.NineSlice(dl, tex, min, max, 48f, 34f);
+            if (velvet) VelvetFrame(dl, min, max);
+            return;
+        }
+
+        dl.AddRectFilled(min + new Vector2(0, 3), max + new Vector2(0, 3), U(Theme.Shadow), 14);
+        dl.AddRectFilled(min, max, U(Theme.Paper), 14);
+        dl.AddRect(min, max, U(blue ? Theme.BlueDeep : Theme.RoseDeep, 0.5f), 14, ImDrawFlags.None, 1.5f);
+        dl.AddRect(min + new Vector2(9, 9), max - new Vector2(9, 9), U(blue ? Theme.BlueDeep : Theme.RoseDeep, 0.35f), 8, ImDrawFlags.None, 1f);
         if (velvet) VelvetFrame(dl, min, max);
     }
 
@@ -230,13 +238,13 @@ public static class Ui
         dl.AddCircleFilled(at + new Vector2(0.5f * w, 0.55f * h), h * 0.1f, U(Theme.RoseDeep));
     }
 
-    /// <summary>A small capital label over a card or a group of rows (0.9.99.25: no hairline, a quieter colour).</summary>
+    /// <summary>Small-caps label with a hairline after it, like a menu board heading.</summary>
     public static void Eyebrow(ImDrawListPtr dl, string text, Vector2 pos, float width, Vector4? color = null)
     {
-        var c = color ?? Theme.InkSoft;
-        // The deep role colours read as labels; plain rose headings go to the soft ink
-        if (c == Theme.RoseDeep || c == Theme.BlueDeep) c = Theme.InkSoft;
-        Text(dl, Fonts?.Cap, text.ToUpperInvariant(), pos, c);
+        var c = color ?? Theme.RoseDeep;
+        var size = Text(dl, Fonts?.Label, text.ToUpperInvariant(), pos, c);
+        var y = pos.Y + size.Y * 0.55f;
+        if (width > size.X + 12) dl.AddLine(new Vector2(pos.X + size.X + 10, y), new Vector2(pos.X + width, y), U(c, 0.35f), 1f);
     }
 
     public static void Icon(ImDrawListPtr dl, string name, Vector2 center, float radius, float alpha = 1f)

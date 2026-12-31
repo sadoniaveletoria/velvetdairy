@@ -216,12 +216,14 @@ public sealed partial class MainWindow : Window
         var winMin = ImGui.GetWindowPos();
         var winMax = winMin + ImGui.GetWindowSize();
 
-        // A warm ground with soft pink polka dots (0.9.99.27)
-        dl.AddRectFilled(origin, origin + avail, Ui.U(Theme.Paper));
-        var dot = Ui.U(Theme.Rose, 0.55f);
-        for (var dy = 12f; dy < avail.Y; dy += 26f)
-            for (var dx = ((int)(dy / 26f) % 2 == 0 ? 10f : 23f); dx < avail.X; dx += 26f)
-                dl.AddCircleFilled(origin + new Vector2(dx, dy), 2.2f, dot, 8);
+        // The plugin's wallpaper behind everything
+        var bg = art.Background;
+        if (bg != null)
+        {
+            var (uv0, uv1) = Art.Cover(bg, avail);
+            dl.AddImage(bg.Handle, origin, origin + avail, uv0, uv1);
+        }
+        else dl.AddRectFilled(origin, origin + avail, Ui.U(Theme.Paper));
 
         var headerH = DrawHeader(dl, origin, avail.X);
         DrawSidebar(dl, origin + new Vector2(0, headerH), avail.Y - headerH);
@@ -245,9 +247,8 @@ public sealed partial class MainWindow : Window
     private float DrawHeader(ImDrawListPtr dl, Vector2 o, float width)
     {
         const float h = 64f;
-        dl.AddRectFilledMultiColor(o, o + new Vector2(width, h), Ui.U(Theme.Rose), Ui.U(Theme.Lighten(Theme.Rose, 0.5f)), Ui.U(Theme.Lighten(Theme.Rose, 0.5f)), Ui.U(Theme.Rose));
-        // A scalloped edge under the header
-        for (var sx = 0f; sx < width; sx += 16f) dl.AddCircleFilled(o + new Vector2(sx + 8, h - 1), 8f, Ui.U(Theme.Lighten(Theme.Rose, 0.25f)), 12);
+        dl.AddRectFilled(o, o + new Vector2(width, h), Ui.U(Theme.Side));
+        dl.AddLine(o + new Vector2(0, h - 1), o + new Vector2(width, h - 1), Ui.U(Theme.RoseDeep, 0.22f), 1f);
 
         Ui.Avatar(dl, "you", o + new Vector2(18 + 21, h / 2), 21);
         var mx = o.X + 18 + 42 + 14;
@@ -455,7 +456,7 @@ public sealed partial class MainWindow : Window
         const float h = 32f, pad = 3f;
         var widths = labels.Select(l => Ui.Measure(fonts.Small, l).X + 30).ToArray();
         var total = widths.Sum() + pad * 2;
-        dl.AddRectFilled(at, at + new Vector2(total, h), Ui.U(Theme.Rose), h / 2);
+        dl.AddRectFilled(at, at + new Vector2(total, h), Ui.U(Theme.Cream), h / 2);
         var x = at.X + pad;
         for (var i = 0; i < labels.Length; i++)
         {

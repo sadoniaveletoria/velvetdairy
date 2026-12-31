@@ -15,7 +15,7 @@ public sealed partial class MainWindow
     /// <summary>One card: a small caps title (optional), its body (gets the inner width) and an optional "i" tooltip.</summary>
     private sealed record Card(string Title, Action<float> Body, string? Tip = null);
 
-    private const float CardGap = 14f, CardPadX = 20f, CardPadY = 16f;
+    private const float CardGap = 14f, CardPadX = 28f, CardPadY = 24f;   // room for the paper card's border
 
     /// <summary>A scrolling page: the main cards on the left and the side cards on the right (sideW &lt; 0: half each).</summary>
     private void Flow(string id, Vector2 min, Vector2 max, IReadOnlyList<Card> main, IReadOnlyList<Card>? side = null, float sideW = 320f)
@@ -64,15 +64,11 @@ public sealed partial class MainWindow
         var y = p.Y + CardPadY;
         if (c.Title.Length > 0)
         {
-            // The title in a little pink pill with a heart before it
-            var ts = Ui.Measure(fonts.Cap, c.Title.ToUpperInvariant());
-            var a0 = new Vector2(p.X + CardPadX - 4, y - 2);
-            var a1 = a0 + new Vector2(ts.X + 34, ts.Y + 6);
-            dl.AddRectFilled(a0, a1, Ui.U(Theme.Rose), (a1.Y - a0.Y) / 2);
-            Heart(dl, new Vector2(a0.X + 13, (a0.Y + a1.Y) / 2), 4.5f, Theme.Bubblegum);
-            Ui.Text(dl, fonts.Cap, c.Title.ToUpperInvariant(), new Vector2(a0.X + 24, y + 1), Theme.CowInk);
-            if (c.Tip != null) InfoDot(dl, new Vector2(a1.X + 12, (a0.Y + a1.Y) / 2), c.Tip);
-            y = a1.Y + 10;
+            // The plugin's menu-board heading: rose small caps with a hairline after them
+            var ts = Ui.Measure(fonts.Label, c.Title.ToUpperInvariant());
+            Ui.Eyebrow(dl, c.Title, new Vector2(p.X + CardPadX, y), c.Tip != null ? ts.X : inner);
+            if (c.Tip != null) InfoDot(dl, new Vector2(p.X + CardPadX + ts.X + 14, y + ts.Y / 2), c.Tip);
+            y += ts.Y + 10;
         }
 
         ImGui.SetCursorScreenPos(new Vector2(p.X + CardPadX, y));
