@@ -641,7 +641,6 @@ public sealed class MemberStatus
     public bool AnyEmote { get; set; } = true;          // any looping emote milks them (not only their list)
     public string Milking { get; set; } = "";           // a farmer: the cow they pressed Milk on right now
     public bool Ask { get; set; }                       // a cow who presses Allow before each hand milking
-    public string SgHand { get; set; } = "";            // a cow and a bull: how Slappy & Grabby hand milks them ("grab" breasts, or "stroke")
     public string Refused { get; set; } = "";           // a cow: the farmer they just told "Not now"
     public long TreatAt { get; set; }                   // a cow: when she can have her next treat (unix seconds)
 }
