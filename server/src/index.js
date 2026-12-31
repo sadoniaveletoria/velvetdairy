@@ -872,6 +872,7 @@ async function heartbeat(env, me, request) {
       drainLeft: Math.max(0, Math.min(1, num(st.drainLeft))), drainRate: Math.max(0, Math.min(1, num(st.drainRate))), drainAt: Math.floor(num(st.drainAt)),
       anyEmote: st.anyEmote === undefined ? true : !!st.anyEmote,   // older plugins don't say; any looping emote is their default
       ask: !!st.ask,                     // a cow who wants to Allow each hand milking first (a pop-up)
+      sgHand: ["grab", "stroke"].includes(st.sgHand) ? st.sgHand : "",   // a cow and a bull: how Slappy & Grabby hand milks them
       refused: clean(st.refused, 40),    // a cow: the farmer they just told "Not now"
       treatAt: Math.max(0, Math.floor(num(st.treatAt))),   // a cow: when she can have her next treat (unix seconds; her own 15 min cooldown)
       crown: !!st.crown,                 // cow level 100 with the Velvet crown, or farmer level 100: shown in the member list
