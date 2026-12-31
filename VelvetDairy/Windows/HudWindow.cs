@@ -331,6 +331,12 @@ public sealed class HudWindow : Window
             status = G.Spoiled && G.SeedSpoiled ? "Milk and seed spoiled!" : G.Spoiled ? "Spoiled!" : "Seed spoiled!";
             col = Theme.Warn;
         }
+        else if (G.InScene)
+        {
+            // A Corruption scene: who's breeding whom (instead of arousal); before "Full", which can wait for the scene
+            status = G.BreedStatusLine;
+            col = Theme.RoseDeep;
+        }
         else if (overfull || (milkAndSeed && G.SeedFull))
         {
             var left = overfull ? seedOnly ? G.SeedSpoilsIn : G.SpoilsIn : G.SeedSpoilsIn;
@@ -351,12 +357,6 @@ public sealed class HudWindow : Window
         {
             status = "Tired · half speed today";
             col = Theme.HoneyDeep;
-        }
-        else if (G.InScene)
-        {
-            // A Corruption scene: who's breeding whom (0.9.99.33: instead of arousal)
-            status = G.BreedStatusLine;
-            col = Theme.RoseDeep;
         }
         else if (G.BredLeft > TimeSpan.Zero)
         {

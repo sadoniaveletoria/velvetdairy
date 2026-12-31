@@ -158,11 +158,11 @@ public sealed partial class DairyGame
         {
             var who = SceneNow.Solo || SceneNow.PartnerName.Length == 0 ? "" : SceneNow.PartnerName.Split(' ')[0];
             if (who.Length == 0) return "Solo scene";
-            var how = EitherWayScene && SlappyInside != null ? " (inside)" : "";
-            if (BreedingAsBull) return $"Breeding {who}{how}" + (ForcedCreampie ? " · creampie" : "");
-            if (BredAsCow) return $"{who} is breeding you{how}" + (ConceiveChance > 0 ? $" · {ConceiveChance * 100:0}%" : "");
-            if (EitherWayScene && SlappyInside is { IBreed: true, TheyBreed: true }) return $"With {who} · both inside, no breeding";
-            if (EitherWayScene) return BothChoseToBreed ? $"With {who} · you both pressed Breed" : $"With {who} · nobody breeding yet";
+            // Short: the HUD's line is narrow
+            if (BreedingAsBull) return $"Breeding {who}";
+            if (BredAsCow) return $"Bred by {who}" + (ConceiveChance > 0 ? $" · {ConceiveChance * 100:0}%" : "");
+            if (EitherWayScene && SlappyInside is { IBreed: true, TheyBreed: true }) return "Both inside · no breeding";
+            if (EitherWayScene) return BothChoseToBreed ? "Both pressed Breed" : "Nobody breeding yet";
             return $"With {who}";
         }
     }
