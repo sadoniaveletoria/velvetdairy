@@ -1062,9 +1062,10 @@ public sealed partial class MainWindow : Window
             notes.Add(($"Pregnant ({DairyGame.StageName(G.Preg.Stage)}): +{G.PregnancyBonus * 100:0}% milk until the birth." + (G.Preg.FatherName.Length > 0 ? $" Sire: {G.Preg.FatherName}." : ""), Theme.RoseDeep));
         if (G.InScene)
             notes.Add(($"Corruption: {G.SceneLine}." + (G.BothChoseToBreed ? " You both pressed Breed on the other: one of you presses it again to cancel, so only one of you breeds."
-                : G.EitherWayScene && !G.BreedingAsBull && !G.BredAsCow ? " You can breed each other: whoever is breeding targets the other and presses Breed on the HUD. Until one of you does, finishing doesn't breed."
-                : G.BreedingAsBull ? " When you finish, you breed them" + (G.ForcedCreampie ? " (always inside, so Corruption rolls for conception)." : ".")
-                : G.BredAsCow ? " When they finish, you're bred" + (G.ConceiveChance > 0 ? $", with a {G.ConceiveChance * 100:0}% chance of conceiving (from Corruption)." : ".") : "")
+                : G.EitherWayScene && G.SlappyInside is { IBreed: true, TheyBreed: true } ? " Slappy & Grabby shows you both inside each other, so neither finish breeds."
+                : G.EitherWayScene && !G.BreedingAsBull && !G.BredAsCow ? " You can breed each other: with Slappy & Grabby, whoever is inside the other (pussy, or ass for a body without one) breeds; otherwise whoever is breeding targets the other and presses Breed on the HUD. Until then, finishing doesn't breed."
+                : G.BreedingAsBull ? (G.EitherWayScene && G.SlappyInside != null ? " You're inside them (Slappy & Grabby)." : "") + " When you finish, you breed them" + (G.ForcedCreampie ? " (always inside, so Corruption rolls for conception)." : ".")
+                : G.BredAsCow ? (G.EitherWayScene && G.SlappyInside != null ? " They're inside you (Slappy & Grabby)." : "") + " When they finish, you're bred" + (G.ConceiveChance > 0 ? $", with a {G.ConceiveChance * 100:0}% chance of conceiving (from Corruption)." : ".") : "")
                 + (G.BreedOneWayWhy.Length > 0 ? " " + G.BreedOneWayWhy : ""), Theme.RoseDeep));
         if (!where.InDairy) notes.Add((where.Why + " Care and milking wait until you're back.", Theme.RoseDeep));
         if (G.FreshHoldLeft > TimeSpan.Zero) notes.Add(($"Dry-off tonic: your grade won't slip for {DairyGame.Wait(G.FreshHoldLeft)}.", Theme.SageDeep));

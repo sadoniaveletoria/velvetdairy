@@ -158,7 +158,7 @@ The same grade multiplier applies (C ×1 up to S+ ×1.6), plus the dairy's level
 Breeding works with the **Corruption** plugin. When a bull from your dairy finishes in a scene with a cow, she is **bred**: +5% milk for 30 minutes (45 with the Champion's ribbon). A cow can be bred again 20 minutes later.
 
 - A bull from **another** dairy gets a pop-up on the cow's side; it only counts if she presses **Allow**.
-- If both partners are cow *and* bull, the one doing the breeding targets the other and presses **Breed** on the HUD (or right-click > Eorzea Milkers > Breed). Only that counts.
+- If both partners are cow *and* bull, it's decided by who's inside whom when you both have **Slappy & Grabby** (with its DPS going): a shaft in a pussy breeds that partner, and a shaft in an ass breeds them only if their Corruption body is set to *penis* (no pussy). For a pregnancy from anal, that partner also turns on Corruption's *Anal creampies can get me pregnant* (Settings > Pregnancy). Otherwise (no Slappy & Grabby, oral, hands, two pussies), the one doing the breeding targets the other and presses **Breed** on the HUD (or right-click > Eorzea Milkers > Breed). Slappy & Grabby wins over the Breed button while it shows who's inside whom.
 - A bull can breed as often as they like, but after **20 breedings a day** their seed output drops. The Stud book raises that to 25 and the Legendary stud to 30.
 - **Breeding stalls**: the owner can switch a stall to breeding. A cow sits in it for 5 minutes and is bred (no pregnancy; that only comes from Corruption). Each use takes 3 oz from the dairy's seed tank. Farmers load these stalls.
 - **Pregnancy** comes from Corruption and adds milk by trimester until the birth.

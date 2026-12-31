@@ -37,6 +37,8 @@ public sealed class CorruptionLink : IDisposable
 
     private readonly ICallGateSubscriber<int> apiVersion;
     private readonly ICallGateSubscriber<(bool, string, bool, string, string, int, double)> getScene;
+    // (ready, name, world, level, tier, xp, to next, prestige, title, personality, anatomy, sins, streak, paused, hidden)
+    private readonly ICallGateSubscriber<(bool, string, string, int, string, double, double, int, string, string, string, long, int, bool, bool)> getProfile;
     private readonly ICallGateSubscriber<(bool, bool, bool, bool, bool, int, string, double, bool, DateTime)> getCycle;
     private readonly ICallGateSubscriber<List<(string, string, double, int, int, bool, int, bool, bool, bool, bool, string, string)>> getNearby;
     private readonly ICallGateSubscriber<(bool, int, double, bool, string)> getArousal;
@@ -68,6 +70,7 @@ public sealed class CorruptionLink : IDisposable
         var pi = Plugin.PluginInterface;
         apiVersion = pi.GetIpcSubscriber<int>("Corruption.ApiVersion");
         getScene = pi.GetIpcSubscriber<(bool, string, bool, string, string, int, double)>("Corruption.GetScene");
+        getProfile = pi.GetIpcSubscriber<(bool, string, string, int, string, double, double, int, string, string, string, long, int, bool, bool)>("Corruption.GetProfile");
         getCycle = pi.GetIpcSubscriber<(bool, bool, bool, bool, bool, int, string, double, bool, DateTime)>("Corruption.GetCycle");
         getNearby = pi.GetIpcSubscriber<List<(string, string, double, int, int, bool, int, bool, bool, bool, bool, string, string)>>("Corruption.GetNearby");
         getArousal = pi.GetIpcSubscriber<(bool, int, double, bool, string)>("Corruption.GetArousal");
@@ -172,6 +175,24 @@ public sealed class CorruptionLink : IDisposable
                 return n.Item8 ? (n.Item9, n.Item10) : (true, true);
         return (true, true);
     }, (true, true));
+
+    /// <summary>Your body in Corruption: "penis", "vagina", "both", or "" (not set, or can't be read).</summary>
+    public string MyAnatomy() => Try(() =>
+    {
+        var p = getProfile.InvokeFunc();
+        return p.Item1 ? Anat(p.Item11) : "";
+    }, "");
+
+    /// <summary>A nearby player's body as their Corruption publishes it: "penis", "vagina", "both", or "" (unknown).</summary>
+    public string AnatomyOf(string name, string world) => Try(() =>
+    {
+        foreach (var n in getNearby.InvokeFunc())
+            if (n.Item1.Equals(name, StringComparison.OrdinalIgnoreCase) && (world.Length == 0 || n.Item2.Equals(world, StringComparison.OrdinalIgnoreCase)))
+                return n.Item8 ? Anat(n.Item12) : "";
+        return "";
+    }, "");
+
+    private static string Anat(string? a) => (a ?? "").Trim().ToLowerInvariant() is "penis" or "vagina" or "both" and var v ? v : "";
 
     public Arousal GetArousal() => Try(() =>
     {

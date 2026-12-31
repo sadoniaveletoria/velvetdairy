@@ -283,10 +283,42 @@ public sealed partial class DairyGame
     }
 
     /// <summary>You're a bull in a scene with a cow of your dairy: you're the one breeding.</summary>
-    public bool BreedingAsBull => CouldBreedThem && (!CouldBeBred || (IChoseToBreed && !PartnerChoseToBreed));
+    public bool BreedingAsBull => CouldBreedThem && (!CouldBeBred || (SlappyInside is { } d ? d.IBreed && !d.TheyBreed : IChoseToBreed && !PartnerChoseToBreed));
 
     /// <summary>You're a cow in a scene with a bull of your dairy: you're the one being bred.</summary>
-    public bool BredAsCow => CouldBeBred && (!CouldBreedThem || (PartnerChoseToBreed && !IChoseToBreed));
+    public bool BredAsCow => CouldBeBred && (!CouldBreedThem || (SlappyInside is { } d ? d.TheyBreed && !d.IBreed : PartnerChoseToBreed && !IChoseToBreed));
+
+    /// <summary>
+    /// Two players who are both cow and bull, with Slappy &amp; Grabby: who's inside whom decides who breeds, no Breed button.
+    /// A shaft in a pussy counts, and in a butthole when the one receiving has no pussy (their Corruption body is "penis").
+    /// Null when Slappy &amp; Grabby shows neither (then the Breed button decides). Kept a little after the pair ends, so a
+    /// finish that ends it still counts the way it went.
+    /// </summary>
+    public (bool IBreed, bool TheyBreed)? SlappyInside { get; private set; }
+
+    private double slappyInsideAt = -100;
+
+    private void ReadSlappyInside()
+    {
+        if (!(CouldBreedThem && CouldBeBred) || !Slappy.Installed || SceneNow.PartnerName.Length == 0
+            || Plugin.ObjectTable.FirstOrDefault(o => o is Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter pc
+                   && pc.Name.TextValue.Equals(SceneNow.PartnerName, StringComparison.OrdinalIgnoreCase)) is not { } partner)
+        {
+            if (now - slappyInsideAt > 20) SlappyInside = null;
+            return;
+        }
+
+        var theirNoPussy = plugin.Corruption.AnatomyOf(SceneNow.PartnerName, SceneNow.PartnerWorld) == "penis";
+        var myNoPussy = plugin.Corruption.MyAnatomy() == "penis";
+        var d = Slappy.Inside(partner.ObjectIndex, theirNoPussy, myNoPussy);
+        if (d != null)
+        {
+            if (SlappyInside != d) Diag.Info("breed", $"Slappy & Grabby: {(d.Value.IBreed && d.Value.TheyBreed ? "both inside each other" : d.Value.IBreed ? $"you're inside {SceneNow.PartnerName}" : $"{SceneNow.PartnerName} is inside you")}");
+            SlappyInside = d;
+            slappyInsideAt = now;
+        }
+        else if (now - slappyInsideAt > 20) SlappyInside = null;
+    }
 
     // What each body can do in this scene (from Corruption: who can breed, who can carry). Two players who are both
     // cows and bulls can go either way; their bodies decide which way(s) a finish breeds.
@@ -338,6 +370,8 @@ public sealed partial class DairyGame
 
         SceneNow = plugin.Corruption.GetScene();
         ArousalNow = InScene ? plugin.Corruption.GetArousal() : CorruptionLink.NoArousal;
+        if (InScene && !SceneNow.Solo) ReadSlappyInside();
+        else SlappyInside = null;
         if (InScene && !SceneNow.Solo)
         {
             var mine = plugin.Corruption.GetBody();

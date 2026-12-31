@@ -23,6 +23,12 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.32", "Breeding decided by Slappy & Grabby", new[]
+        {
+            "Two players who are both cow and bull, with Slappy & Grabby: whoever is inside the other breeds them. No Breed button.",
+            "In a pussy it always counts. In an ass it counts only when that partner's Corruption body is set to penis (no pussy); for a pregnancy that way they also turn on Corruption's \"Anal creampies can get me pregnant\".",
+            "Without Slappy & Grabby's DPS (or for oral, hands or two pussies), the Breed button still decides.",
+        }),
         new("0.9.99.31", "Slappy & Grabby fixes", new[]
         {
             "Farmers milking with a command (Grab Tits) now use it on cows who are bulls too, unless they picked a stroke. Before, they got the stroke.",

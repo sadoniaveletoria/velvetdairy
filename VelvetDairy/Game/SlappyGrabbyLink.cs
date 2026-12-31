@@ -75,6 +75,23 @@ public sealed class SlappyGrabbyLink
 
     public void EndStroke(int farmer) => Try(() => liveEnd.InvokeFunc(farmer, RightHand, false), false);
 
+    // Dps.Live spots that are holes
+    public const int Pussy = 0, Butthole = 1;
+
+    /// <summary>
+    /// Who's inside whom right now, between you and the character at that index: in a pussy, or in a butthole when the one
+    /// receiving has no pussy (theirNoPussy / myNoPussy, from Corruption). Null when neither: no shaft in a hole that counts.
+    /// </summary>
+    public (bool IBreed, bool TheyBreed)? Inside(int other, bool theirNoPussy, bool myNoPussy)
+    {
+        if (other <= 0) return null;
+        var pairs = Try(() => livePairs.InvokeFunc(), new List<(int, int, int, bool)>());
+        bool Counts(int spot, bool noPussy) => spot == Pussy || (spot == Butthole && noPussy);
+        var mine = pairs.Any(p => p.Item1 == 0 && p.Item2 == other && Counts(p.Item3, theirNoPussy));
+        var theirs = pairs.Any(p => p.Item1 == other && p.Item2 == 0 && Counts(p.Item3, myNoPussy));
+        return mine || theirs ? (mine, theirs) : null;
+    }
+
     /// <summary>
     /// The farmer's side: you start stroking a bull (their shaft into your right hand). It's your own idea, so Slappy &amp;
     /// Grabby asks the bull itself unless they allow you. Why not, or "" (started, or the bull is being asked).
