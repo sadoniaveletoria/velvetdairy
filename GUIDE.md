@@ -469,7 +469,9 @@ Its repository link for /xlsettings > Experimental > Custom Plugin Repositories 
 
 **Bulls don't need the milking emote at all:** a farmer of your dairy (or of the public dairy you're visiting) stroking you in Slappy & Grabby *is* a hand milking of your seed. No Milk button and no /beesknees; it pays the farmer their share like any hand milking and ends when you're empty or the stroke stops.
 
-To try it: both of you need Slappy & Grabby installed and switched on, with DPS on, and to be pairs in it. Then the farmer either strokes you in Slappy & Grabby, or presses Milk on you (Herd). Slappy & Grabby asks the farmer; once it starts, the farmer's milking emote (like /beesknees) stops so it doesn't fight the animation, and the milking goes on while they stay close and keep you targeted. The test farmhand can't play it, since it isn't a real character.
+**Farmers:** with Slappy & Grabby, **Milk** on a bull (Herd Care) starts its stroke instead of an emote. Slappy & Grabby asks the bull if they haven't allowed you, and it stops when they're empty. Cows still use the milking emote until Slappy & Grabby's milking can be started by other plugins.
+
+To try it: both of you need Slappy & Grabby installed and switched on, with DPS on, and to be pairs in it. Then the farmer presses Milk on you (Herd), or strokes you in Slappy & Grabby. Slappy & Grabby asks the farmer; once it starts, the farmer's milking emote (like /beesknees) stops so it doesn't fight the animation, and the milking goes on while they stay close and keep you targeted. The test farmhand can't play it, since it isn't a real character.
 
 ## Milkers Stats: the website
 

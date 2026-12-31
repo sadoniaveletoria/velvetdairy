@@ -1948,6 +1948,50 @@ public sealed partial class DairyGame
     // ----- Slappy & Grabby during hand milking (bull: a stroke in the farmer's hand; cow: their milking, once it has a gate)
     public SlappyGrabbyLink Slappy => plugin.Slappy;
     private bool sgTookOver;   // farmer: Slappy & Grabby's animation is going with the cow you're milking (your emote stopped)
+    private bool sgMode;       // farmer: this milking is a Slappy & Grabby stroke you started with Milk (no emote at all)
+
+    private static Dalamud.Game.ClientState.Objects.Types.IGameObject? FindPlayer(string name) =>
+        Plugin.ObjectTable.FirstOrDefault(o => o is IPlayerCharacter pc && pc.Name.TextValue.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The farmer's side of a Slappy &amp; Grabby stroke started with Milk: no emote; it ends with the stroke or when they're empty.</summary>
+    private void WatchSlappyMilking(IPlayerCharacter me)
+    {
+        var bull = milkingCow == null ? null : FindPlayer(milkingCow);
+        var live = bull != null && Slappy.LiveWith(bull.ObjectIndex);
+        if (live && !sgTookOver)
+        {
+            sgTookOver = true;
+            Diag.Info("milk", $"Slappy & Grabby's stroke with {milkingCow} started");
+        }
+
+        var done = now >= milkingEndsAt || (sgTookOver && !live);
+        if (!done && now >= nextMilkingCheck)
+        {
+            nextMilkingCheck = now + 5;
+            Net.RefreshMine();
+            var st = HerdMember(milkingCow!)?.Status;
+            var byMe = st != null && st.HandBy.Equals(me.Name.TextValue, StringComparison.OrdinalIgnoreCase);
+            if (byMe) sawMilking = true;
+            else if (sawMilking && st != null) done = true;   // their plugin says it's over (they're empty)
+            else if (!sgTookOver && now - milkingSince > 60)
+            {
+                var who = milkingCow;
+                StopWatchingMilking();
+                Say($"{who} didn't start. They may need to say yes in Slappy & Grabby, or can't be milked right now.", 2);
+                return;
+            }
+        }
+
+        if (!done) return;
+        var cow = milkingCow!;
+        if (live && bull != null) Slappy.EndStrokingBull(bull.ObjectIndex);
+        StopWatchingMilking();
+        if (sawMilking || sgTookOver)
+        {
+            F.DayCowsMilked++;
+            Say($"{cow} is empty.", 1);
+        }
+    }
     private bool slappyPending;
     private (int Farmer, bool Milk)? slappyOn, slappyEnd;
 
@@ -2088,6 +2132,7 @@ public sealed partial class DairyGame
         if (milkingCow != null && Networked) Net.Poke();
         milkingCow = null;
         sgTookOver = false;
+        sgMode = false;
         awaitingAllow = false;
         pendingEmote = null;
         EndMilkMod();
@@ -2099,8 +2144,32 @@ public sealed partial class DairyGame
     /// Milk button: does the emote for you, then ends it on its own once the cow should be empty
     /// (from their milk and the hand milking speed, or sooner when their plugin says they're done).
     /// </summary>
-    public bool MilkCow(string cowName, string emote, float cowMilk, bool asksFirst = false)
+    public bool MilkCow(string cowName, string emote, float cowMilk, bool asksFirst = false, bool bull = false)
     {
+        // A bull, and you have Slappy & Grabby: the Milk button starts its stroke (no emote at all). Slappy & Grabby asks
+        // the bull itself if they haven't allowed you; their plugin counts the stroke as the hand milking.
+        if (bull && Slappy.Available && FindPlayer(cowName) is { } bullObj)
+        {
+            var why = Slappy.StartStrokingBull(bullObj.ObjectIndex);
+            if (why.Length > 0)
+            {
+                Notify($"Slappy & Grabby: {why}", 2);
+                return true;
+            }
+
+            milkingCow = cowName;
+            sgMode = true;
+            sgTookOver = false;
+            sawMilking = false;
+            awaitingAllow = false;
+            milkingSince = now;
+            milkingEndsAt = now + Math.Clamp(cowMilk / Catalog.HandSpeed * 1.5 + 60, 120, 3600);
+            nextMilkingCheck = now + 5;
+            if (Networked) Net.Poke();
+            Say($"Stroking {cowName} with Slappy & Grabby. It milks them until they're empty.", 0);
+            return true;
+        }
+
         Diag.Info("milk", $"Milk on {cowName}: {emote}, {Units.Oz(cowMilk, "0.#")}, asks first {asksFirst}, mod {(F.MilkModDir.Length > 0 ? PenumbraLink.NameOf(F.MilkModDir) : "none")}");
         if (Emotes.Find(emote.Split(' ')[0]) == 0)
         {
@@ -2179,6 +2248,12 @@ public sealed partial class DairyGame
         if (me == null)
         {
             StopWatchingMilking();
+            return;
+        }
+
+        if (sgMode)
+        {
+            WatchSlappyMilking(me);
             return;
         }
 

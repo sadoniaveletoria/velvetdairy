@@ -74,6 +74,14 @@ public sealed class SlappyGrabbyLink
 
     public void EndStroke(int farmer) => Try(() => liveEnd.InvokeFunc(farmer, RightHand, false), false);
 
+    /// <summary>
+    /// The farmer's side: you start stroking a bull (their shaft into your right hand). It's your own idea, so Slappy &amp;
+    /// Grabby asks the bull itself unless they allow you. Why not, or "" (started, or the bull is being asked).
+    /// </summary>
+    public string StartStrokingBull(int bull) => Try(() => liveStart.InvokeFunc(bull, RightHand, true, false), "Slappy & Grabby didn't answer.");
+
+    public void EndStrokingBull(int bull) => Try(() => liveEnd.InvokeFunc(bull, RightHand, true), false);
+
     /// <summary>A cow: the farmer's hands milk both breasts. Why not, or "" (started, or asked).</summary>
     public string StartMilk(int farmer) => HasMilk ? Try(() => milkStart.InvokeFunc(farmer, 3, true), "Slappy & Grabby didn't answer.") : "Slappy & Grabby has no milking for other plugins yet.";
 

@@ -28,7 +28,7 @@ public sealed class ChangelogWindow : Window
             "Slappy & Grabby is in the \"Works with\" list (and the helper notice), with its repository link.",
             "Settings > Slappy & Grabby: whether it's ready, a setting for bulls (the stroke) and one for cows (the milking). If you're a cow and a bull, pick which one hand milking plays.",
             "Bulls: a farmer stroking you in Slappy & Grabby is a hand milking of your seed by itself. No Milk button, no /beesknees. It ends when you're empty or the stroke stops.",
-            "A farmer who presses Milk on a bull with Slappy & Grabby starts the stroke instead, and their emote stops once it's going.",
+            "Farmers with Slappy & Grabby: Milk on a bull starts Slappy & Grabby's stroke, with no emote at all. Slappy & Grabby asks the bull if they haven't allowed you; it stops when they're empty.",
         }),
         new("0.9.99.28", "A new layout for the main window", new[]
         {

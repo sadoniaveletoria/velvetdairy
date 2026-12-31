@@ -301,8 +301,9 @@ public sealed partial class MainWindow
 
             if (c.MuskUntil > DairyGame.UnixNow)
                 lines.Add(new Line($"Wearing Velvet musk ({DairyGame.Wait(TimeSpan.FromSeconds(c.MuskUntil - DairyGame.UnixNow))} left): your care gives half as much again", Theme.RoseDeep));
-            lines.Add(new Line($"Milk does {G.MilkEmoteFor(st)} for you", Theme.BlueDeep));
-            if (!G.CowAcceptsMyEmote(st))
+            var sgStroke = c.Has("bull") && G.Slappy.Available;
+            lines.Add(sgStroke ? new Line("Milk starts Slappy & Grabby's stroke (no emote)", Theme.BlueDeep) : new Line($"Milk does {G.MilkEmoteFor(st)} for you", Theme.BlueDeep));
+            if (!sgStroke && !G.CowAcceptsMyEmote(st))
                 lines.Add(new Line($"They only count {string.Join(", ", st!.Emotes)}: pick one of those in Animation... to milk them", Theme.Warn));
             // Target first; once they're your target the button becomes Milk (does their first looping milking emote for you)
             var targeted = Plugin.TargetManager.Target is Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter tp && tp.Name.TextValue.Equals(c.Name, StringComparison.OrdinalIgnoreCase);
@@ -322,6 +323,7 @@ public sealed partial class MainWindow
                     first = new Btn($"##milk{c.Id}", waiting ? "Waiting" : "Milk", "rose", close && !waiting,
                         waiting ? "Waiting for them to press Allow." :
                         !close ? $"Get within {G.HandRange:0} yalms of them first." :
+                        sgStroke ? "Starts stroking them in Slappy & Grabby (it asks them if they haven't allowed you). Their plugin counts it as hand milking; it stops when they're empty." :
                         st?.Ask == true ? $"They get a pop-up first. Once they Allow, you do {milkEmote}; it stops on its own when they're empty." :
                         $"Does {milkEmote} for you (as if you typed it). Hold still; it stops on its own when they're empty.");
                 }
@@ -363,7 +365,7 @@ public sealed partial class MainWindow
                 feedPick = (c.Name, c.Id, near);
                 ImGui.OpenPopup("##feedpick");
             }
-            else if (clicked == 0 && !G.MilkCow(c.Name, milkEmote, Math.Max(st?.Milk ?? 0, (st?.SeedOz ?? 0) / DairyGame.SeedRatio), st?.Ask == true)) G.Notify($"{milkEmote} isn't an emote the game knows. Ask them to fix their milking emotes (Today > Cow).", 2);
+            else if (clicked == 0 && !G.MilkCow(c.Name, milkEmote, Math.Max(st?.Milk ?? 0, (st?.SeedOz ?? 0) / DairyGame.SeedRatio), st?.Ask == true, c.Has("bull"))) G.Notify($"{milkEmote} isn't an emote the game knows. Ask them to fix their milking emotes (Today > Cow).", 2);
         }
 
         DrawFeedPicker();
