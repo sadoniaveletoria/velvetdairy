@@ -119,6 +119,10 @@ public class FarmSave
     public bool AutoHand { get; set; } = true;
     public bool SlappyGrabby { get; set; } = true;    // bull: hand milking your seed plays Slappy & Grabby's stroke (when both have it and are pairs)
     public bool SlappyCow { get; set; } = true;       // cow: hand milking plays Slappy & Grabby's milking (once it lets other plugins start it)
+    // Farmer: milk with another plugin's chat command (like Slappy & Grabby's Grab Tits) instead of an emote
+    public bool MilkCommandOn { get; set; }
+    public string MilkCommandStart { get; set; } = "/slappy grabtits";
+    public string MilkCommandStop { get; set; } = "/slappy grabtits";   // (Grab Tits toggles: the same command lets go)
     public string SlappyBoth { get; set; } = "cow";   // a cow and a bull, hand milked with Slappy & Grabby: "cow" (breasts: the grab, once it can be started; the stroke till then) or "bull" (the stroke, e.g. a male cow)
     public int LevelCurve { get; set; }               // 1: xp is on the 0.9.99.22 level curve (older saves are moved to it once)
     public string ScanAllow { get; set; } = "anyone";   // who can scan you: anyone, dairy (your dairy only) or nobody

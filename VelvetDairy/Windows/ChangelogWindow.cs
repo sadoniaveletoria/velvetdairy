@@ -28,6 +28,7 @@ public sealed class ChangelogWindow : Window
             "Slappy & Grabby is in the \"Works with\" list (and the helper notice), with its repository link.",
             "Settings > Slappy & Grabby: whether it's ready, a setting for bulls (the stroke) and one for cows (the milking). If you're a cow and a bull, pick breasts (a grab) or a stroke (a male cow). The grab comes once Slappy & Grabby lets other plugins start it; until then it's the stroke.",
             "Bulls: a farmer stroking you in Slappy & Grabby is a hand milking of your seed by itself. No Milk button, no /beesknees. It ends when you're empty or the stroke stops.",
+            "Farmers: Herd Care > Animation can milk cows with a plugin command instead of an emote, like Slappy & Grabby's Grab Tits (/slappy grabtits). Milk targets the cow, runs it, and runs the stop command when she's empty. Only plugin commands can be used, so nothing goes to chat.",
             "Farmers with Slappy & Grabby: Milk on a bull starts Slappy & Grabby's stroke, with no emote at all. Slappy & Grabby asks the bull if they haven't allowed you; it stops when they're empty.",
         }),
         new("0.9.99.28", "A new layout for the main window", new[]

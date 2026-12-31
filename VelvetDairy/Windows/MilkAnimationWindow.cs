@@ -33,10 +33,46 @@ public sealed class MilkAnimationWindow : Window
     {
         var width = ImGui.GetContentRegionAvail().X;
         // The mod (and its animation) first: when it changes an emote, that decides what the Milk button does
+        DrawCommand(width);
+        ImGui.Separator();
+        ImGui.Spacing();
+        if (F.MilkCommandOn) ImGui.TextColored(Theme.InkSoft, "Bulls still get Slappy & Grabby's stroke if you have it; otherwise the emote below.");
         DrawPicker(width);
         ImGui.Separator();
         ImGui.Spacing();
         DrawEmote(width);
+    }
+
+    /// <summary>
+    /// Milk with another plugin's command instead of an emote (Slappy &amp; Grabby's Grab Tits by default): the Milk button
+    /// targets the cow and runs it, and runs the stop command when she's empty. Only commands a plugin added count
+    /// (/slappy, /grabby...): nothing ever goes to chat.
+    /// </summary>
+    private void DrawCommand(float width)
+    {
+        ImGui.TextColored(Theme.RoseDeep, "Milk with a plugin command (no emote)");
+        var on = F.MilkCommandOn;
+        if (ImGui.Checkbox("Milk button runs a command instead of an emote##milkcmdon", ref on)) { F.MilkCommandOn = on; plugin.SaveConfig(); }
+        Ui.Wrapped("For cows, and cows who are bulls too and picked breasts. The Milk button targets them, runs the start command, and runs the stop command when they're empty. "
+                   + "Their plugin counts it while you stay close and keep them targeted. Like Slappy & Grabby's Grab Tits: /slappy grabtits (the same command lets go).", Theme.InkSoft, width);
+        if (!F.MilkCommandOn) return;
+        var start = F.MilkCommandStart;
+        ImGui.SetNextItemWidth(Math.Min(320, width - 60));
+        if (ImGui.InputTextWithHint("Start##milkcmdstart", "/slappy grabtits", ref start, 80)) { F.MilkCommandStart = start; plugin.SaveConfig(); }
+        var stop = F.MilkCommandStop;
+        ImGui.SetNextItemWidth(Math.Min(320, width - 60));
+        if (ImGui.InputTextWithHint("Stop##milkcmdstop", "(none)", ref stop, 80)) { F.MilkCommandStop = stop; plugin.SaveConfig(); }
+        var why = DairyGame.MilkCommandProblem(F.MilkCommandStart);
+        if (why != null) ImGui.TextColored(Theme.Warn, why);
+        else ImGui.TextColored(Theme.SageDeep, "Ready.");
+        if (ImGui.SmallButton("Slappy & Grabby: Grab Tits##milkcmdsg"))
+        {
+            F.MilkCommandStart = "/slappy grabtits";
+            F.MilkCommandStop = "/slappy grabtits";
+            plugin.SaveConfig();
+        }
+
+        ImGui.Spacing();
     }
 
     private string emoteSearch = "";

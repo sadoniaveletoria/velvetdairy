@@ -1949,6 +1949,95 @@ public sealed partial class DairyGame
     public SlappyGrabbyLink Slappy => plugin.Slappy;
     private bool sgTookOver;   // farmer: Slappy & Grabby's animation is going with the cow you're milking (your emote stopped)
     private bool sgMode;       // farmer: this milking is a Slappy & Grabby stroke you started with Milk (no emote at all)
+    private bool cmdMode;      // farmer: this milking runs your plugin command (Herd Care > Animation) instead of an emote
+
+    /// <summary>Does the Milk button use your command on this one? Cows, and cows who are bulls too and picked breasts.</summary>
+    private bool UsesMilkCommand(bool bull, string sgHand) =>
+        F.MilkCommandOn && MilkCommandProblem(F.MilkCommandStart) == null && (!bull || sgHand == "grab");
+
+    /// <summary>Null when the command can be run: it has to be one a plugin added (nothing ever goes to chat).</summary>
+    public static string? MilkCommandProblem(string command)
+    {
+        var c = command.Trim();
+        if (c.Length == 0) return "Type the command to run.";
+        if (!c.StartsWith('/')) return "Commands start with a /.";
+        var root = c.Split(' ')[0];
+        if (!Plugin.CommandManager.Commands.ContainsKey(root)) return $"{root} isn't a plugin command (is that plugin installed?). Only plugin commands can be used.";
+        if (root.Equals("/milkers", StringComparison.OrdinalIgnoreCase)) return "That's this plugin's own command.";
+        return null;
+    }
+
+    private void RunMilkCommand(float cowMilk)
+    {
+        var c = F.MilkCommandStart.Trim();
+        if (MilkCommandProblem(c) is { } why)
+        {
+            Fail(why);
+            StopWatchingMilking();
+            return;
+        }
+
+        Plugin.CommandManager.ProcessCommand(c);
+        cmdRan = true;
+        milkingSince = now;
+        milkingEndsAt = now + Math.Clamp(cowMilk / Catalog.HandSpeed * 1.5 + 60, 120, 3600);
+        nextMilkingCheck = now + 5;
+        Diag.Info("milk", $"Milk on {milkingCow}: ran {c}");
+    }
+
+    private bool cmdRan;
+
+    /// <summary>The farmer's side of a command milking: ends when they're empty (their plugin says so) or you step away.</summary>
+    private void WatchCommandMilking(IPlayerCharacter me)
+    {
+        var cowObj = milkingCow == null ? null : FindPlayer(milkingCow);
+        var away = cowObj == null || Vector3.Distance(me.Position, cowObj.Position) > HandRange + 2 || me.TargetObjectId != cowObj.GameObjectId;
+        var done = now >= milkingEndsAt;
+        if (!done && now >= nextMilkingCheck)
+        {
+            nextMilkingCheck = now + 5;
+            Net.RefreshMine();
+            var st = HerdMember(milkingCow!)?.Status;
+            var byMe = st != null && st.HandBy.Equals(me.Name.TextValue, StringComparison.OrdinalIgnoreCase);
+            if (byMe) sawMilking = true;
+            else if (sawMilking && st != null) done = true;   // their plugin says it's over (they're empty)
+            else if (!sawMilking && now - milkingSince > 60)
+            {
+                var who = milkingCow;
+                EndMilkCommand();
+                StopWatchingMilking();
+                Say($"{who} didn't start milking. Their plugin may be older, they may need to press Allow, or can't be milked right now.", 2);
+                return;
+            }
+        }
+
+        if (away && now - milkingSince > 3)
+        {
+            var who = milkingCow;
+            EndMilkCommand();
+            StopWatchingMilking();
+            Say($"You stepped away from {who} (or changed target), so milking stopped.", 2);
+            return;
+        }
+
+        if (!done) return;
+        var cow = milkingCow!;
+        EndMilkCommand();
+        StopWatchingMilking();
+        if (sawMilking)
+        {
+            F.DayCowsMilked++;
+            Say($"{cow} is empty.", 1);
+        }
+    }
+
+    private void EndMilkCommand()
+    {
+        if (!cmdRan) return;
+        cmdRan = false;
+        var stop = F.MilkCommandStop.Trim();
+        if (stop.Length > 0 && MilkCommandProblem(stop) == null) Plugin.CommandManager.ProcessCommand(stop);
+    }
 
     private static Dalamud.Game.ClientState.Objects.Types.IGameObject? FindPlayer(string name) =>
         Plugin.ObjectTable.FirstOrDefault(o => o is IPlayerCharacter pc && pc.Name.TextValue.Equals(name, StringComparison.OrdinalIgnoreCase));
@@ -2133,6 +2222,7 @@ public sealed partial class DairyGame
         milkingCow = null;
         sgTookOver = false;
         sgMode = false;
+        cmdMode = false;
         awaitingAllow = false;
         pendingEmote = null;
         EndMilkMod();
@@ -2149,6 +2239,29 @@ public sealed partial class DairyGame
         // A cow and a bull picks breasts (a grab) or a stroke. A grab can't be started by other plugins yet, so both get
         // the stroke for now (their milk and seed flow either way); once it can, "grab" goes there instead.
         _ = sgHand;
+        // Your own pick (Herd Care > Animation): milk cows with a plugin command instead of an emote
+        if (UsesMilkCommand(bull, sgHand) && FindPlayer(cowName) is { } cowObj)
+        {
+            milkingCow = cowName;
+            cmdMode = true;
+            sawMilking = false;
+            milkingSince = now;
+            askMilk = cowMilk;
+            nextMilkingCheck = now + 3;
+            Plugin.TargetManager.Target = cowObj;   // the command acts on your target
+            if (Networked) Net.Poke();
+            if (asksFirst)
+            {
+                awaitingAllow = true;
+                Say($"Asked {cowName}. Your command runs when they press Allow.", 0);
+                return true;
+            }
+
+            awaitingAllow = false;
+            RunMilkCommand(cowMilk);
+            return true;
+        }
+
         // A bull, and you have Slappy & Grabby: the Milk button starts its stroke (no emote at all). Slappy & Grabby asks
         // the bull itself if they haven't allowed you; their plugin counts the stroke as the hand milking.
         if (bull && Slappy.Available && FindPlayer(cowName) is { } bullObj)
@@ -2260,6 +2373,12 @@ public sealed partial class DairyGame
             return;
         }
 
+        if (cmdMode && !awaitingAllow)
+        {
+            WatchCommandMilking(me);
+            return;
+        }
+
         // A cow who asks first: wait for their answer before doing anything
         if (awaitingAllow)
         {
@@ -2273,7 +2392,8 @@ public sealed partial class DairyGame
                 awaitingAllow = false;
                 sawMilking = true;
                 Say($"{milkingCow} said yes.", 1);
-                StartMilkEmote(askEmote, Math.Max(askMilk, Math.Max(cst.Milk, cst.SeedOz / SeedRatio)));
+                if (cmdMode) RunMilkCommand(Math.Max(askMilk, Math.Max(cst.Milk, cst.SeedOz / SeedRatio)));
+                else StartMilkEmote(askEmote, Math.Max(askMilk, Math.Max(cst.Milk, cst.SeedOz / SeedRatio)));
             }
             else if (cst != null && cst.Refused.Equals(mine, StringComparison.OrdinalIgnoreCase))
             {
@@ -3033,7 +3153,14 @@ public sealed partial class DairyGame
     }
 
     /// <summary>A farmer milking you: holding the loop close by, and they pressed Milk on you.</summary>
-    private bool MilkingMe(Farmhand f, FarmhandSight s) => (Milking(s) && PressedMilkOnMe(f)) || SlappyStroking(f, s);
+    private bool MilkingMe(Farmhand f, FarmhandSight s) => (Milking(s) && PressedMilkOnMe(f)) || SlappyStroking(f, s) || CommandMilking(f, s);
+
+    /// <summary>
+    /// A farmer who milks with a plugin command (like Slappy &amp; Grabby's Grab Tits) does no emote: their pressing Milk on
+    /// you (their plugin tells the server, and clears it when they stop), close by and targeting you, is the milking.
+    /// </summary>
+    private bool CommandMilking(Farmhand f, FarmhandSight s) =>
+        s.Present && s.Distance <= HandRange + 1 && s.TargetingYou && !f.IsTest && PressedMilkOnMe(f);
 
     /// <summary>
     /// A farmer stroking you in Slappy &amp; Grabby (your shaft in their hand) milks your seed by itself: no Milk button and
