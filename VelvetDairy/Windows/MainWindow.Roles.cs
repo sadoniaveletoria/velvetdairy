@@ -301,9 +301,11 @@ public sealed partial class MainWindow
 
             if (c.MuskUntil > DairyGame.UnixNow)
                 lines.Add(new Line($"Wearing Velvet musk ({DairyGame.Wait(TimeSpan.FromSeconds(c.MuskUntil - DairyGame.UnixNow))} left): your care gives half as much again", Theme.RoseDeep));
-            var sgStroke = c.Has("bull") && G.Slappy.Available;
-            lines.Add(sgStroke ? new Line("Milk starts Slappy & Grabby's stroke (no emote)", Theme.BlueDeep) : new Line($"Milk does {G.MilkEmoteFor(st)} for you", Theme.BlueDeep));
-            if (!sgStroke && !G.CowAcceptsMyEmote(st))
+            var byCommand = F.MilkCommandOn && DairyGame.MilkCommandProblem(F.MilkCommandStart) == null && (!c.Has("bull") || st?.SgHand == "grab");
+            var sgStroke = !byCommand && c.Has("bull") && G.Slappy.Available;
+            lines.Add(byCommand ? new Line($"Milk runs {F.MilkCommandStart.Trim()} (no emote)", Theme.BlueDeep)
+                : sgStroke ? new Line("Milk starts Slappy & Grabby's stroke (no emote)", Theme.BlueDeep) : new Line($"Milk does {G.MilkEmoteFor(st)} for you", Theme.BlueDeep));
+            if (!sgStroke && !byCommand && !G.CowAcceptsMyEmote(st))
                 lines.Add(new Line($"They only count {string.Join(", ", st!.Emotes)}: pick one of those in Animation... to milk them", Theme.Warn));
             // Target first; once they're your target the button becomes Milk (does their first looping milking emote for you)
             var targeted = Plugin.TargetManager.Target is Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter tp && tp.Name.TextValue.Equals(c.Name, StringComparison.OrdinalIgnoreCase);
