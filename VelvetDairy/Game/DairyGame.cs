@@ -1951,9 +1951,12 @@ public sealed partial class DairyGame
     private bool sgMode;       // farmer: this milking is a Slappy & Grabby stroke you started with Milk (no emote at all)
     private bool cmdMode;      // farmer: this milking runs your plugin command (Herd Care > Animation) instead of an emote
 
-    /// <summary>Does the Milk button use your command on this one? Cows, and cows who are bulls too and picked breasts.</summary>
-    private bool UsesMilkCommand(bool bull, string sgHand) =>
-        F.MilkCommandOn && MilkCommandProblem(F.MilkCommandStart) == null && (!bull || sgHand == "grab");
+    /// <summary>
+    /// Does the Milk button use your command on this one? Anyone who's a cow, unless they're a bull too and picked a stroke
+    /// (a male cow). Bulls who aren't cows get Slappy &amp; Grabby's stroke instead.
+    /// </summary>
+    public bool UsesMilkCommand(bool cow, string sgHand) =>
+        F.MilkCommandOn && MilkCommandProblem(F.MilkCommandStart) == null && cow && sgHand != "stroke";
 
     /// <summary>Null when the command can be run: it has to be one a plugin added (nothing ever goes to chat).</summary>
     public static string? MilkCommandProblem(string command)
@@ -2234,13 +2237,13 @@ public sealed partial class DairyGame
     /// Milk button: does the emote for you, then ends it on its own once the cow should be empty
     /// (from their milk and the hand milking speed, or sooner when their plugin says they're done).
     /// </summary>
-    public bool MilkCow(string cowName, string emote, float cowMilk, bool asksFirst = false, bool bull = false, string sgHand = "")
+    public bool MilkCow(string cowName, string emote, float cowMilk, bool asksFirst = false, bool bull = false, string sgHand = "", bool cow = true)
     {
         // A cow and a bull picks breasts (a grab) or a stroke. A grab can't be started by other plugins yet, so both get
         // the stroke for now (their milk and seed flow either way); once it can, "grab" goes there instead.
         _ = sgHand;
         // Your own pick (Herd Care > Animation): milk cows with a plugin command instead of an emote
-        if (UsesMilkCommand(bull, sgHand) && FindPlayer(cowName) is { } cowObj)
+        if (UsesMilkCommand(cow, sgHand) && FindPlayer(cowName) is { } cowObj)
         {
             milkingCow = cowName;
             cmdMode = true;

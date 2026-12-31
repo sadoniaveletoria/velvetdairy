@@ -53,7 +53,7 @@ public sealed class MilkAnimationWindow : Window
         ImGui.TextColored(Theme.RoseDeep, "Milk with a plugin command (no emote)");
         var on = F.MilkCommandOn;
         if (ImGui.Checkbox("Milk button runs a command instead of an emote##milkcmdon", ref on)) { F.MilkCommandOn = on; plugin.SaveConfig(); }
-        Ui.Wrapped("For cows, and cows who are bulls too and picked breasts. The Milk button targets them, runs the start command, and runs the stop command when they're empty. "
+        Ui.Wrapped("For anyone who's a cow (a cow who's a bull too, unless they picked a stroke). The Milk button targets them, runs the start command, and runs the stop command when they're empty. "
                    + "Their plugin counts it while you stay close and keep them targeted. Like Slappy & Grabby's Grab Tits: /slappy grabtits (the same command lets go).", Theme.InkSoft, width);
         if (!F.MilkCommandOn) return;
         var start = F.MilkCommandStart;
