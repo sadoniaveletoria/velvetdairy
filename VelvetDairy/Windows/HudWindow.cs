@@ -354,12 +354,9 @@ public sealed class HudWindow : Window
         }
         else if (G.InScene)
         {
-            // A Corruption scene: who with and arousal, with a bar where the milking bar goes
-            status = G.SceneLine;
+            // A Corruption scene: who's breeding whom (0.9.99.33: instead of arousal)
+            status = G.BreedStatusLine;
             col = Theme.RoseDeep;
-            // Arousal (from Corruption)
-            if (G.ArousalNow.Ready)
-                Ui.Bar(dl, new Vector2(x, o.Y + size.Y - 26), new Vector2(x + bw, o.Y + size.Y - 22), G.ArousalNow.Value / 100f, Theme.RoseDeep);
         }
         else if (G.BredLeft > TimeSpan.Zero)
         {

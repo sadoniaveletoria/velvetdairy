@@ -151,6 +151,22 @@ public sealed partial class DairyGame
         (ConceiveChance > 0 ? $" · {ConceiveChance * 100:0}% chance" : "") +
         (ForcedCreampie ? " · creampie" : "");
 
+    /// <summary>The mini HUD's line in a scene: who's breeding whom (and how it was decided), or that nobody is yet.</summary>
+    public string BreedStatusLine
+    {
+        get
+        {
+            var who = SceneNow.Solo || SceneNow.PartnerName.Length == 0 ? "" : SceneNow.PartnerName.Split(' ')[0];
+            if (who.Length == 0) return "Solo scene";
+            var how = EitherWayScene && SlappyInside != null ? " (inside)" : "";
+            if (BreedingAsBull) return $"Breeding {who}{how}" + (ForcedCreampie ? " · creampie" : "");
+            if (BredAsCow) return $"{who} is breeding you{how}" + (ConceiveChance > 0 ? $" · {ConceiveChance * 100:0}%" : "");
+            if (EitherWayScene && SlappyInside is { IBreed: true, TheyBreed: true }) return $"With {who} · both inside, no breeding";
+            if (EitherWayScene) return BothChoseToBreed ? $"With {who} · you both pressed Breed" : $"With {who} · nobody breeding yet";
+            return $"With {who}";
+        }
+    }
+
     /// <summary>
     /// A cow in a scene with a bull of her dairy: Corruption's chance (0 to 1) that his finishing gets her pregnant now.
     /// 0 when there's nothing to show (no breeding scene, already pregnant, or Corruption would refuse). Only shown to her.
