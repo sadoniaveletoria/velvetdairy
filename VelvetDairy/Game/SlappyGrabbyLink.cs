@@ -70,7 +70,8 @@ public sealed class SlappyGrabbyLink
     /// either of you, any way)? That's a hand milking of your seed by itself: no emote needed.
     /// </summary>
     public bool StrokedBy(int other) => other > 0 && Try(() => livePairs.InvokeFunc().Any(p =>
-        p.Item3 is 3 or RightHand && ((p.Item1 == 0 && p.Item2 == other) || (p.Item1 == other && p.Item2 == 0))), false);
+        // Only yours in their hand (you give, they receive at a hand). Theirs in your hand is you stroking them: that milks them, not you
+        p.Item3 is 3 or RightHand && p.Item1 == 0 && p.Item2 == other), false);
 
     public void EndStroke(int farmer) => Try(() => liveEnd.InvokeFunc(farmer, RightHand, false), false);
 
