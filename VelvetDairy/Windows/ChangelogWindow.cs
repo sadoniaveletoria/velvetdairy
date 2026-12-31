@@ -23,6 +23,11 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.30", "Slappy & Grabby fixes", new[]
+        {
+            "Farmers milking with a command (Grab Tits) now use it on cows who are bulls too, unless they picked a stroke. Before, they got the stroke.",
+            "Stroking someone in Slappy & Grabby no longer milks you at the same time: only your own in their hand milks you.",
+        }),
         new("0.9.99.29", "Slappy & Grabby settings", new[]
         {
             "Slappy & Grabby is in the \"Works with\" list (and the helper notice), with its repository link.",
