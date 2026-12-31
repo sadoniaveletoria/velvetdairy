@@ -192,7 +192,11 @@ public sealed class CorruptionLink : IDisposable
         return "";
     }, "");
 
-    private static string Anat(string? a) => (a ?? "").Trim().ToLowerInvariant() is "penis" or "vagina" or "both" and var v ? v : "";
+    private static string Anat(string? a)
+    {
+        var v = (a ?? "").Trim().ToLowerInvariant();
+        return v is "penis" or "vagina" or "both" ? v : "";
+    }
 
     public Arousal GetArousal() => Try(() =>
     {
