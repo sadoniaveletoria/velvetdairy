@@ -365,7 +365,7 @@ public sealed partial class MainWindow
                 feedPick = (c.Name, c.Id, near);
                 ImGui.OpenPopup("##feedpick");
             }
-            else if (clicked == 0 && !G.MilkCow(c.Name, milkEmote, Math.Max(st?.Milk ?? 0, (st?.SeedOz ?? 0) / DairyGame.SeedRatio), st?.Ask == true, c.Has("bull"))) G.Notify($"{milkEmote} isn't an emote the game knows. Ask them to fix their milking emotes (Today > Cow).", 2);
+            else if (clicked == 0 && !G.MilkCow(c.Name, milkEmote, Math.Max(st?.Milk ?? 0, (st?.SeedOz ?? 0) / DairyGame.SeedRatio), st?.Ask == true, c.Has("bull"), st?.SgHand ?? "")) G.Notify($"{milkEmote} isn't an emote the game knows. Ask them to fix their milking emotes (Today > Cow).", 2);
         }
 
         DrawFeedPicker();

@@ -1202,12 +1202,14 @@ public sealed partial class MainWindow : Window
         // Both roles: one hand milking gets your milk and seed together, so pick which animation it plays
         if (G.IsCow && G.IsBull)
         {
-            ImGui.TextColored(Theme.Ink, "You're a cow and a bull. Hand milking plays:");
-            if (ImGui.RadioButton("The cow's milking##sgboth", F.SlappyBoth != "bull")) { F.SlappyBoth = "cow"; changed = true; }
+            ImGui.TextColored(Theme.Ink, "You're a cow and a bull. A farmer hand milks you with:");
+            if (ImGui.RadioButton("Breasts (a grab)##sgboth", F.SlappyBoth != "bull")) { F.SlappyBoth = "cow"; changed = true; G.Net.BeatWithin(1); }
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(Units.Text(milkReady ? "Slappy & Grabby's milking." : "Until Slappy & Grabby's milking is ready, you get the bull's stroke instead."));
+                ImGui.SetTooltip(Units.Text("The farmer's hands on your breasts. Either way your milk and seed both flow."
+                                            + (milkReady ? "" : " Until Slappy & Grabby lets other plugins start a grab, you get the stroke.")));
             ImGui.SameLine();
-            if (ImGui.RadioButton("The bull's stroke##sgboth", F.SlappyBoth == "bull")) { F.SlappyBoth = "bull"; changed = true; }
+            if (ImGui.RadioButton("A stroke (no breasts)##sgboth", F.SlappyBoth == "bull")) { F.SlappyBoth = "bull"; changed = true; G.Net.BeatWithin(1); }
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("For a male cow: the farmer strokes you, and your milk and seed both flow."));
         }
     }
 

@@ -2144,8 +2144,11 @@ public sealed partial class DairyGame
     /// Milk button: does the emote for you, then ends it on its own once the cow should be empty
     /// (from their milk and the hand milking speed, or sooner when their plugin says they're done).
     /// </summary>
-    public bool MilkCow(string cowName, string emote, float cowMilk, bool asksFirst = false, bool bull = false)
+    public bool MilkCow(string cowName, string emote, float cowMilk, bool asksFirst = false, bool bull = false, string sgHand = "")
     {
+        // A cow and a bull picks breasts (a grab) or a stroke. A grab can't be started by other plugins yet, so both get
+        // the stroke for now (their milk and seed flow either way); once it can, "grab" goes there instead.
+        _ = sgHand;
         // A bull, and you have Slappy & Grabby: the Milk button starts its stroke (no emote at all). Slappy & Grabby asks
         // the bull itself if they haven't allowed you; their plugin counts the stroke as the hand milking.
         if (bull && Slappy.Available && FindPlayer(cowName) is { } bullObj)

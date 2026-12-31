@@ -465,7 +465,7 @@ If you and the farmer milking you by hand both have the [Slappy & Grabby](https:
 
 Its repository link for /xlsettings > Experimental > Custom Plugin Repositories is `https://raw.githubusercontent.com/CandyAppleUwU/SlappyGrabby/main/repo.json` (Settings in the plugin can copy it for you).
 
-**Settings > Slappy & Grabby** shows whether it's ready and has one setting for bulls (the stroke) and one for cows (the milking). If you're **both a cow and a bull**, one hand milking gets your milk and seed together, so you pick which animation it plays: the cow's milking (the bull's stroke until the milking is ready) or the bull's stroke.
+**Settings > Slappy & Grabby** shows whether it's ready and has one setting for bulls (the stroke) and one for cows (the milking). If you're **both a cow and a bull**, one hand milking gets your milk and seed together, so you pick how a farmer milks you: **breasts** (a grab) or **a stroke** (for a male cow with no breasts). Until Slappy & Grabby lets other plugins start a grab, both get the stroke.
 
 **Bulls don't need the milking emote at all:** a farmer of your dairy (or of the public dairy you're visiting) stroking you in Slappy & Grabby *is* a hand milking of your seed. No Milk button and no /beesknees; it pays the farmer their share like any hand milking and ends when you're empty or the stroke stops.
 

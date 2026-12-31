@@ -650,6 +650,7 @@ public sealed class NetClient : IDisposable
                 AnyEmote = F.AnyLoopEmote,
                 Milking = g.MilkingCowName ?? "",
                 Ask = g.Producer && (!F.AutoHand || g.Where.Guest),
+                SgHand = g.IsCow && g.IsBull ? (F.SlappyBoth == "bull" ? "stroke" : "grab") : "",
                 Refused = g.RefusedFarmer,
                 TreatAt = g.Producer && F.Cow.HappyReadyUtc > DateTime.UtcNow ? new DateTimeOffset(DateTime.SpecifyKind(F.Cow.HappyReadyUtc, DateTimeKind.Utc)).ToUnixTimeSeconds() : 0,
             },

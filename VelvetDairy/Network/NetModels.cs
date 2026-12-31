@@ -616,6 +616,7 @@ public sealed class MemberStatus
     public string BreedOk { get; set; } = "";      // a cow: the bull from another dairy she allowed to breed her this scene
     public string GuestAt { get; set; } = "";      // a guest: the public dairy they're visiting   // a pregnant cow: the father's name (from Corruption), so he can see it
     public float SeedOz { get; set; }       // a bull: seed waiting to be milked
+    public string SgHand { get; set; } = "";  // a cow and a bull: how Slappy & Grabby hand milks them ("grab" breasts, or "stroke")
     public float SeedCap { get; set; }      // a bull: what his vials hold (0 = not a bull)
     public int SeedGrade { get; set; }
     public bool SeedSpoiled { get; set; }
@@ -640,6 +641,7 @@ public sealed class MemberStatus
     public bool AnyEmote { get; set; } = true;          // any looping emote milks them (not only their list)
     public string Milking { get; set; } = "";           // a farmer: the cow they pressed Milk on right now
     public bool Ask { get; set; }                       // a cow who presses Allow before each hand milking
+    public string SgHand { get; set; } = "";            // a cow and a bull: how Slappy & Grabby hand milks them ("grab" breasts, or "stroke")
     public string Refused { get; set; } = "";           // a cow: the farmer they just told "Not now"
     public long TreatAt { get; set; }                   // a cow: when she can have her next treat (unix seconds)
 }
