@@ -35,9 +35,16 @@ public sealed class MilkingWindow : Window
     {
         // Clicking in Eorzea Milkers's own windows counts as being awake
         if (ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows) && ImGui.IsMouseClicked(ImGuiMouseButton.Left)) G.Touch();
+        // What the Milk button does: your command (cows), Slappy & Grabby's stroke (bulls), or your emote
         var emote = G.MilkEmoteFor(null);
         var mod = F.MilkModDir.Length == 0 ? "no animation mod" : PenumbraLink.NameOf(F.MilkModDir);
-        ImGui.TextColored(Theme.InkSoft, $"Milk does {emote} · {mod}");
+        var cmd = F.MilkCommandOn && DairyGame.MilkCommandProblem(F.MilkCommandStart) == null ? F.MilkCommandStart.Trim() : null;
+        var sg = G.Slappy.Available;
+        var what = cmd != null
+            ? $"Milk runs {cmd} on cows · {(sg ? "Slappy & Grabby's stroke" : emote)} on bulls"
+            : sg ? $"Milk does {emote} on cows · Slappy & Grabby's stroke on bulls · {mod}"
+            : $"Milk does {emote} · {mod}";
+        ImGui.TextColored(Theme.InkSoft, what);
         ImGui.SameLine();
         if (ImGui.SmallButton("Animation...##hmanim")) plugin.MilkAnimation.IsOpen = true;
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("Pick the emote the Milk button does, and a Penumbra animation mod used only while you milk."));
