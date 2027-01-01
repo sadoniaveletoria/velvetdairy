@@ -1205,7 +1205,7 @@ public sealed partial class DairyGame
         if (!FeedForYou(item)) return Fail(item.Role == "bull" ? "That's for bulls." : "That's for cows who are also bulls.");
         // On the network, a treat you buy gives its own bonus for 10 or 20 minutes and leaves your bars alone: their time
         // comes from your farmers (feeding, grooming, baked treats), the feeding bell, drinking and resting.
-        var bonusOnly = InNetDairy && (item.Water > 0 || item.Happy > 0);
+        var bonusOnly = InNetDairy && (item.Baked || item.Water > 0 || item.Happy > 0);
         if (NeedsFullFor(item) is { } full) return Fail(full);
         var upgradeOnly = UpgradeOnly(item);
         if (item.RestHours > 0 && F.RestTeaDay == DayClock.Today) return Fail($"You've had {item.Name} today already.");
@@ -1219,7 +1219,7 @@ public sealed partial class DairyGame
         if (bonusOnly)
         {
             // Its own bonus for a while (a bigger one already going stays; the same or bigger restarts the clock)
-            var pct = Math.Max(item.Happy, item.Water);
+            var pct = Catalog.TreatPctOf(item);
             var mins = Catalog.TreatMinutes(item);
             if (Cow.TreatUntilUtc <= DateTime.UtcNow || pct > Cow.TreatPct)
             {
@@ -1229,6 +1229,8 @@ public sealed partial class DairyGame
 
             if (item.Water > 0) Cow.WaterReadyUtc = cd;
             if (item.Happy > 0) Cow.HappyReadyUtc = cd;
+            if (item.Fed > 0) Cow.FedReadyUtc = cd;
+            if (item.Comfy > 0) Cow.ComfyReadyUtc = cd;
             bonusNote = $" Milk +{Cow.TreatPct * 100:0}% for {Wait(TreatLeft)}.";
         }
         else
@@ -3757,9 +3759,9 @@ public sealed partial class DairyGame
     /// </summary>
     public string? NeedsFullFor(FeedItem item)
     {
-        if (InNetDairy && !Catalog.IsBinFeed(item.Id) && (item.Water > 0 || item.Happy > 0))
+        if (InNetDairy && !Catalog.IsBinFeed(item.Id) && (item.Baked || item.Water > 0 || item.Happy > 0))
         {
-            var pct = Math.Max(item.Water, item.Happy);
+            var pct = Catalog.TreatPctOf(item);
             return TreatLeft > TimeSpan.Zero && pct <= Cow.TreatPct + 0.0001f && item.Quality <= 0 && item.XpBoostMinutes <= 0 && item.RestoreBreeds <= 0
                 ? $"Your treat bonus (+{Cow.TreatPct * 100:0}%, {Wait(TreatLeft)} left) is going. Only a bigger treat takes over."
                 : null;

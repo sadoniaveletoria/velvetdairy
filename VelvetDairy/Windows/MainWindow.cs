@@ -1362,10 +1362,10 @@ public sealed partial class MainWindow : Window
     private string Effects(FeedItem f, bool short_ = false, bool fedByFarmer = false)
     {
         // On the network a treat you buy is its own milk bonus for a while; your bars come from farmers, the bell, drinking and resting
-        var ownBonus = G.InNetDairy && !fedByFarmer && !Catalog.IsBinFeed(f.Id) && (f.Water != 0 || f.Happy != 0);
+        var ownBonus = G.InNetDairy && !fedByFarmer && !Catalog.IsBinFeed(f.Id) && (f.Baked || f.Water != 0 || f.Happy != 0);
         if (short_)
         {
-            if (ownBonus) return $"milk +{Math.Max(f.Water, f.Happy) * 100:0}% {Catalog.TreatMinutes(f)}m";
+            if (ownBonus) return $"milk +{Catalog.TreatPctOf(f) * 100:0}% {Catalog.TreatMinutes(f)}m";
             var main = f.Fed != 0 ? $"Fed +{f.Fed * 100:0}%" : f.Water != 0 ? $"Watered +{f.Water * 100:0}%" : f.Happy != 0 ? $"Happy +{f.Happy * 100:0}%"
                 : f.Quality != 0 ? $"+{f.Quality:0} quality" : f.HoldDays != 0 ? $"holds grade {f.HoldDays}d" : f.BoostMinutes != 0 ? $"boost {f.BoostMinutes}m"
                 : f.DropsMinutes != 0 ? $"+{Catalog.DropsBonus * 100:0}% {f.DropsMinutes}m" : f.BalmMilkings != 0 ? $"+{Catalog.BalmBonus * 100:0}% x{f.BalmMilkings}"
@@ -1374,7 +1374,7 @@ public sealed partial class MainWindow : Window
         }
 
         var parts = new List<string>();
-        if (ownBonus) parts.Add($"milk +{Math.Max(f.Water, f.Happy) * 100:0}% for {Catalog.TreatMinutes(f)}m (your bars aren't touched)");
+        if (ownBonus) parts.Add($"milk +{Catalog.TreatPctOf(f) * 100:0}% for {Catalog.TreatMinutes(f)}m (your bars aren't touched)");
         else
         {
             if (f.Fed != 0) parts.Add($"Fed +{f.Fed * 100:0}%");

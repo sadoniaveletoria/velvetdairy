@@ -174,27 +174,27 @@ The dairy's seed tank isn't only for breeding stalls:
 
   | Farmer level | Treat | Gives |
   |---|---|---|
-  | 6 | Honey crullers | Happy +9% for 20 minutes. |
-  | 6 | Oat scones | Fed +9% for 20 minutes. |
-  | 8 | Milk tea | Watered +8% for 20 minutes. |
-  | 10 | Shortbread | Happy +6% and Comfy +6% for 20 minutes. |
-  | 12 | Stud's honey | Fed +12% and Happy +12% for 20 minutes. |
-  | 16 | Cream puffs | Happy +13% for 20 minutes. |
-  | 18 | Clover tarts | Fed +10% and Watered +6% for 20 minutes. |
+  | 6 | Honey crullers | Happy +13% for 20 minutes. |
+  | 6 | Oat scones | Fed +13% for 20 minutes. |
+  | 8 | Milk tea | Watered +14% for 20 minutes. |
+  | 10 | Shortbread | Happy +8% and Comfy +7% for 20 minutes. |
+  | 12 | Stud's honey | Fed +8% and Happy +8% for 20 minutes. |
+  | 16 | Cream puffs | Happy +17% for 20 minutes. |
+  | 18 | Clover tarts | Fed +11% and Watered +7% for 20 minutes. |
   | 20 | Cinnamon rolls | Fed +11% and Happy +8% for 20 minutes. |
-  | 25 | Warm custard | Comfy +10% for 20 minutes. |
-  | 31 | Velvet eclairs | Happy +16% for 20 minutes. |
-  | 35 | Spiced loaf | Fed +14% for 20 minutes. |
-  | 40 | Melon sorbet | Watered +14% for 20 minutes. |
-  | 45 | Pillow cakes | Happy +8% and Comfy +12% for 20 minutes. |
-  | 51 | Honeycomb toffee | Happy +19% for 20 minutes. |
-  | 55 | Hearty pie | Fed +18% for 20 minutes. |
-  | 60 | Rose cordial | Happy +8% and Watered +15% for 20 minutes. |
-  | 70 | Creme brulee | Happy +10% and Comfy +15% for 20 minutes. |
-  | 76 | Golden souffle | Fed +20% and Happy +20% for 20 minutes. |
+  | 25 | Warm custard | Comfy +21% for 20 minutes. |
+  | 31 | Velvet eclairs | Happy +24% for 20 minutes. |
+  | 35 | Spiced loaf | Fed +26% for 20 minutes. |
+  | 40 | Melon sorbet | Watered +28% for 20 minutes. |
+  | 45 | Pillow cakes | Happy +12% and Comfy +18% for 20 minutes. |
+  | 51 | Honeycomb toffee | Happy +33% for 20 minutes. |
+  | 55 | Hearty pie | Fed +35% for 20 minutes. |
+  | 60 | Rose cordial | Happy +13% and Watered +24% for 20 minutes. |
+  | 70 | Creme brulee | Happy +17% and Comfy +25% for 20 minutes. |
+  | 76 | Golden souffle | Fed +22% and Happy +22% for 20 minutes. |
   | 85 | Starfruit pavlova | Fed +12%, Happy +12%, Comfy +12% and Watered +12% for 20 minutes. |
-  | 92 | Midnight truffles | Happy +24% for 20 minutes, and a milk boost for 30 minutes. |
-  | 100 | Velvet wedding cake | Fed +22%, Happy +22% and Comfy +12% for 20 minutes. |
+  | 92 | Midnight truffles | Happy +35% and Comfy +16% for 20 minutes. |
+  | 100 | Velvet wedding cake | Fed +22%, Happy +22% and Comfy +11% for 20 minutes. |
 
   - **Rare finds:**
   - **Lab mash** (farmer level 6+): A feed for the bin: Fed +28% for 20 minutes, more than Golden mash.
@@ -241,7 +241,7 @@ Your main tool is **Herd Care**. Open it from the HUD button or Herd > Farmer. I
 | Chore | How | Farmer XP | Limit |
 | --- | --- | --- | --- |
 | **Feed from the feed bin** | Herd Care > pick a cow or bull > Feed > pick a bin feed. Fills their **Fed** bar. Free and unlimited. | 5 | Once per cow every 15 min |
-| **Feed a baked treat** | Herd Care > Feed > pick a treat from the dairy shelf. Gives Happy and a milk boost (bulls get 20 bull XP). | 5 | Once per cow every 15 min |
+| **Feed a baked treat** | Herd Care > Feed > pick a treat from the dairy shelf. Gives the treat's bonuses (bulls get 20 bull XP). | 5 | Once per cow every 15 min |
 | **Groom** | Stand next to them, press Groom. Happy +6% and Comfy +4% for 20 minutes. | 10 | Once per cow every 15 min |
 | **Water** | Herd > Water. Watered +10% for 20 minutes. | 5 | Once per cow every 15 min |
 | **Clean a stall** | Press Clean on a stall nobody is sitting on. Cows milked there get +10% speed and XP for an hour. | 15 | Every 2 hours, and only after a cow or bull has used the stall since its last clean |

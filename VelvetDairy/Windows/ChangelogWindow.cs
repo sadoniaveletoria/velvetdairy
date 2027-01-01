@@ -23,6 +23,12 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.35", "Shelf treats balanced by level", new[]
+        {
+            "Baked and lab treats now get better the later they unlock: from about +10% (cheese, level 1) up to about +55% (Velvet wedding cake, level 100). Butter cookies no longer beat most late treats.",
+            "The flat +30% milk boost on cheese, butter cookies, cream buns, honey cream cake, velvet tart and midnight truffles is gone; their bonuses were raised or lowered to fit their level instead.",
+            "Eating a shelf treat yourself gives its whole bonus (every bar it fills, added up) for 20 minutes, as its description says, instead of only its biggest part for 10.",
+        }),
         new("0.9.99.34", "Breeding decided by Slappy & Grabby", new[]
         {
             "Two players who are both cow and bull, with Slappy & Grabby: whoever is inside the other breeds them. No Breed button.",
