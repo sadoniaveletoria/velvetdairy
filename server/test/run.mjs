@@ -455,6 +455,10 @@ await test("farmer chores: clean a stall (fresh an hour, again at half), groom a
   assert.equal((await call(carl, "POST", "/v1/groom", { cow: alice.id })).status, 403, "only farmers groom");
   assert.equal((await call(bob, "POST", "/v1/groom", { cow: carl.id })).status, 200, "bulls get groomed too");
   assert.equal((await call(bob, "POST", "/v1/groom", { cow: bob.id })).status, 400, "not yourself");
+  // Alice blocks Bob: he can't groom her (nor feed, musk or invite her); unblocked, he can again
+  assert.equal((await call(alice, "PUT", "/v1/blocks", { hashes: [bob.hash] })).status, 200);
+  assert.equal((await call(bob, "POST", "/v1/groom", { cow: alice.id })).status, 403, "blocked");
+  assert.equal((await call(alice, "PUT", "/v1/blocks", { hashes: [] })).status, 200);
   assert.equal((await call(bob, "POST", "/v1/groom", { cow: alice.id })).status, 200);
   assert.equal((await call(bob, "POST", "/v1/groom", { cow: alice.id })).status, 400, "15 minutes per cow");
   assert.match((await call(bob, "POST", "/v1/groom", { cow: alice.id })).data.error ?? "", /again in \d+ min/, "says how long, so the plugin can wait that long");

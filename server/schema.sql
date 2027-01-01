@@ -670,3 +670,10 @@ CREATE TABLE IF NOT EXISTS char_owners (
   install   TEXT NOT NULL,
   since     INTEGER NOT NULL
 );
+
+-- Players someone has blocked (by character id). A blocked player can't care for, feed, musk or invite them.
+CREATE TABLE IF NOT EXISTS blocks (
+  install   TEXT NOT NULL,
+  char_hash TEXT NOT NULL,
+  PRIMARY KEY (install, char_hash)
+);
