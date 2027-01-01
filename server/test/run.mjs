@@ -54,6 +54,15 @@ const dairyBody = (extra = {}) => ({ houseId: HOUSE, name: "Rose Hollow", isPubl
   world: 40, worldName: "Gilgamesh", dcName: "Aether", district: "Mist", districtKind: 8, ward: 5, plot: 12, role: "cow", ...extra });
 let dairy, orderId;
 
+await test("the shelf's item order matches the plugin's (fed notices carry the item's place)", async () => {
+  const src = readFileSync(new URL("../src/index.js", here), "utf8");
+  const block = src.slice(src.indexOf("const SHELF_ITEMS = {"), src.indexOf("\n};", src.indexOf("const SHELF_ITEMS = {")));
+  const server = [...block.matchAll(/^  (\w+): \{/gm)].map(m => m[1]);
+  const cs = readFileSync(new URL("../../VelvetDairy/Game/Catalog.cs", here), "utf8");
+  const plugin = [...cs.match(/ShelfOrder = \{([^}]*)\}/)[1].matchAll(/"(\w+)"/g)].map(m => m[1]);
+  assert.deepEqual(server, plugin);
+});
+
 await test("rejects requests without an id", async () => {
   assert.equal((await call(null, "POST", "/v1/heartbeat", {})).status, 401);
 });
@@ -877,7 +886,7 @@ await test("cloud backup: a rebuilt PC gets its save and dairy back with the Lod
   assert.equal(reg.status, 200, JSON.stringify(reg.data));
   const before = (await beat(alice)).data.membership;
   assert.equal(before?.dairy, "Faye Farm");
-  const save = JSON.stringify({ Xp: 5000, BullXp: 10, FarmerXp: 20, Coins: 900, NetKey: alice.key, DevKey: "secret", Seal: "AB" });
+  const save = JSON.stringify({ Xp: 5000, BullXp: 10, FarmerXp: 20, Coins: 900, CharName: "Faye Restore", CharWorld: "Gilgamesh", NetKey: alice.key, DevKey: "secret", Seal: "AB" });
   assert.equal((await call(alice, "POST", "/v1/backup", { charHash: alice.hash, save })).data.ok, true);
   const mine = (await call(alice, "GET", "/v1/backup")).data;
   assert.equal(mine.found, true);
@@ -887,7 +896,7 @@ await test("cloud backup: a rebuilt PC gets its save and dairy back with the Lod
   assert.equal((await call(alice, "POST", "/v1/backup", { charHash: alice.hash, save })).data.skipped, true);
   // A reset save (less XP) never replaces the backup
   sqlite.prepare("UPDATE cloud_saves SET saved = saved - 1000").run();
-  const reset = JSON.stringify({ Xp: 2, BullXp: 0, FarmerXp: 0, Coins: 60, Seal: "CD" });
+  const reset = JSON.stringify({ Xp: 2, BullXp: 0, FarmerXp: 0, Coins: 60, CharWorld: "Gilgamesh", Seal: "CD" });
   assert.equal((await call(alice, "POST", "/v1/backup", { charHash: alice.hash, save: reset })).data.kept, true);
   assert.equal(JSON.parse((await call(alice, "GET", "/v1/backup")).data.save).Coins, 900);
 
@@ -909,6 +918,16 @@ await test("cloud backup: a rebuilt PC gets its save and dairy back with the Lod
     : u.endsWith("/4242/") ? `<div class="character__selfintroduction">${profile}</div>` : "";
   const steal = await call(thief, "POST", "/v1/restore/check", { name: "Faye Restore", world: "Gilgamesh", worldId: 40, code });
   assert.equal(steal.status, 400);
+
+  // A same-named character on another world passes the Lodestone with their own world, but claims her world id:
+  // nothing to take (the backup and identity are Gilgamesh's)
+  const other = { ...player("Faye Restore"), hash: alice.hash };
+  await beat(other);
+  const oc = (await call(other, "POST", "/v1/restore/start", { name: "Faye Restore", world: "Lamia" })).data.code;
+  profile = oc;
+  const wrongWorld = (await call(other, "POST", "/v1/restore/check", { name: "Faye Restore", world: "Lamia", worldId: 40, code: oc })).data;
+  assert.equal(wrongWorld.ok, false, "another world's character can't take her save");
+  profile = "";
 
   // Not in the profile yet
   const early = await call(fresh, "POST", "/v1/restore/check", { name: "Faye Restore", world: "Gilgamesh", worldId: 40, code });
@@ -943,7 +962,7 @@ await test("Discord walkthrough: verify on the Lodestone, then paste the restore
   };
   const gail = player("Gail Discord");
   await beat(gail);
-  await call(gail, "POST", "/v1/backup", { charHash: gail.hash, save: JSON.stringify({ Xp: 777, Coins: 321 }) });
+  await call(gail, "POST", "/v1/backup", { charHash: gail.hash, save: JSON.stringify({ Xp: 777, Coins: 321, CharWorld: "Gilgamesh" }) });
 
   assert.equal((await bot("/v1/bot/restore/start", "wrong-key-wrong-key-wrong", { name: "Gail Discord", world: "Gilgamesh", discordUser: "123456789" })).status, 401);
   assert.equal((await bot("/v1/bot/restore/start", env.BOT_KEY, { name: "Gail", world: "Gilgamesh", discordUser: "123456789" })).status, 400);
@@ -1500,6 +1519,10 @@ await test("seed uses: Velvet musk, the breeding season and the Experimental lab
   await call(ola, "POST", `/v1/stalls/${stall}/breeding`, { on: true });
   setSeed(10);
   assert.equal((await call(fern, "POST", `/v1/stalls/${stall}/load`)).data.tank, 8);
+  // ...and unloading gives back the same 2 oz, never more (that made seed out of nothing)
+  const un = (await call(ola, "POST", `/v1/stalls/${stall}/unload`)).data;
+  assert.equal(un.returned, 2);
+  assert.equal(un.tank, 10);
   // Lab mash in the bin, never in the shop
   const prog = (await call(ola, "GET", "/v1/dairy/mine")).data.progress;
   assert.ok(prog.feedBin.includes("labmash"));

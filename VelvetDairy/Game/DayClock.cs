@@ -21,11 +21,24 @@ public static class DayClock
         return TimeZoneInfo.CreateCustomTimeZone("Central", TimeSpan.FromHours(-6), "Central", "Central");
     }
 
+    /// <summary>
+    /// How far the PC's clock is from the server's (set from each heartbeat). The day follows the server when the
+    /// network is on, so changing the PC's date can't give a fresh day.
+    /// </summary>
+    public static TimeSpan ServerOffset { get; private set; }
+
+    /// <summary>The server's clock, from a heartbeat reply (unix seconds).</summary>
+    public static void SetServerTime(long unix)
+    {
+        if (unix <= 0) return;
+        ServerOffset = DateTimeOffset.FromUnixTimeSeconds(unix).UtcDateTime - DateTime.UtcNow;
+    }
+
     /// <summary>Today's date in Central time, as "yyyy-MM-dd".</summary>
-    public static string Today => Now.ToString("yyyy-MM-dd");
+    public static string Today => Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>The time in Central time right now.</summary>
-    public static DateTime Now => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Zone);
+    public static DateTime Now => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow + ServerOffset, Zone);
 
     /// <summary>A unix time as a Central-time date and time, e.g. "Fri Dec 4, 12:00 AM".</summary>
     public static string Show(long unix) =>

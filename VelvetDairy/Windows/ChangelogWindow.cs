@@ -23,6 +23,16 @@ public sealed class ChangelogWindow : Window
     /// <summary>Newest first. Write these for players: what changed for them, not how.</summary>
     private static readonly Entry[] Entries =
     {
+        new("0.9.99.36", "Safer saves and fixes", new[]
+        {
+            "If the settings file can't be read, it's kept aside instead of being written over, and each character's progress comes back from its backup when they log in.",
+            "An error in the game can no longer stop your progress being saved every minute.",
+            "Slappy & Grabby's animation, your milk command and Corruption's forced creampies are ended properly when Eorzea Milkers unloads or updates, or you switch characters.",
+            "Milking with an emote stops (without counting as milking them empty) when the cow or bull logs out, zones or walks away.",
+            "The feeding bell no longer brings back a treat bonus that had already run out.",
+            "The daily reset follows the server's clock, and changing your PC's date can't give you another fresh day.",
+            "Lalafell characters are kept out everywhere (backup setup, the network, the walkthrough, invites and the right-click menu).",
+        }),
         new("0.9.99.35", "Shelf treats balanced by level", new[]
         {
             "Baked and lab treats now get better the later they unlock: from about +10% (cheese, level 1) up to about +55% (Velvet wedding cake, level 100). Butter cookies no longer beat most late treats.",

@@ -53,17 +53,19 @@ const COW_DAILY_HAND_OZ = 800;
 const MAX_TAKE_OZ = 400;   // the biggest farmer tank (Catalog.FarmerTankSizes): Fill up can take that much at once
 // Baked treats members buy off their dairy's shelf: item -> default price and the owner's allowed range (coins each).
 // Halved in 0.9.99.14 to match cow pay since 0.9.99 (the daily quota); a price set higher before is held to the new most.
+// The order matters: a "fed" notice carries the item's place here, and the plugin reads it from Catalog.ShelfOrder
+// (test/run.mjs checks they match). New items go at the end.
 const SHELF_ITEMS = {
   cookies: { name: "Butter cookies", price: 20, min: 5, max: 75 },
   buns: { name: "Cream buns", price: 35, min: 8, max: 125 },
   cheese: { name: "Cheese", price: 12, min: 2, max: 50 },   // new items go at the end: fed notices carry the item's place here
   cake: { name: "Honey cream cakes", price: 55, min: 10, max: 200 },
   tart: { name: "Velvet tarts", price: 80, min: 15, max: 300 },
-  studhoney: { name: "Stud's honey", price: 45, min: 10, max: 150, lab: true },   // lab discoveries from here on
   crullers: { name: "Honey crullers", price: 20, min: 5, max: 80, lab: true },
   scones: { name: "Oat scones", price: 20, min: 5, max: 80, lab: true },
   milktea: { name: "Milk tea", price: 22, min: 6, max: 88, lab: true },
   shortbread: { name: "Shortbread", price: 24, min: 6, max: 96, lab: true },
+  studhoney: { name: "Stud's honey", price: 45, min: 10, max: 150, lab: true },   // lab discoveries from here on
   creampuffs: { name: "Cream puffs", price: 29, min: 7, max: 116, lab: true },
   clovertarts: { name: "Clover tarts", price: 31, min: 8, max: 124, lab: true },
   cinnamon: { name: "Cinnamon rolls", price: 33, min: 8, max: 132, lab: true },
@@ -1008,6 +1010,7 @@ async function heartbeat(env, me, request) {
       FROM invites i JOIN dairies d ON d.id = i.dairy_id
       WHERE i.to_hash = ? AND i.status = 'pending' AND i.expires >= ?`).bind(me.id, charHash, t).all()).results : [];
   return {
+    now: t,   // the server's clock: the plugin's daily reset follows it, so changing the PC's date can't reset the day
     online: await onlineCount(env),
     here: here ? { id: here.id, name: here.name, isPublic: !!here.is_public && !here.in_private, mine: !!mem && mem.dairy_id === here.id, private: !!here.in_private,
       ...(mem && mem.dairy_id !== here.id ? await needsOf(env, here.id) : {}),   // another dairy: does it need milk or seed (deliveries pay more)
@@ -3387,15 +3390,23 @@ async function getBackup(env, me) {
 }
 
 /** The best other install that played this character: the most progress, then the most recent. */
-async function restoreCandidate(env, me, charHash) {
+async function restoreCandidate(env, me, charHash, world = "") {
+  // A restore that checked a character's world (Lodestone, restore key): only saves and identities from that world.
+  // The character id comes from a world id the plugin sends, so without this a same-named character on another world
+  // could pass the check with their own world and claim this one's id and backup.
+  const w = clean(world, 40);
   const withSave = await env.DB.prepare(
-    "SELECT install, save, saved, prev_save, prev_saved, progress FROM cloud_saves WHERE char_hash = ? AND install != ? ORDER BY progress DESC, saved DESC LIMIT 1")
-    .bind(charHash, me.id).first();
+    `SELECT install, save, saved, prev_save, prev_saved, progress FROM cloud_saves WHERE char_hash = ? AND install != ?
+     ${w ? "AND json_extract(save, '$.CharWorld') = ? COLLATE NOCASE" : ""} ORDER BY progress DESC, saved DESC LIMIT 1`)
+    .bind(...(w ? [charHash, me.id, w] : [charHash, me.id])).first();
   if (withSave) return withSave;
+  // A checked world that doesn't match this character's backups: it's someone else's character
+  if (w && await env.DB.prepare("SELECT 1 FROM cloud_saves WHERE char_hash = ? AND install != ? LIMIT 1").bind(charHash, me.id).first()) return null;
   // From before backups existed: no save to bring back, but the network identity (dairy, memberships) still can
   const old = await env.DB.prepare(
-    `SELECT i.id AS install FROM installs i WHERE i.char_hash = ? AND i.id != ? AND EXISTS (SELECT 1 FROM memberships m WHERE m.install = i.id)
-     ORDER BY i.last_seen DESC LIMIT 1`).bind(charHash, me.id).first();
+    `SELECT i.id AS install FROM installs i WHERE i.char_hash = ? AND i.id != ?
+     AND EXISTS (SELECT 1 FROM memberships m WHERE m.install = i.id ${w ? "AND m.world_name = ? COLLATE NOCASE" : ""})
+     ORDER BY i.last_seen DESC LIMIT 1`).bind(...(w ? [charHash, me.id, w] : [charHash, me.id])).first();
   return old ? { install: old.install, save: "", saved: 0, prev_save: "", prev_saved: 0, progress: 0 } : null;
 }
 
@@ -3493,7 +3504,7 @@ async function restoreCheck(env, me, request) {
   await env.DB.prepare("UPDATE restore_codes SET checked = ? WHERE code = ?").bind(t, code).run();
 
   const charHash = await sha256(`${name.toLowerCase()}@${worldId}`);
-  const cand = await restoreCandidate(env, me, charHash);
+  const cand = await restoreCandidate(env, me, charHash, world);
   if (!cand) return { ok: false, why: await nothingToRestore(env, me, name, charHash) };
 
   const lode = await lodestoneHasCode(env, name, world, code);
@@ -3574,7 +3585,7 @@ async function restoreRedeem(env, me, request) {
   if (!row || row.used || row.expires < t) fail(404, "That restore key isn't valid any more. Get a new one in the Discord.");
   if (row.who !== restoreWho(name, world)) fail(400, "That restore key is for a different character. Log in as the character you verified.");
   const hash = await sha256(`${name.toLowerCase()}@${worldId}`);
-  const cand = await restoreCandidate(env, me, hash);
+  const cand = await restoreCandidate(env, me, hash, world);
   if (!cand) return { ok: false, why: await nothingToRestore(env, me, name, hash) };
   return await takeOver(env, me, cand, [env.DB.prepare("UPDATE restore_keys SET used = ? WHERE key_hash = ?").bind(t, row.key_hash)]);
 }
@@ -3615,7 +3626,8 @@ async function setBreedingStall(env, me, id, request) {
   else {
     // Back to milking: its loaded seed goes back into the tank
     const r = await env.DB.prepare("DELETE FROM breed_stalls WHERE stall_id = ? RETURNING loaded").bind(id).first();
-    if (r?.loaded > 0) await addSeed(env, d.id, r.loaded * BREED_STALL_OZ);
+    // (at what a breeding costs to load now, so unloading never gives back more than loading took)
+    if (r?.loaded > 0) await addSeed(env, d.id, r.loaded * await breedOzOf(env, d.id));
   }
   return { ok: true, breed: !!b.on };
 }
@@ -3646,8 +3658,10 @@ async function unloadBreedingStall(env, me, id) {
   const n = st.loaded || 0;
   // Only what's still loaded (a cow may have just used one)
   const r = n > 0 ? await env.DB.prepare("UPDATE breed_stalls SET loaded = loaded - ? WHERE stall_id = ? AND loaded >= ? RETURNING loaded").bind(n, id, n).first() : null;
-  if (r) await addSeed(env, d.id, n * BREED_STALL_OZ);
-  return { ok: true, returned: r ? n * BREED_STALL_OZ : 0, tank: Math.round((await seedTank(env, d.id)) * 100) / 100 };
+  // Back at what a breeding costs to load now (2 oz with Fertile culture): unloading never makes seed
+  const back = r ? n * await breedOzOf(env, d.id) : 0;
+  if (back > 0) await addSeed(env, d.id, back);
+  return { ok: true, returned: back, tank: Math.round((await seedTank(env, d.id)) * 100) / 100 };
 }
 
 /**

@@ -40,11 +40,15 @@ jobs:
           # The key that signs saves never lives in Git. It comes from the VELVET_INTEGRITY_KEY repository secret.
           if ($env:KEY) {
             $value = '"' + $env:KEY.Trim() + '"'
-          } else {
-            # No secret yet: use the public testing key so testers can still install. Saves signed with it are
-            # re-signed with the real key automatically once the secret is added.
-            "::warning::VELVET_INTEGRITY_KEY secret not set; this build uses the public testing key. Add the secret in Settings > Secrets and variables > Actions."
+          } elseif ("${{ github.event_name }}" -eq "pull_request") {
+            # A pull request only builds (nothing ships), so the public testing key is fine here
+            "::warning::No VELVET_INTEGRITY_KEY for this pull request build; using the public testing key (it isn't released)."
             $value = 'TestingKeyHex'
+          } else {
+            # Never ship without the real key: a build on the public testing key would see every real save as edited
+            # and start players over
+            "::error::VELVET_INTEGRITY_KEY secret not set. Add it in Settings > Secrets and variables > Actions."
+            exit 1
           }
           @"
           namespace VelvetDairy.Game;
@@ -89,4 +93,21 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: Eorzea Milkers ${{ steps.rel.outputs.tag }}
           files: VelvetDairy/bin/Release/VelvetDairy/latest.zip
+          fail_on_unmatched_files: true
           generate_release_notes: true
+
+      - name: Check the release has its zip
+        if: steps.rel.outputs.publish == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A release without latest.zip would break every fresh install: fail loudly so it's fixed right away
+          $size = (Get-Item VelvetDairy/bin/Release/VelvetDairy/latest.zip).Length
+          $found = $false
+          for ($try = 1; $try -le 6 -and -not $found; $try++) {
+            $got = gh api "repos/${{ github.repository }}/releases/tags/${{ steps.rel.outputs.tag }}" --jq '.assets[] | select(.name == "latest.zip" and .state == "uploaded") | .size'
+            if ($LASTEXITCODE -eq 0 -and "$got".Trim() -eq "$size") { $found = $true } else { Start-Sleep -Seconds 10 }
+          }
+          $global:LASTEXITCODE = 0
+          if (-not $found) { "::error::latest.zip isn't on release ${{ steps.rel.outputs.tag }} (expected $size bytes, got '$got'). Upload it by hand before bumping repo.json."; exit 1 }

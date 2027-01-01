@@ -42,10 +42,10 @@ jobs:
           if ($env:KEY) {
             $value = '"' + $env:KEY.Trim() + '"'
           } else {
-            # No secret yet: use the public testing key so testers can still install. Saves signed with it are
-            # re-signed with the real key automatically once the secret is added.
-            "::warning::VELVET_INTEGRITY_KEY secret not set; this build uses the public testing key. Add the secret in Settings > Secrets and variables > Actions."
-            $value = 'TestingKeyHex'
+            # Never ship without the real key: a build on the public testing key would see every real save as edited
+            # and start players over
+            "::error::VELVET_INTEGRITY_KEY secret not set. Add it in Settings > Secrets and variables > Actions."
+            exit 1
           }
           @"
           namespace VelvetDairy.Game;
@@ -67,13 +67,31 @@ jobs:
         run: |
           $version = ([xml](Get-Content VelvetDairy/VelvetDairy.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
           $repo = "${{ github.repository }}"
+          $zip = "VelvetDairy/bin/Release/VelvetDairy/latest.zip"
+          if (-not (Test-Path $zip)) { "::error::The build made no latest.zip"; exit 1 }
+          $size = (Get-Item $zip).Length
           gh release view testing --repo $repo *> $null
           if ($LASTEXITCODE -ne 0) {
             gh release create testing --repo $repo --prerelease --target "${{ github.sha }}" --title "Eorzea Milkers testing $version" --notes "Testing builds for opted-in testers. Not the normal release."
+            if ($LASTEXITCODE -ne 0) { "::error::Couldn't create the testing release"; exit 1 }
           }
-          $global:LASTEXITCODE = 0
-          gh release upload testing VelvetDairy/bin/Release/VelvetDairy/latest.zip --clobber --repo $repo
+          # Upload, retrying: GitHub sometimes answers 500, and --clobber may already have removed the old zip
+          $ok = $false
+          for ($try = 1; $try -le 4 -and -not $ok; $try++) {
+            gh release upload testing $zip --clobber --repo $repo
+            if ($LASTEXITCODE -eq 0) { $ok = $true } else { "Upload failed (try $try), retrying..."; Start-Sleep -Seconds (10 * $try) }
+          }
+          if (-not $ok) { "::error::Couldn't upload latest.zip to the testing release"; exit 1 }
+          # Check the zip is really there, the right size, before testers are offered it
+          $found = $false
+          for ($try = 1; $try -le 6 -and -not $found; $try++) {
+            $got = gh api "repos/$repo/releases/tags/testing" --jq '.assets[] | select(.name == "latest.zip" and .state == "uploaded") | .size'
+            if ($LASTEXITCODE -eq 0 -and "$got".Trim() -eq "$size") { $found = $true } else { Start-Sleep -Seconds 10 }
+          }
+          if (-not $found) { "::error::latest.zip isn't on the testing release after uploading (expected $size bytes, got '$got')"; exit 1 }
           gh release edit testing --repo $repo --prerelease --title "Eorzea Milkers testing $version"
+          if ($LASTEXITCODE -ne 0) { "::warning::Couldn't retitle the testing release" }
+          $global:LASTEXITCODE = 0
           # Updates are numbered with three parts (0.9.11), but the built plugin always says four (0.9.11.0), and Dalamud
           # only installs it when repo.json says exactly what the plugin says
           $v = [version]$version

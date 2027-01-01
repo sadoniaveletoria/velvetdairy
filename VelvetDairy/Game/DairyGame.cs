@@ -776,12 +776,25 @@ public sealed partial class DairyGame
         plugin.SaveConfig();
     }
 
+    private static (ulong Id, long At, bool Lala) lalaCache;
+
+    /// <summary>Your character is a Lalafell (Eorzea Milkers isn't for them). Checked at most once a second.</summary>
     public static bool IsLalafell()
     {
         var me = Plugin.ObjectTable.LocalPlayer;
         if (me == null) return false;
-        var c = me.Customize;
-        return c.Length > (int)CustomizeIndex.Race && c[(int)CustomizeIndex.Race] == 3;
+        var t = Environment.TickCount64;
+        if (lalaCache.Id == me.GameObjectId && t - lalaCache.At < 1000) return lalaCache.Lala;
+        var lala = IsLalafell(me);
+        lalaCache = (me.GameObjectId, t, lala);
+        return lala;
+    }
+
+    /// <summary>This character is a Lalafell.</summary>
+    public static bool IsLalafell(Dalamud.Game.ClientState.Objects.Types.ICharacter c)
+    {
+        var cz = c.Customize;
+        return cz.Length > (int)CustomizeIndex.Race && cz[(int)CustomizeIndex.Race] == 3;
     }
 
     /// <summary>Null when you can play; otherwise why not.</summary>
@@ -1140,6 +1153,13 @@ public sealed partial class DairyGame
             // Comfy holds while you sit in your dairy (that's where it comes from)
             if (!(Where.InDairy && Where.Seated)) Cow.Comfort = Clamp(Cow.Comfort - step);
         }
+
+        // A bar that ran out has used up its bonus: forget it, so a bell ring that refills the bar later can't bring
+        // an old treat's bonus back
+        if (Cow.Hunger <= 0) Cow.FedBonus = 0;
+        if (Cow.Thirst <= 0) Cow.WaterBonus = 0;
+        if (Cow.Comfort <= 0) Cow.ComfortBonus = 0;
+        if (Cow.Mood <= 0) Cow.HappyBonus = 0;
 
         if (!Overfull && Active == null && ProducesMilk)
         {
@@ -2051,6 +2071,17 @@ public sealed partial class DairyGame
     private void WatchSlappyMilking(IPlayerCharacter me)
     {
         var bull = milkingCow == null ? null : FindPlayer(milkingCow);
+        // They logged out or zoned: stop without counting it as milking them empty
+        if (bull != null) cowAwayAt = 0;
+        else if (cowAwayAt == 0) cowAwayAt = now;
+        else if (now - cowAwayAt > 5)
+        {
+            var who = milkingCow;
+            StopWatchingMilking();
+            Say($"{who} isn't here any more, so milking stopped.", 2);
+            return;
+        }
+
         var live = bull != null && Slappy.LiveWith(bull.ObjectIndex);
         if (live && !sgTookOver)
         {
@@ -2058,7 +2089,7 @@ public sealed partial class DairyGame
             Diag.Info("milk", $"Slappy & Grabby's stroke with {milkingCow} started");
         }
 
-        var done = now >= milkingEndsAt || (sgTookOver && !live);
+        var done = now >= milkingEndsAt || (sgTookOver && !live && Slappy.Installed);
         if (!done && now >= nextMilkingCheck)
         {
             nextMilkingCheck = now + 5;
@@ -2088,6 +2119,40 @@ public sealed partial class DairyGame
     }
     private bool slappyPending;
     private (int Farmer, bool Milk)? slappyOn, slappyEnd;
+    private double cowAwayAt;   // farmer: when the cow you're milking with an emote was last seen out of reach (0: in reach)
+
+    /// <summary>
+    /// Unloading, or this game being replaced (character switch, restore): ends everything started in other plugins
+    /// right now, since there's no next frame to do it on. Call it on the framework thread.
+    /// </summary>
+    public void Shutdown()
+    {
+        void Try(string what, Action a)
+        {
+            try { a(); }
+            catch (Exception e) { Plugin.Log.Warning(e, $"Eorzea Milkers: couldn't {what} while unloading"); }
+        }
+
+        Try("stop the session", () => Stop("Plugin unloaded."));
+        Try("end the Slappy & Grabby animation", () =>
+        {
+            foreach (var s in new[] { slappyEnd, slappyOn })
+                if (s is { } e)
+                {
+                    if (e.Milk) Slappy.EndMilk(e.Farmer);
+                    else Slappy.EndStroke(e.Farmer);
+                }
+            slappyEnd = slappyOn = null;
+        });
+        Try("end the Slappy & Grabby stroke", () =>
+        {
+            if (sgMode && milkingCow != null && FindPlayer(milkingCow) is { } bull) Slappy.EndStrokingBull(bull.ObjectIndex);
+            sgMode = false;
+        });
+        Try("run the stop command", EndMilkCommand);
+        Try("end the milking mod", EndMilkMod);
+        Try("turn forced creampies off", StopForcedCreampie);
+    }
 
     /// <summary>Every frame (the framework thread): starts Slappy &amp; Grabby's animation once a hand milking is going, ends it after.</summary>
     private void UpdateSlappy()
@@ -2226,6 +2291,7 @@ public sealed partial class DairyGame
         if (milkingCow != null && Networked) Net.Poke();
         milkingCow = null;
         sgTookOver = false;
+        cowAwayAt = 0;
         sgMode = false;
         cmdMode = false;
         awaitingAllow = false;
@@ -2449,6 +2515,19 @@ public sealed partial class DairyGame
         // Slappy & Grabby took over (its animation is going with this cow or bull): stop your emote so it doesn't
         // fight the animation; the milking goes on until they're empty or Slappy & Grabby's animation ends
         var cowObj = milkingCow == null ? null : Plugin.ObjectTable.FirstOrDefault(o => o is IPlayerCharacter pc && pc.Name.TextValue.Equals(milkingCow, StringComparison.OrdinalIgnoreCase));
+        // The cow logged out, zoned or walked off: stop after a few seconds (not counted as milking them empty)
+        var cowAway = cowObj == null || Vector3.Distance(me.Position, cowObj.Position) > HandRange + 2;
+        if (!cowAway) cowAwayAt = 0;
+        else if (cowAwayAt == 0) cowAwayAt = now;
+        else if (now - cowAwayAt > 5)
+        {
+            var who = milkingCow;
+            if (Emotes.Looping(me) != 0 && !Emotes.Perform("/pet motion")) Emotes.Perform("/pet");
+            StopWatchingMilking();
+            Say($"{who} isn't next to you any more, so milking stopped.", 2);
+            return;
+        }
+
         var sgLive = cowObj != null && Slappy.LiveWith(cowObj.ObjectIndex);
         if (sgLive && !sgTookOver)
         {
@@ -2458,7 +2537,8 @@ public sealed partial class DairyGame
         }
 
         // Their plugin ends Slappy & Grabby's animation when the milking ends, so its end counts as the end here too
-        var sgEnded = sgTookOver && !sgLive;
+        // (but not Slappy & Grabby itself unloading or updating)
+        var sgEnded = sgTookOver && !sgLive && Slappy.Installed;
 
         // Stopping or switching emotes yourself ends it here too
         if (!sgTookOver && loop != milkingEmote)
@@ -4407,8 +4487,16 @@ public sealed partial class DairyGame
         Net.ChangeRole(id, null, role, r => Say(m == null ? $"Your roles: {Roles.Text(r.Roles)}." : $"{m.Name}: {Roles.Text(r.Roles)}.", 1), e => Fail(e));
     }
 
-    public void AcceptInvite(InviteInfo inv) =>
+    public void AcceptInvite(InviteInfo inv)
+    {
+        if (Blocked() is { } why)
+        {
+            Say(why, 2);
+            return;
+        }
+
         Net.Accept(inv, r => Say(r.Left != null ? $"You left {r.Left} and joined {r.Dairy} as a {r.Role}." : $"You joined {r.Dairy} as a {r.Role}. Your other dairies are kept; switch between them on the Dairy tab.", 1), e => Fail(e));
+    }
 
     public void DeclineInvite(InviteInfo inv) => Net.Decline(inv, e => Fail(e));
 
@@ -4747,6 +4835,11 @@ public sealed partial class DairyGame
     {
         var key = DayClock.Today;
         if (F.DayKey == key) return;
+        // The day only ever moves forward: setting the PC's date back (then forward again) can't give another fresh day
+        // (a saved day more than a year ahead is from another calendar setting, not a clock change: let that one go)
+        if (!string.IsNullOrEmpty(F.DayKey) && string.CompareOrdinal(key, F.DayKey) < 0 &&
+            !(DateTime.TryParseExact(F.DayKey, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                  System.Globalization.DateTimeStyles.None, out var saved) && saved > DayClock.Now.AddYears(1))) return;
         F.DayKey = key;
         F.DayOz = 0;
         F.DayToOthersOz = 0;

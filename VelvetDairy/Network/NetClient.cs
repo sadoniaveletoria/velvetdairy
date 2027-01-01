@@ -90,7 +90,7 @@ public sealed class NetClient : IDisposable
         Pump();
 
         if (Now >= nextUpdateCheck) CheckForUpdate();
-        if (!F.NetEnabled || !F.Confirmed18 || Plugin.ObjectTable.LocalPlayer == null) return;
+        if (!F.NetEnabled || !F.Confirmed18 || Plugin.ObjectTable.LocalPlayer == null || DairyGame.IsLalafell()) return;
         var t = Now;
 
         if (Api == null)
@@ -198,6 +198,16 @@ public sealed class NetClient : IDisposable
         {
             Api = F.NetServerOverride.Trim().TrimEnd('/');
             nextBeat = 0;
+            return;
+        }
+
+        // A local build (Dev Plugin Locations) that isn't the dev channel would read the live server's address:
+        // it never connects to live or testing. Build with -p:DevChannel=true, or set a server override.
+        if (Plugin.PluginInterface.IsDev && !Channel.Dev)
+        {
+            Api = null;
+            Status = "Local build: not connecting to the live server";
+            Diag.Info("net", "Local build without the dev channel: the live server is off for it");
             return;
         }
 
@@ -658,6 +668,7 @@ public sealed class NetClient : IDisposable
         Call<HeartbeatReply>("POST", "/v1/heartbeat", body, r =>
         {
             beating = false;
+            DayClock.SetServerTime(r.Now);
             var before = Last?.Membership?.DairyId;
             Last = r;
             Status = $"{r.Online} online";

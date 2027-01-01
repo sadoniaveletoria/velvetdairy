@@ -34,6 +34,26 @@ public static partial class Integrity
         Path.Combine(Plugin.PluginInterface.ConfigDirectory.FullName, (Plugin.PluginInterface.IsDev ? "dev-" : "") +
                                                                        (key == null ? "save-backup.json" : $"save-backup-{key[..Math.Min(16, key.Length)]}.json"));
 
+    /// <summary>A character's backup, if there is one and its signature checks out (used when their save is missing).</summary>
+    public static bool TryLoadBackup(string key, out FarmSave save)
+    {
+        save = null!;
+        try
+        {
+            var path = BackupPath(key);
+            if (!File.Exists(path)) return false;
+            var b = JsonSerializer.Deserialize<FarmSave>(File.ReadAllText(path));
+            if (b == null || string.IsNullOrEmpty(b.Seal) || !Valid(b)) return false;
+            save = b;
+            return true;
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.Warning(e, "Eorzea Milkers couldn't read the save backup");
+            return false;
+        }
+    }
+
     /// <summary>True when this save's signature checks out with this build's key (a cloud backup before restoring it).</summary>
     public static bool IsGood(FarmSave f) => Valid(f);
 

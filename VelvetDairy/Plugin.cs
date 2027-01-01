@@ -81,6 +81,10 @@ public sealed class Plugin : IDalamudPlugin
             Log.Warning(e, "Eorzea Milkers: couldn't read the old save, starting fresh.");
         }
 
+        // A save file that's there but couldn't be read is kept aside before anything writes over it. Each
+        // character's signed backup then brings their progress back when they log in (see SwitchTo).
+        if (cfg == null) KeepUnreadableSave();
+
         Config = cfg ?? new Configuration();
         Config.EnsureDefaults();
 
@@ -170,6 +174,35 @@ public sealed class Plugin : IDalamudPlugin
     private void OnFrameworkUpdate(IFramework fw)
     {
         var dt = (float)fw.UpdateDelta.TotalSeconds;
+        // Saving comes first, so an error in the game below can never stop progress being written out
+        saveTimer += dt;
+        if (saveTimer > 60)
+        {
+            saveTimer = 0;
+            Guard("save", SaveConfig);
+        }
+
+        Guard("update", () => FrameworkUpdate(dt));
+    }
+
+    private readonly System.Collections.Generic.Dictionary<string, double> guardLogged = new();
+
+    /// <summary>Runs one part of the update, so an error in it is logged (at most once a minute) instead of stopping the rest.</summary>
+    private void Guard(string part, Action a)
+    {
+        try { a(); }
+        catch (Exception e)
+        {
+            var t = Environment.TickCount64 / 1000.0;
+            if (guardLogged.TryGetValue(part, out var last) && t - last < 60) return;
+            guardLogged[part] = t;
+            Log.Error(e, $"Eorzea Milkers: error in {part}");
+            Diag.Warn("error", $"Error in {part}", e);
+        }
+    }
+
+    private void FrameworkUpdate(float dt)
+    {
         WatchCharacter();
         Units.Metric = Config.Farm.Metric;   // how milk amounts are written (Settings)
         // Waiting to hear whose the old save is: nothing runs meanwhile (but the server's answer still comes in)
@@ -195,36 +228,47 @@ public sealed class Plugin : IDalamudPlugin
             ChatGui.Print("[Eorzea Milkers] Before you play: set up your save backup (it takes a minute). It's open in the Eorzea Milkers window.");
         }
 
-        // Needs and milk change every second; write them out now and then
-        saveTimer += dt;
-        if (saveTimer > 60)
-        {
-            saveTimer = 0;
-            SaveConfig();
-        }
     }
 
     public void Dispose()
     {
-        Framework.Update -= OnFrameworkUpdate;
-        Game.Stop("Plugin unloaded.");
-        Game.EndMilkMod();
-        Sounds.Dispose();
-        Game.StopForcedCreampie();
-        Corruption.Dispose();
-        Net.Dispose();
-        contextMenu.Dispose();
+        // Each step on its own, so one that fails can't leave the rest (hooks, the command, the last save) undone
+        void Step(string what, Action a)
+        {
+            try { a(); }
+            catch (Exception e) { Log.Warning(e, $"Eorzea Milkers: {what} failed while unloading"); }
+        }
 
-        PluginInterface.UiBuilder.OpenConfigUi -= MainWindow.Toggle;
-        PluginInterface.UiBuilder.OpenMainUi -= MainWindow.Toggle;
-        PluginInterface.UiBuilder.Draw -= DrawWindows;
-        PluginInterface.UiBuilder.Draw -= DrawOverlay;
-        if (chatHandler != null) ChatGui.ChatMessage -= chatHandler;
-        CommandManager.RemoveHandler(Command);
-        windowSystem.RemoveAllWindows();
-        claimSystem.RemoveAllWindows();
-        fonts.Dispose();
-        SaveConfig();
+        Step("unhook the update", () => Framework.Update -= OnFrameworkUpdate);
+        // Slappy & Grabby and Corruption only listen on the framework thread: end what we started there, now
+        Step("end other plugins' animations", () => OnFramework(Game.Shutdown));
+        Step("sounds", Sounds.Dispose);
+        Step("Corruption", Corruption.Dispose);
+        Step("network", Net.Dispose);
+        Step("context menu", contextMenu.Dispose);
+        Step("UI hooks", () =>
+        {
+            PluginInterface.UiBuilder.OpenConfigUi -= MainWindow.Toggle;
+            PluginInterface.UiBuilder.OpenMainUi -= MainWindow.Toggle;
+            PluginInterface.UiBuilder.Draw -= DrawWindows;
+            PluginInterface.UiBuilder.Draw -= DrawOverlay;
+        });
+        Step("chat hook", () => { if (chatHandler != null) ChatGui.ChatMessage -= chatHandler; });
+        Step("command", () => CommandManager.RemoveHandler(Command));
+        Step("windows", () =>
+        {
+            windowSystem.RemoveAllWindows();
+            claimSystem.RemoveAllWindows();
+        });
+        Step("fonts", fonts.Dispose);
+        Step("save", SaveConfig);
+    }
+
+    /// <summary>Runs on the framework thread (straight away if already on it), waiting up to 2 seconds.</summary>
+    private static void OnFramework(Action a)
+    {
+        if (Framework.IsInFrameworkUpdateThread) a();
+        else Framework.RunOnFrameworkThread(a).Wait(2000);
     }
 
     public void SaveConfig()
@@ -240,6 +284,25 @@ public sealed class Plugin : IDalamudPlugin
     // edited to it. It uses dev-config.json instead and never touches the live save or its backups.
 
     private static string DevConfigPath => System.IO.Path.Combine(PluginInterface.ConfigDirectory.FullName, "dev-config.json");
+
+    /// <summary>Copies a settings file that exists but couldn't be read, so it's never lost to the fresh save.</summary>
+    private static void KeepUnreadableSave()
+    {
+        try
+        {
+            var path = PluginInterface.IsDev ? DevConfigPath : PluginInterface.ConfigFile.FullName;
+            if (!System.IO.File.Exists(path) || new System.IO.FileInfo(path).Length == 0) return;
+            var copy = System.IO.Path.Combine(PluginInterface.ConfigDirectory.FullName,
+                $"{(PluginInterface.IsDev ? "dev-" : "")}unreadable-settings-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+            System.IO.Directory.CreateDirectory(PluginInterface.ConfigDirectory.FullName);
+            System.IO.File.Copy(path, copy, false);
+            Log.Warning($"Eorzea Milkers: the settings file couldn't be read; kept a copy as {System.IO.Path.GetFileName(copy)}");
+        }
+        catch (Exception e)
+        {
+            Log.Error(e, "Eorzea Milkers couldn't keep a copy of the unreadable settings file");
+        }
+    }
 
     private static Configuration? LoadDevConfig()
     {
@@ -389,7 +452,16 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         var fresh = !Config.Characters.ContainsKey(key);
-        if (fresh) Config.Characters[key] = Config.NewCharacterSave();
+        // No save for this character, but a good signed backup of theirs next to the settings (the settings file was
+        // lost or couldn't be read): bring it back instead of starting over
+        if (fresh && Integrity.TryLoadBackup(key, out var kept))
+        {
+            Config.Characters[key] = kept;
+            fresh = false;
+            Diag.Info("save", "No save for this character in the settings; brought back its backup");
+            ChatGui.Print("[Eorzea Milkers] Your save was missing from the settings, so it was brought back from its backup.");
+        }
+        else if (fresh) Config.Characters[key] = Config.NewCharacterSave();
         Config.Use(key);
         Diag.Info("save", $"Playing as character {key[..Math.Min(8, key.Length)]} ({(fresh ? "new save" : "existing save")})");
 
@@ -417,7 +489,8 @@ public sealed class Plugin : IDalamudPlugin
     /// play without the network. Existing players do it once too. Dev builds don't upload, so they skip it.
     /// </summary>
     public bool BackupSetupNeeded =>
-        !PluginInterface.IsDev && !Channel.Dev && Config.ActiveKey != null && Config.Farm.Confirmed18 && !Config.Farm.BackupReady && !Config.Farm.BackupOptOut;
+        !PluginInterface.IsDev && !Channel.Dev && Config.ActiveKey != null && Config.Farm.Confirmed18 && !Config.Farm.BackupReady && !Config.Farm.BackupOptOut &&
+        !DairyGame.IsLalafell();
 
     private bool setupShown;
 
@@ -481,7 +554,9 @@ public sealed class Plugin : IDalamudPlugin
             if (world.Length > 0) f.CharWorld = world;
         }
 
-        // Everything the game and network remember belongs to the old save: start both over
+        // Everything the game and network remember belongs to the old save: start both over (ending anything the old
+        // game started in Slappy & Grabby or Corruption first, since it won't get another frame)
+        Game?.Shutdown();
         Net.Dispose();
         Net = new NetClient(this);
         Game = new DairyGame(this);

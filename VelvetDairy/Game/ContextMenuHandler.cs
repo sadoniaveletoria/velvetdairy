@@ -27,6 +27,8 @@ public sealed class ContextMenuHandler : IDisposable
 
         var me = Plugin.ObjectTable.LocalPlayer;
         if (me != null && pc.GameObjectId == me.GameObjectId) return;
+        // Not for Lalafell, on either side
+        if (DairyGame.IsLalafell() || DairyGame.IsLalafell(pc)) return;
 
         // Copy values now; the game object may be gone by the time an item is clicked.
         var name = pc.Name.TextValue;
