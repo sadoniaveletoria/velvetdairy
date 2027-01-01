@@ -1167,6 +1167,26 @@ public sealed partial class MainWindow : Window
     /// Slappy &amp; Grabby during hand milking: whether it's ready, and the cow and bull animations as separate settings,
     /// with a choice for players who are both (one hand milking collects milk and seed together, so it plays one of them).
     /// </summary>
+    /// <summary>Settings: the players you've blocked, with Unblock buttons.</summary>
+    private void DrawBlockedPlayers(float w)
+    {
+        SubHeading("Blocked players", w);
+        Ui.Wrapped("Blocked players can't milk, breed, groom, feed, musk or invite you. Block someone from right-click > Eorzea Milkers > Block, or the Block button on a request.", Theme.InkSoft, w);
+        var list = G.BlockedPlayers;
+        if (list.Count == 0)
+        {
+            ImGui.TextColored(Theme.InkSoft, "Nobody.");
+            return;
+        }
+
+        foreach (var b in list.ToList())
+        {
+            ImGui.TextColored(Theme.Ink, b.Display);
+            ImGui.SameLine();
+            if (Ui.Button($"##unblock{b.Name}{b.WorldId}", "Unblock", new Vector2(90, 26), "cream", true, $"Let {b.Name} milk, breed, care for and invite you again.")) G.Unblock(b.Name, b.WorldId);
+        }
+    }
+
     private void DrawSlappySettings(float w, ref bool changed)
     {
         SubHeading("Slappy & Grabby (hand milking)", w);
@@ -2298,6 +2318,7 @@ public sealed partial class MainWindow : Window
             ImGui.SetTooltip(Units.Text("A scan shows your milk and seed, what's speeding them up, your bred bonus, pregnancy and when you can be bred again."));
 
         DrawSlappySettings(width, ref changed);
+        DrawBlockedPlayers(width);
 
         // Milkers Stats, the website: link this character to your Discord account to see "My stats" there
         if (F.NetEnabled)

@@ -117,6 +117,8 @@ public class FarmSave
     public List<Farmhand>? Farmhands { get; set; }
     public List<string>? HandEmotes { get; set; }     // emote commands a farmhand uses to milk you
     public bool AutoHand { get; set; } = true;
+    public List<Farmhand> BlockedPlayers { get; set; } = new();   // players who can't milk, breed, care for or invite you
+    public bool DairyBullsBreedMe { get; set; } = true;   // a cow: your dairy's bulls breed you in a scene without asking (off: they ask, like outside bulls)
     public bool SlappyGrabby { get; set; } = true;    // bull: hand milking your seed plays Slappy & Grabby's stroke (when both have it and are pairs)
     public bool SlappyCow { get; set; } = true;       // cow: hand milking plays Slappy & Grabby's milking (once it lets other plugins start it)
     // Farmer: milk with another plugin's chat command (like Slappy & Grabby's Grab Tits) instead of an emote

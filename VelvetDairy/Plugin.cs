@@ -215,6 +215,7 @@ public sealed class Plugin : IDalamudPlugin
         Game.Update(dt);
         Sounds.Update();
         Net.Update();
+        Game.SyncBlocksOnce();
         Net.RefreshVisit(Game.IsFarmer && Game.GuestHere != null);   // a farmer visiting a public dairy: its herd, to care for
         Tutorial.CheckFirstRun();
         if (!Tutorial.IsOpen) Changes.CheckAfterUpdate();

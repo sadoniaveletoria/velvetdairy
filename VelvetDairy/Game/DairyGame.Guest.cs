@@ -109,6 +109,18 @@ public sealed partial class DairyGame
     private bool OutsideBullAllowed(string name) =>
         BreedOkFor.Length > 0 && BreedOkFor.Equals(name, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Who your partner from another dairy pressed Breed on (from the server's look-up), or null.</summary>
+    private string? OutsidePartnerBreeding => outsidePartner is { Found: true } p ? p.Breeding : null;
+
+    /// <summary>
+    /// Your scene partner is from another dairy, is a cow and a bull like you, and you've each let the other breed you
+    /// (both pressed Allow): the Breed button decides which way it goes, as in your own dairy.
+    /// </summary>
+    private bool OutsideEitherWayWith(string name) =>
+        InScene && SceneNow.PartnerName.Equals(name, StringComparison.OrdinalIgnoreCase) &&
+        outsidePartner is { Found: true } p && p.Roles.Contains("cow") && p.Roles.Contains("bull") &&
+        OutsideBullAllowed(name) && OutsideCowSaidYes;
+
     /// <summary>A bull: your partner is a cow from another dairy who pressed Allow for you.</summary>
     private bool OutsideCowSaidYes
     {
@@ -126,8 +138,11 @@ public sealed partial class DairyGame
     /// </summary>
     private void UpdateOutsidePartner()
     {
-        var outside = Networked && InScene && !SceneNow.Solo && SceneNow.PartnerName.Length > 0 &&
-                      DairyMember(SceneNow.PartnerName, SceneNow.PartnerWorld) == null;
+        var member = Networked && InScene && !SceneNow.Solo && SceneNow.PartnerName.Length > 0
+            ? DairyMember(SceneNow.PartnerName, SceneNow.PartnerWorld) : null;
+        // A bull of your own dairy asks too when you've turned off "my dairy's bulls breed me"
+        var askMember = IsCow && !F.DairyBullsBreedMe && member != null && member.Has("bull");
+        var outside = Networked && InScene && !SceneNow.Solo && SceneNow.PartnerName.Length > 0 && (member == null || askMember);
         var key = outside ? sceneKey : "";
         if (key != outsideKey)
         {
@@ -140,9 +155,24 @@ public sealed partial class DairyGame
         }
 
         if (!outside) return;
+        if (IsBlocked(SceneNow.PartnerName, 0, SceneNow.PartnerWorld)) return;   // someone you blocked: never asked
+
+        if (askMember)
+        {
+            if (!outsideAsked && BreedOkFor.Length == 0)
+            {
+                outsideAsked = true;
+                BreedAsk = SceneNow.PartnerName;
+                Say($"{SceneNow.PartnerName} (a bull of your dairy) wants to breed you.", 1);
+            }
+
+            return;
+        }
 
         // A cow looks once; a bull looks again every few seconds, waiting for the cow's Allow
-        var look = outsidePartner == null || (IsBull && outsidePartner.Found && outsidePartner.Roles.Contains("cow") && !OutsideCowSaidYes);
+        // (and both cow and bull, either way: keep looking, for their Breed press)
+        var look = outsidePartner == null || (IsBull && outsidePartner.Found && outsidePartner.Roles.Contains("cow") && !OutsideCowSaidYes)
+                   || OutsideEitherWayWith(SceneNow.PartnerName);
         if (look && !lookPending && now >= nextOutsideLook)
         {
             lookPending = true;

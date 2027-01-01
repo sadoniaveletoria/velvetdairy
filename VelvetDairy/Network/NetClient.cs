@@ -643,7 +643,7 @@ public sealed class NetClient : IDisposable
                 Milk = (float)Math.Round(F.Cow.Milk, 1), Cap = g.Capacity, Grade = g.CurrentGrade, Spoiled = g.Spoiled,
                 InDairy = g.Where.InDairy, Level = g.Level, FarmerLevel = g.FarmerLevel, BullLevel = g.BullLevel, Crown = g.Crowned,
                 Seed = g.IsBull ? g.SeedNow : 0, Preg = g.Pregnant ? g.Preg.Stage : "", PregFather = g.Pregnant ? g.Preg.FatherName : "",
-                BreedOk = g.BreedOkFor, GuestAt = g.Where.Guest ? g.GuestHere?.Id ?? "" : "",
+                BreedOk = g.BreedOkFor, AskBreed = !F.DairyBullsBreedMe, GuestAt = g.Where.Guest ? g.GuestHere?.Id ?? "" : "",
                 SeedOz = g.ProducesSeed ? (float)Math.Round(F.Cow.Seed, 2) : 0, SeedCap = g.ProducesSeed ? g.SeedCapacity : 0,
                 SeedGrade = g.ProducesSeed ? g.SeedGrade : 0, SeedSpoiled = g.ProducesSeed && g.SeedSpoiled,
                 Breeding = g.BreedingTarget,
@@ -937,6 +937,10 @@ public sealed class NetClient : IDisposable
     /// <summary>Tells the server a farmer hand milked you, so they get their share.</summary>
     public void HandPay(string farmer, string world, float oz, int grade, bool seed = false, bool prized = false) =>
         Call<HandPayReply>("POST", "/v1/handpay", new { farmer, world, oz = Math.Round(oz, 3), grade, seed, prized }, _ => { }, e => Plugin.Log.Debug($"Hand pay: {e}"));
+
+    /// <summary>Tells the server who you've blocked (their character ids), so it refuses their care, feeding and invites.</summary>
+    public void PutBlocks(IEnumerable<string> hashes, Action<string> failed) =>
+        Call<OkReply>("PUT", "/v1/blocks", new { hashes = hashes.ToArray() }, _ => { }, failed);
 
     public void Donate(int coins, Action<int> ok, Action<string> failed) =>
         Call<FundReply>("POST", "/v1/dairy/fund", new { coins }, r =>

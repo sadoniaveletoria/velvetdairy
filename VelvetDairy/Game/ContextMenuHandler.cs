@@ -74,13 +74,14 @@ public sealed class ContextMenuHandler : IDisposable
                 items.Add(Item("Use their current emote for milking", () => game.RecordEmote(fh)));
             }
 
-            if (items.Count == 0) items.Add(Item(member != null ? $"{member.Name} is a {member.RoleText} in your dairy" : "Nothing to do here", () => { }));
+            items.Add(BlockItem(game, name, worldId, worldName));
             return items;
         }
 
         if (fh == null)
         {
             items.Add(Item("Register as farmhand", () => game.AddFarmhand(name, worldId, worldName)));
+            items.Add(BlockItem(game, name, worldId, worldName));
             return items;
         }
 
@@ -88,8 +89,15 @@ public sealed class ContextMenuHandler : IDisposable
         else items.Add(Item("Stop milking", () => game.Stop()));
         items.Add(Item("Use their current emote for milking", () => game.RecordEmote(fh)));
         items.Add(Item("Remove farmhand", () => game.RemoveFarmhand(fh)));
+        items.Add(BlockItem(game, name, worldId, worldName));
         return items;
     }
+
+    /// <summary>Block (or unblock) this player: they can't milk, breed, care for or invite you.</summary>
+    private static MenuItem BlockItem(DairyGame game, string name, uint worldId, string worldName) =>
+        game.IsBlocked(name, worldId)
+            ? Item($"Unblock {name}", () => game.Unblock(name, worldId))
+            : Item($"Block {name}", () => game.Block(name, worldId, worldName));
 
     private static MenuItem Item(string label, Action action) => new()
     {

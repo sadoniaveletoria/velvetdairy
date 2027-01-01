@@ -125,10 +125,26 @@ public sealed partial class MainWindow
 
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(Units.Text("On: a farmer pressing Milk on you starts it right away. Off: you get a pop-up asking if they can (Allow or Not now)."));
+        if (G.IsCow)
+        {
+            var dairyBulls = F.DairyBullsBreedMe;
+            if (ImGui.Checkbox("My dairy's bulls can breed me without asking##dairybulls", ref dairyBulls))
+            {
+                F.DairyBullsBreedMe = dairyBulls;
+                plugin.SaveConfig();
+            }
+
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("On: a bull of your dairy in a Corruption scene with you breeds you when they finish.\nOff: you get a pop-up first (Allow, No or Block), like a bull from another dairy.");
+        }
+
         DrawEmotes(width);
     }
 
     // ----- Farmer -----
+
+    /// <summary>You're milking this one (or waiting for their Allow).</summary>
+    private bool MilkingThem(string name) => G.MilkingCowName is { } mc && mc.Equals(name, StringComparison.OrdinalIgnoreCase);
 
     private void DrawFarmerRole(float width)
     {
@@ -317,13 +333,19 @@ public sealed partial class MainWindow
                 Btn first;
                 if (c.Status?.Bot == true)
                     first = new Btn($"##botmilk{c.Id}", "Milk", "rose", c.Has("cow") || c.Has("bull"), "A test bot: milks them straight away (no emote needed).");
+                else if (MilkingThem(c.Name))
+                    first = new Btn($"##milkstop{c.Id}", "Stop", "cream", true, G.AwaitingAllow(c.Name) ? "Stop waiting for them to Allow." : "Stop milking them.");
                 else if (!targeted) first = new Btn($"##tgt{c.Id}", "Target", "blue", true, "Targets them so your milking counts.");
                 else
                 {
                     var close = near <= G.HandRange;
                     var waiting = G.AwaitingAllow(c.Name);
-                    first = new Btn($"##milk{c.Id}", waiting ? "Waiting" : "Milk", "rose", close && !waiting,
+                    // Nothing to milk: spoiled, or (nearly) empty
+                    var cowOnly = c.Has("cow") && !c.Has("bull");
+                    var nothing = st != null && ((st.Spoiled && (!c.Has("bull") || st.SeedSpoiled)) || (st.Milk < 0.5f && st.SeedOz < 0.05f));
+                    first = new Btn($"##milk{c.Id}", waiting ? "Waiting" : "Milk", "rose", close && !waiting && !nothing,
                         waiting ? "Waiting for them to press Allow." :
+                        nothing ? (st!.Spoiled ? $"Their {(cowOnly ? "milk" : "milk and seed")} spoiled: they need a Dry-off tonic first." : "They're empty right now.") :
                         !close ? $"Get within {G.HandRange:0} yalms of them first." :
                         sgStroke ? "Starts stroking them in Slappy & Grabby (it asks them if they haven't allowed you). Their plugin counts it as hand milking; it stops when they're empty." :
                         st?.Ask == true ? $"They get a pop-up first. Once they Allow, you do {milkEmote}; it stops on its own when they're empty." :
@@ -349,6 +371,7 @@ public sealed partial class MainWindow
                 : st.SeedCap > 0 ? st.SeedOz / st.SeedCap : -1f;
             var clicked = ListRow(Ico("milk"), c.Name, c.Online ? Theme.Ink : Theme.InkSoft, lines, buttons, width, fill, Theme.BlueDeep);
             if (clicked == 0 && c.Status?.Bot == true) G.MilkBot(c);
+            else if (clicked == 0 && MilkingThem(c.Name)) G.StopMilkingCow();
             else if (clicked == 0 && !targeted)
             {
                 foreach (var o in Plugin.ObjectTable)

@@ -153,7 +153,15 @@ public sealed partial class DairyGame
     public List<Stall> Stalls => Networked ? netStalls : F.Stalls!;
 
     /// <summary>Who can hand milk you: your dairy's farmers on the network, your registered farmhands locally. Plus the dev test farmhand.</summary>
-    public List<Farmhand> Farmhands => Networked ? (Where.Guest ? GuestFarmhands : netFarmers) : F.Farmhands!;
+    /// <summary>The farmers who can milk and care for you here (never anyone you've blocked).</summary>
+    public List<Farmhand> Farmhands
+    {
+        get
+        {
+            var all = Networked ? (Where.Guest ? GuestFarmhands : netFarmers) : F.Farmhands!;
+            return BlockList.Count == 0 ? all : all.Where(f => f.IsTest || !IsBlocked(f.Name, f.WorldId, f.WorldName)).ToList();
+        }
+    }
 
     /// <summary>Server told us our membership (every heartbeat).</summary>
     public void OnMembership(MembershipInfo? m)
@@ -989,6 +997,13 @@ public sealed partial class DairyGame
     public void Update(float dt)
     {
         now += dt;
+        // Logged out mid-milking: forget it (there's nobody to target or stop any more, and the next login starts clean)
+        if (milkingCow != null && Plugin.ObjectTable.LocalPlayer == null)
+        {
+            cmdRan = false;
+            StopWatchingMilking();
+        }
+
         BreedingUpdate();
         if (!F.StockPaidOut && Blocked() == null) PayOutOldStock();
         if (F.StockPaidOut && !jugsMerged) MergeJugs();
@@ -1980,17 +1995,27 @@ public sealed partial class DairyGame
     public bool UsesMilkCommand(bool cow, string sgHand) =>
         F.MilkCommandOn && MilkCommandProblem(F.MilkCommandStart) == null && cow && sgHand != "stroke";
 
-    /// <summary>Null when the command can be run: it has to be one a plugin added (nothing ever goes to chat).</summary>
+    /// <summary>
+    /// The plugin commands a milk command may start with: Slappy &amp; Grabby's (its animations). Other plugins' commands
+    /// can move, teleport or run macros, and Eorzea Milkers never moves your character.
+    /// </summary>
+    public static readonly string[] MilkCommandRoots = { "/slappy", "/grabby", "/slappygrabby", "/slappyandgrabby", "/slappy&grabby" };
+
+    /// <summary>Null when the command can be run: one of Slappy &amp; Grabby's commands (nothing ever goes to chat).</summary>
     public static string? MilkCommandProblem(string command)
     {
         var c = command.Trim();
         if (c.Length == 0) return "Type the command to run.";
         if (!c.StartsWith('/')) return "Commands start with a /.";
         var root = c.Split(' ')[0];
-        if (!Plugin.CommandManager.Commands.ContainsKey(root)) return $"{root} isn't a plugin command (is that plugin installed?). Only plugin commands can be used.";
-        if (root.Equals("/milkers", StringComparison.OrdinalIgnoreCase)) return "That's this plugin's own command.";
+        if (!MilkCommandRoots.Contains(root, StringComparer.OrdinalIgnoreCase))
+            return $"Only Slappy & Grabby's commands can be used ({string.Join(", ", MilkCommandRoots.Take(2))}).";
+        if (!Plugin.CommandManager.Commands.ContainsKey(root)) return $"{root} isn't there: is Slappy & Grabby installed and on?";
         return null;
     }
+
+    /// <summary>The stop command: empty (nothing to run), or one that could be run.</summary>
+    public static string? MilkStopProblem(string command) => command.Trim().Length == 0 ? null : MilkCommandProblem(command);
 
     private void RunMilkCommand(float cowMilk)
     {
@@ -2305,8 +2330,31 @@ public sealed partial class DairyGame
     /// Milk button: does the emote for you, then ends it on its own once the cow should be empty
     /// (from their milk and the hand milking speed, or sooner when their plugin says they're done).
     /// </summary>
+    /// <summary>
+    /// Stop milking whoever you're milking (the Stop button, a second Milk on them, or Milk on someone else): ends the
+    /// command, the Slappy &amp; Grabby stroke or the emote, and forgets how it was started.
+    /// </summary>
+    public void StopMilkingCow(bool quiet = false)
+    {
+        if (milkingCow is not { } who) return;
+        if (cmdMode) EndMilkCommand();
+        if (sgMode && FindPlayer(who) is { } b) Slappy.EndStrokingBull(b.ObjectIndex);
+        if (!cmdMode && !sgMode && Plugin.ObjectTable.LocalPlayer is { } me && Emotes.Looping(me) != 0 && !Emotes.Perform("/pet motion")) Emotes.Perform("/pet");
+        StopWatchingMilking();
+        if (!quiet) Say($"You stopped milking {who}.", 0);
+    }
+
     public bool MilkCow(string cowName, string emote, float cowMilk, bool asksFirst = false, bool bull = false, string sgHand = "", bool cow = true)
     {
+        // Already milking someone: the same one stops it (a second press would only toggle the command off); anyone else
+        // stops that one first, so nothing from it (its command, its mode) carries over
+        if (milkingCow != null)
+        {
+            var same = milkingCow.Equals(cowName, StringComparison.OrdinalIgnoreCase);
+            StopMilkingCow(quiet: !same);
+            if (same) return true;
+        }
+
         // A cow and a bull picks breasts (a grab) or a stroke. A grab can't be started by other plugins yet, so both get
         // the stroke for now (their milk and seed flow either way); once it can, "grab" goes there instead.
         _ = sgHand;
@@ -2460,9 +2508,20 @@ public sealed partial class DairyGame
             var mine = me.Name.TextValue;
             if (cst != null && cst.HandBy.Equals(mine, StringComparison.OrdinalIgnoreCase))
             {
+                // They may have been a while: still next to you? Then the command acts on them (targeted again)
+                var cowObj = FindPlayer(milkingCow);
+                if (cowObj == null || Vector3.Distance(me.Position, cowObj.Position) > HandRange + 1)
+                {
+                    var who = milkingCow;
+                    StopWatchingMilking();
+                    Say($"{who} said yes, but you're not next to them any more. Go to them and press Milk again.", 2);
+                    return;
+                }
+
                 awaitingAllow = false;
                 sawMilking = true;
                 Say($"{milkingCow} said yes.", 1);
+                if (cmdMode) Plugin.TargetManager.Target = cowObj;
                 if (cmdMode) RunMilkCommand(Math.Max(askMilk, Math.Max(cst.Milk, cst.SeedOz / SeedRatio)));
                 else StartMilkEmote(askEmote, Math.Max(askMilk, Math.Max(cst.Milk, cst.SeedOz / SeedRatio)));
             }
@@ -3185,12 +3244,15 @@ public sealed partial class DairyGame
     /// <summary>The farmer you just told "Not now" (for two minutes), so their plugin stops waiting.</summary>
     public string RefusedFarmer => now < refusedUntil ? refusedName : "";
 
+    public bool MilkAskFromSlappy => askFromSlappy;
+    private bool askFromSlappy;   // the pop-up is for a Slappy & Grabby stroke (Allow starts it as that)
+
     public void AnswerMilkAsk(bool allow)
     {
         if (MilkAsk is not { } f) return;
         MilkAsk = null;
         Touch();
-        if (allow) StartHand(f);
+        if (allow) StartHand(f, fromSlappy: askFromSlappy);
         else
         {
             declinedUntil[Key(f)] = now + 120;   // they can ask again in 2 minutes
@@ -3321,11 +3383,23 @@ public sealed partial class DairyGame
                     continue;
                 }
 
+                // You ask first ("start without asking" off, or a guest): Slappy & Grabby's own yes isn't Eorzea
+                // Milkers' yes, so the same pop-up comes up before it counts as milking
+                if (!F.AutoHand || Where.Guest)
+                {
+                    if (MilkAsk != null || (declinedUntil.TryGetValue(Key(f), out var no) && now < no)) continue;
+                    MilkAsk = f;
+                    askFromSlappy = true;
+                    Say($"{f.Name} is stroking you in Slappy & Grabby. Allow it to count as milking?", 1);
+                    break;
+                }
+
                 if (StartHand(f, fromSlappy: true)) return;
             }
 
         // "Farmers can start milking me without asking" is off: a farmer pressing Milk on you asks first (a pop-up)
-        if (MilkAsk is { } asking && (Active != null || !AskingMe(asking) || HandProblem(asking) != null)) MilkAsk = null;
+        if (MilkAsk is { } asking && (Active != null || !(askFromSlappy ? SlappyStroking(asking, Sight(asking)) : AskingMe(asking)) || HandProblem(asking) != null))
+            MilkAsk = null;
         // A guest always gets asked first (farmers of another dairy)
         if (Active == null && (!F.AutoHand || Where.Guest) && Networked && Producer && MilkAsk == null)
             foreach (var f in Farmhands.Where(f => !f.IsTest))
@@ -3333,6 +3407,7 @@ public sealed partial class DairyGame
                 if (declinedUntil.TryGetValue(Key(f), out var until) && now < until) continue;
                 if (!AskingMe(f) || HandProblem(f) != null) continue;
                 MilkAsk = f;
+                askFromSlappy = false;
                 Say($"{f.Name} wants to milk you.", 1);
                 break;
             }

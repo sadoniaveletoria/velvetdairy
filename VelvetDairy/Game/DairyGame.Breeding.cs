@@ -204,8 +204,25 @@ public sealed partial class DairyGame
     // Your dairy roles decide who can breed whom in Eorzea Milkers (the bred bonus, bull xp, the "who breeds" pop-up).
     // What Corruption says each body can do only decides whether Corruption can make it a pregnancy.
     // ...or a partner from another dairy who said yes (the cow pressed Allow for this bull)
-    private bool CouldBreedThem => IsBull && (PartnerIs("cow") || OutsideCowSaidYes);
-    private bool CouldBeBred => IsCow && (PartnerIs("bull") || OutsideBullAllowed(SceneNow.PartnerName));
+    // Never with someone you've blocked. A cow who turned off "my dairy's bulls breed me" is asked (like outside bulls),
+    // and a bull of her dairy then needs her Allow too.
+    private bool CouldBreedThem => IsBull && !PartnerBlocked && ((PartnerIs("cow") && DairyCowLetsMe) || OutsideCowSaidYes);
+    private bool CouldBeBred => IsCow && !PartnerBlocked && ((PartnerIs("bull") && F.DairyBullsBreedMe) || OutsideBullAllowed(SceneNow.PartnerName));
+
+    /// <summary>Your scene partner is someone you've blocked.</summary>
+    private bool PartnerBlocked => InScene && !SceneNow.Solo && IsBlocked(SceneNow.PartnerName, 0, SceneNow.PartnerWorld);
+
+    /// <summary>A cow of your dairy in a scene with you: she lets her dairy's bulls breed her, or pressed Allow for you.</summary>
+    private bool DairyCowLetsMe
+    {
+        get
+        {
+            var st = DairyMember(SceneNow.PartnerName, SceneNow.PartnerWorld)?.Status;
+            if (st is not { AskBreed: true }) return true;
+            var me = Plugin.ObjectTable.LocalPlayer?.Name.TextValue ?? "";
+            return me.Length > 0 && st.BreedOk.Equals(me, StringComparison.OrdinalIgnoreCase);
+        }
+    }
 
     /// <summary>Corruption can make a pregnancy of the way this scene breeds (both bodies allow it).</summary>
     private bool CorruptionCanBreedThem => myBody.CanBreed && partnerBody.CanCarry;
@@ -228,9 +245,11 @@ public sealed partial class DairyGame
             if (!InScene || SceneNow.Solo) return false;
             var p = DairyMember(SceneNow.PartnerName, SceneNow.PartnerWorld);
             var me = Plugin.ObjectTable.LocalPlayer;
-            if (p?.Status == null || me == null) return false;
+            // (a partner from another dairy: from the server's look-up of them)
+            var theirs = p?.Status?.Breeding ?? (p == null ? OutsidePartnerBreeding : null);
+            if (theirs == null || me == null) return false;
             var mine = $"{me.Name.TextValue}@{me.HomeWorld.ValueNullable?.Name.ExtractText() ?? ""}";
-            return p.Status.Breeding.Equals(mine, StringComparison.OrdinalIgnoreCase);
+            return theirs.Equals(mine, StringComparison.OrdinalIgnoreCase);
         }
     }
 
@@ -245,7 +264,8 @@ public sealed partial class DairyGame
     /// a bull and a cow who aren't both breed the one way without it).
     /// </summary>
     public bool CanBreedPlayer(string name, string world) =>
-        IsBull && IsCow && Networked && DairyMember(name, world) is { } m && m.Has("cow") && m.Has("bull");
+        IsBull && IsCow && Networked && !IsBlocked(name, 0, world) &&
+        (DairyMember(name, world) is { } m ? m.Has("cow") && m.Has("bull") : OutsideEitherWayWith(name));
 
     /// <summary>You've pressed Breed on this player (until it's done, or you press it again).</summary>
     public bool BreedingPlayer(string name, string world) =>
@@ -263,6 +283,7 @@ public sealed partial class DairyGame
         else
         {
             breedChoiceFor = key;
+            breedChoiceAt = now;
             Say($"You're breeding {name}: when you finish in a scene with them, you breed them" + (IsCow ? " (and their finish doesn't breed you)." : "."), 0);
         }
 
@@ -271,6 +292,7 @@ public sealed partial class DairyGame
     }
 
     private string breedChoiceFor = "";
+    private double breedChoiceAt;
 
     private bool sceneLogged;
     private string lastSceneLine = "";
@@ -402,9 +424,12 @@ public sealed partial class DairyGame
 
         // A new scene (or a new partner) allows one more breeding; the same scene going on doesn't
         var key = InScene ? $"{SceneNow.PartnerName}@{SceneNow.PartnerWorld}" : "";
+        // A press that never became a scene is forgotten after an hour
+        if (breedChoiceFor.Length > 0 && !breedChoiceFor.Equals(key, StringComparison.OrdinalIgnoreCase) && now - breedChoiceAt > 3600) breedChoiceFor = "";
         if (key != sceneKey)
         {
-            if (bredThemThisScene && breedChoiceFor.Equals(sceneKey, StringComparison.OrdinalIgnoreCase)) breedChoiceFor = "";
+            // A Breed press is for one scene: it ends with the scene it was for (bred or not)
+            if (sceneKey.Length > 0 && breedChoiceFor.Equals(sceneKey, StringComparison.OrdinalIgnoreCase)) breedChoiceFor = "";
             sceneKey = key;
             wasBredThisScene = bredThemThisScene = false;
             if (key.Length > 0) sceneLogged = false;
@@ -475,7 +500,8 @@ public sealed partial class DairyGame
         var at = F.BredAtUtc;
         if (!IsCow || at <= DateTime.MinValue || readyToldFor == at || BredLeft > TimeSpan.Zero) return;
         readyToldFor = at;
-        if (DateTime.UtcNow - at > TimeSpan.FromMinutes(BredMinutesNow + 5)) return;
+        // Only right after it ran out (a Stud draught or ribbon makes it last longer, so go by when it actually ended)
+        if (DateTime.UtcNow - F.BredUntilUtc > TimeSpan.FromMinutes(5)) return;
         plugin.Notices.Show("Ready to be bred", "Your bred bonus has run out.");
         if (Networked && F.NetMember != null) Net.PostNotice("breedReady");
     }
@@ -488,6 +514,9 @@ public sealed partial class DairyGame
         if (now < nextPregRead || Plugin.ObjectTable.LocalPlayer == null) return;
         nextPregRead = now + 30;
         var p = CorruptionOn ? plugin.Corruption.GetPregnancy() : CorruptionLink.NoPregnancy;
+        // Corruption not ready yet (just loaded, or it didn't answer): no news, try again next time. Saving "none" here
+        // would announce the pregnancy again when it answers.
+        if (CorruptionOn && !p.Ready) return;
         if (!p.Ready) p = CorruptionLink.NoPregnancy;
         Preg = p;
         BirthsNow = CorruptionOn ? plugin.Corruption.GetBirths() : new List<CorruptionLink.Birth>();
@@ -535,6 +564,18 @@ public sealed partial class DairyGame
         if (bull != null && !bull.Has("bull"))
         {
             Diag.Info("breed", $"{name} finished, but they aren't a bull in your dairy");
+            return;
+        }
+
+        if (IsBlocked(name, 0, world))
+        {
+            Diag.Info("breed", $"{name} finished, but you've blocked them");
+            return;
+        }
+
+        if (bull != null && !F.DairyBullsBreedMe && !OutsideBullAllowed(name))
+        {
+            Diag.Info("breed", $"{name} finished, but you ask your dairy's bulls first and didn't allow them");
             return;
         }
 
@@ -630,6 +671,25 @@ public sealed partial class DairyGame
         }
 
         var cowName = cow?.Name ?? scene.PartnerName;
+        if (PartnerBlocked)
+        {
+            Diag.Info("breed", $"You finished with {cowName}, but you've blocked them");
+            return;
+        }
+
+        if (cow != null && !DairyCowLetsMe)
+        {
+            Diag.Info("breed", $"You finished with {cowName}, but she asks her dairy's bulls first and didn't allow you");
+            return;
+        }
+
+        // Her plugin won't count it while she's waiting to be bred again, so neither does yours (no bull xp)
+        if (cow?.Status is { BreedWait: > 0 } cst && cst.BreedWait > UnixNow)
+        {
+            Diag.Info("breed", $"You finished with {cowName}, but she can't be bred again for {Wait(TimeSpan.FromSeconds(cst.BreedWait - UnixNow))}");
+            return;
+        }
+
         if (EitherWayScene && !BreedingAsBull)
         {
             Diag.Info("breed", "You finished, but you didn't choose to breed them this scene");
@@ -691,6 +751,9 @@ public sealed partial class DairyGame
 
     public const int BreedStallMinutes = 5;
     public const float BreedStallSeedOz = 3f;
+
+    /// <summary>Seed one stall breeding takes to load: 3 oz, 2 once the lab has found Fertile culture.</summary>
+    public float BreedStallSeedNow => LabFound("culture") ? 2f : BreedStallSeedOz;
     public const int BreedStallMaxLoaded = 5;
     public const int BreedStallLoadXp = 8;
     private Stall? breedSitAt;
@@ -732,7 +795,8 @@ public sealed partial class DairyGame
         if (!Where.InDairy || Where.Guest) return "Be in your dairy to load it.";
         if (s.Loaded >= BreedStallMaxLoaded) return $"It's full: {BreedStallMaxLoaded} breedings loaded.";
         var seed = Net.Progress?.Tank?.Seed ?? 0;
-        if (seed < BreedStallSeedOz - 0.05f) return $"The seed tank has {Units.Oz(seed, "0.#")}; a breeding needs {Units.Oz(BreedStallSeedOz)}. It needs a bull, or seed from the Seed market.";
+        var need = BreedStallSeedNow;
+        if (seed < need - 0.05f) return $"The seed tank has {Units.Oz(seed, "0.#")}; a breeding needs {Units.Oz(need)}. It needs a bull, or seed from the Seed market.";
         return null;
     }
 
@@ -804,6 +868,8 @@ public sealed partial class DairyGame
             F.BredUntilUtc = DateTime.UtcNow.AddMinutes(BredMinutesNow);
             F.BredStrength = 1f;
             F.BredBy = r.Bull.Length > 0 ? $"{r.Bull} (breeding stall)" : "the breeding stall";
+            F.Stats.TimesBred++;
+            F.DayTimesBred++;
             st.Loaded = r.Loaded;
             Diag.Info("breed", $"Bred at breeding stall {st.Name} ({r.Oz} oz seed, {r.Loaded} breedings left in it)");
             Say($"The breeding stall bred you{(r.Bull.Length > 0 ? $" with {r.Bull}'s seed" : "")}: +{BredBonusNow * 100:0.#}% milk for {BredMinutesNow} minutes. " +

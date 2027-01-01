@@ -234,7 +234,11 @@ public sealed partial class MainWindow
                 buttons.Add(new Btn($"##details{d.Id}", "Details", "sage", true, $"{d.Name}: who's there now (roles and levels), its tank and stalls."));
             if (canVisit)
             {
-                buttons.Add(new Btn($"##visit{d.Id}", "Visit", "blue", !Lifestream.Busy, Lifestream.Installed ? "Travel there with Lifestream." : "Copies the address (install Lifestream to travel automatically)."));
+                // Lifestream moves your character, so it asks once more first (the second click goes)
+                var confirming = Lifestream.Installed && visitConfirm == d.Id && NowUnix < visitConfirmUntil;
+                buttons.Add(new Btn($"##visit{d.Id}", confirming ? "Go now?" : "Visit", confirming ? "rose" : "blue", !Lifestream.Busy,
+                    !Lifestream.Installed ? "Copies the address (install Lifestream to travel automatically)."
+                    : confirming ? "Click again: Lifestream teleports and walks your character there." : "Travel there with Lifestream (asks once more first)."));
             }
 
             var title = $"Lv {d.Level}  {d.Name}" + (d.Mine ? "  ·  yours" : d.IsPublic ? "" : "  ·  private");
@@ -243,7 +247,17 @@ public sealed partial class MainWindow
             var label = buttons[clicked].Label;
             if (label == "Apply") plugin.Apply.Open(d);
             else if (label == "Withdraw" && app != null) net.WithdrawApplication(app.Id, e => G.Notify(e, 2));
+            else if (label == "Visit" && Lifestream.Installed)
+            {
+                visitConfirm = d.Id;
+                visitConfirmUntil = NowUnix + 6;
+            }
             else if (label == "Visit") Visit(d);
+            else if (label == "Go now?")
+            {
+                visitConfirm = "";
+                Visit(d);
+            }
             else if (label == "Details") plugin.WhoHere.Open(d);
         }
     }
@@ -253,6 +267,9 @@ public sealed partial class MainWindow
         ImGui.SetClipboardText($"{d.WorldName} {d.Address}");
         G.Notify($"Copied: {d.WorldName}, {d.Address}", 0);
     }
+
+    private string visitConfirm = "";
+    private long visitConfirmUntil;
 
     private void Visit(DairyListing d)
     {

@@ -399,6 +399,7 @@ async function route(request, env) {
     ["POST", /^\/v1\/seed\/sales\/(\d+)\/buy$/, m => buySeed(env, me, Number(m[1]), request)],
     ["POST", /^\/v1\/seed\/sales\/(\d+)\/close$/, m => closeSeedSale(env, me, Number(m[1]))],
     ["POST", /^\/v1\/groom$/, () => groom(env, me, request)],
+    ["PUT", /^\/v1\/blocks$/, () => putBlocks(env, me, request)],
     ["POST", /^\/v1\/musk$/, () => applyMusk(env, me, request)],
     ["GET", /^\/v1\/season$/, () => seasonView(env, me)],
     ["POST", /^\/v1\/season\/pour$/, () => seasonPour(env, me, request)],
@@ -830,7 +831,7 @@ async function lookupPlayer(env, url) {
   if (!m) return { found: false };
   m.dairy = m.dairy_name;
   const st = safeParse(m.status) || {};
-  return { found: true, roles: roleList(m.role), dairyId: m.dairy_id, dairy: m.dairy, breedOk: st.breedOk || "" };
+  return { found: true, roles: roleList(m.role), dairyId: m.dairy_id, dairy: m.dairy, breedOk: st.breedOk || "", breeding: clean(st.breeding, 80) };
 }
 
 /**
@@ -964,6 +965,7 @@ async function heartbeat(env, me, request) {
       needs: Array.isArray(st.needs) ? st.needs.slice(0, 4).map(x => Math.max(0, Math.min(600, Math.round(Number(x) || 0)))) : [],   // minutes left: Fed, Watered, Comfy, Happy
       needPct: Array.isArray(st.needPct) ? st.needPct.slice(0, 4).map(x => Math.max(0, Math.min(1, Math.round((Number(x) || 0) * 1000) / 1000))) : [],   // and the bonus each gives
       breedOk: clean(st.breedOk, 40),    // a cow: the bull from another dairy she allowed to breed her this scene
+      askBreed: st.askBreed === true,    // a cow: her own dairy's bulls ask first too
       guestAt: clean(st.guestAt, 24),    // a guest: the public dairy they're visiting (so its farmers can see them)
     });
     if (statusNeedsWrite(mem.status, status, t))
@@ -1553,6 +1555,9 @@ async function invite(env, me, request) {
   if (!INVITE_ROLES.includes(role)) fail(400, "Bad role.");
   if (!mem.is_owner && !hasRole(mem, "farmer")) fail(403, "Only the owner and farmers can invite.");
   if (!isHash(b.toHash)) fail(400, "Bad player.");
+  // Someone who blocked you can't be invited by you
+  const holder = await env.DB.prepare("SELECT install FROM char_owners WHERE char_hash = ?").bind(b.toHash).first();
+  if (holder && await blockedBy(env, holder.install, me)) fail(403, "You can't invite them.");
   const toName = clean(b.toName, 40);
 
   const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM memberships WHERE dairy_id = ?").bind(mem.dairy_id).first();
@@ -1818,6 +1823,34 @@ async function cleanStall(env, me, id) {
   return { ok: true, until, cleanAgain: t + CLEAN_EVERY };
 }
 
+const MAX_BLOCKS = 200;
+
+/** The players this install has blocked (character ids), replacing the old list. */
+async function putBlocks(env, me, request) {
+  const b = await body(request);
+  const hashes = [...new Set((Array.isArray(b.hashes) ? b.hashes : []).filter(isHash))].slice(0, MAX_BLOCKS);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM blocks WHERE install = ?").bind(me.id),
+    ...hashes.map(h => env.DB.prepare("INSERT OR IGNORE INTO blocks (install, char_hash) VALUES (?, ?)").bind(me.id, h)),
+  ]);
+  return { ok: true, blocked: hashes.length };
+}
+
+/**
+ * Has this install blocked me? Goes by the character I play (only the one this install owns counts, so sending
+ * someone else's id can't slip past a block, and sending a made-up one counts as blocked too).
+ */
+async function blockedBy(env, install, me) {
+  const mine = await env.DB.prepare("SELECT 1 FROM char_owners WHERE char_hash = ? AND install = ?").bind(me.char_hash || "", me.id).first();
+  if (!mine) return !!(await env.DB.prepare("SELECT 1 FROM blocks WHERE install = ? LIMIT 1").bind(install).first());
+  return !!(await env.DB.prepare("SELECT 1 FROM blocks WHERE install = ? AND char_hash = ?").bind(install, me.char_hash).first());
+}
+
+/** Refuses when the player being cared for has blocked the one doing it (without saying so). */
+async function checkNotBlocked(env, install, me) {
+  if (await blockedBy(env, install, me)) fail(403, "You can't do that for them.");
+}
+
 /** A farmer grooms a cow of their dairy: the cow's plugin gets a Happy top-up through their inbox. */
 async function groom(env, me, request) {
   const b = await body(request);
@@ -1833,6 +1866,7 @@ async function groom(env, me, request) {
         AND EXISTS (SELECT 1 FROM dairies WHERE id = ? AND is_public = 1)))`)
     .bind(cowId, "cow", "bull", at.id, at.id, now() - ONLINE_WINDOW, at.id).first();
   if (!cow) fail(400, "They aren't a cow or bull in this dairy (or visiting it).");
+  await checkNotBlocked(env, cow.install, me);
   const t = now();
   const silk = await labCareFlag(env, at.id, "silkbrush");   // Silk brushes (a lab find): a better groom
   const last = await env.DB.prepare("SELECT at FROM grooms WHERE farmer = ? AND cow = ?").bind(me.id, cow.install).first();
@@ -1980,6 +2014,7 @@ async function shelfFeed(env, me, request) {
         AND EXISTS (SELECT 1 FROM dairies WHERE id = ? AND is_public = 1)))`)
     .bind(toId, mem.dairy_id, mem.dairy_id, now() - ONLINE_WINDOW, mem.dairy_id).first();
   if (!to || !(hasRole(to, "cow") || hasRole(to, "bull"))) fail(400, "You can feed your dairy's cows and bulls (and guests visiting it).");
+  await checkNotBlocked(env, to.install, me);
   const t = now();
   // One treat per cow or bull every 15 minutes, whoever gives it (and a cow's own treat counts too)
   const last = await env.DB.prepare("SELECT MAX(at) AS at FROM feeds WHERE member = ?").bind(to.install).first();
@@ -2044,10 +2079,11 @@ const BOARDS = {
   calves: "Calves", timesBred: "Times bred", cowsBred: "Cows bred", ordersFilled: "Orders filled",
   cowLevel: "Cow level", farmerLevel: "Farmer level", bullLevel: "Bull level",
 };
-// A player shows on the website if they're in a public dairy, or in no dairy at all (and not blocked)
+// A player shows on the website only if they're in a public dairy and let people scan them (not "Nobody"), and
+// aren't banned. Players in no dairy, or only private ones, stay off it.
 const SHOWN = `NOT EXISTS (SELECT 1 FROM installs bi WHERE bi.id = %I AND bi.banned = 1)
-  AND (NOT EXISTS (SELECT 1 FROM memberships vm WHERE vm.install = %I)
-    OR EXISTS (SELECT 1 FROM memberships vm JOIN dairies vd ON vd.id = vm.dairy_id WHERE vm.install = %I AND vd.is_public = 1))`;
+  AND EXISTS (SELECT 1 FROM memberships vm JOIN dairies vd ON vd.id = vm.dairy_id WHERE vm.install = %I AND vd.is_public = 1
+    AND COALESCE(CASE WHEN json_valid(vm.status) THEN json_extract(vm.status, '$.scan') END, 'anyone') != 'nobody')`;
 const shown = col => SHOWN.replaceAll("%I", col);
 
 const randomHex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, "0")).join("");
@@ -3041,6 +3077,8 @@ async function binFeed(env, me, request) {
         AND EXISTS (SELECT 1 FROM dairies WHERE id = ? AND is_public = 1)))`)
     .bind(toId, at.id, at.id, now() - ONLINE_WINDOW, at.id).first();
   if (!to || !(hasRole(to, "cow") || hasRole(to, "bull"))) fail(400, "You can feed this dairy's cows and bulls (and guests visiting it).");
+  if (to.install === me.id) fail(400, "Another farmer has to feed you.");
+  await checkNotBlocked(env, to.install, me);
   const hostXp = at.own ? [] : [addXpStmt(env, at.id, VISIT_CARE_XP)];
   const t = now();
   const key = water ? `${to.install}:water` : to.install;
@@ -3472,7 +3510,7 @@ async function restoreCandidate(env, me, charHash, world = "") {
   const w = clean(world, 40);
   const withSave = await env.DB.prepare(
     `SELECT install, save, saved, prev_save, prev_saved, progress FROM cloud_saves WHERE char_hash = ? AND install != ?
-     ${w ? "AND json_extract(save, '$.CharWorld') = ? COLLATE NOCASE" : ""} ORDER BY progress DESC, saved DESC LIMIT 1`)
+     ${w ? "AND json_valid(save) AND json_extract(save, '$.CharWorld') = ? COLLATE NOCASE" : ""} ORDER BY progress DESC, saved DESC LIMIT 1`)
     .bind(...(w ? [charHash, me.id, w] : [charHash, me.id])).first();
   if (withSave) return withSave;
   // A checked world that doesn't match this character's backups: it's someone else's character
@@ -4237,6 +4275,7 @@ async function applyMusk(env, me, request) {
         AND EXISTS (SELECT 1 FROM dairies WHERE id = ? AND is_public = 1)))`)
     .bind(toId, mem.dairy_id, mem.dairy_id, now() - ONLINE_WINDOW, mem.dairy_id).first();
   if (!to || !(hasRole(to, "cow") || hasRole(to, "bull"))) fail(400, "Musk is for your dairy's cows and bulls (and guests visiting it).");
+  await checkNotBlocked(env, to.install, me);
   const t = now();
   const on = await env.DB.prepare("SELECT until FROM musks WHERE install = ?").bind(to.install).first();
   if (on && on.until > t) fail(400, `${to.name} is wearing musk for ${Math.ceil((on.until - t) / 60)} more min.`);

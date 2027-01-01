@@ -225,6 +225,7 @@ public sealed class PlayerLookup
     public string DairyId { get; set; } = "";
     public string Dairy { get; set; } = "";
     public string BreedOk { get; set; } = "";
+    public string Breeding { get; set; } = "";   // both cow and bull: who they pressed Breed on (Name@World)
 }
 
 public sealed class MembershipInfo
@@ -616,6 +617,7 @@ public sealed class MemberStatus
     public string Preg { get; set; } = "";  // a cow: pregnancy stage from Corruption (first, second, third), or empty
     public string PregFather { get; set; } = "";
     public string BreedOk { get; set; } = "";      // a cow: the bull from another dairy she allowed to breed her this scene
+    public bool AskBreed { get; set; }             // a cow: her dairy's bulls ask before breeding her too
     public string GuestAt { get; set; } = "";      // a guest: the public dairy they're visiting   // a pregnant cow: the father's name (from Corruption), so he can see it
     public float SeedOz { get; set; }       // a bull: seed waiting to be milked
     public string SgHand { get; set; } = "";  // a cow and a bull: how Slappy & Grabby hand milks them ("grab" breasts, or "stroke")
