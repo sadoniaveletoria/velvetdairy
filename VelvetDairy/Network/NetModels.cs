@@ -16,6 +16,7 @@ public sealed class DairyNotice
 public sealed class HeartbeatReply
 {
     public long Now { get; set; }                  // the server's clock (unix seconds); 0 from older servers
+    public bool CharOwned { get; set; } = true;    // false: another install has this character (its invites go there)
     public List<DairyNotice> Notices { get; set; } = new();
     public int Online { get; set; }
     public HereInfo? Here { get; set; }

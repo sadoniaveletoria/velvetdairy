@@ -617,6 +617,7 @@ public sealed class NetClient : IDisposable
             // So a name change or world transfer shows up on your dairy's roster
             name = Plugin.ObjectTable.LocalPlayer?.Name.TextValue ?? "",
             worldName = Plugin.ObjectTable.LocalPlayer?.HomeWorld.ValueNullable?.Name.ExtractText() ?? "",
+            worldId = Plugin.ObjectTable.LocalPlayer?.HomeWorld.RowId ?? 0,   // so the server can check the name fits the character
             houseId = here?.HouseId.ToString(),
             pos = g.Position(),
             // Held until you're awake: the server only counts them then

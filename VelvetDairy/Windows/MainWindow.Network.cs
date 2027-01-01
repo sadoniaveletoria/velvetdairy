@@ -396,6 +396,13 @@ public sealed partial class MainWindow
         var m = F.NetMember;
         var mine = G.Net.Mine?.Dairy;
 
+        // Another install has this character (the server links a character to the first install that plays it)
+        if (G.Net.Last is { CharOwned: false })
+        {
+            Ui.Wrapped("This character is linked to another install of Eorzea Milkers, so its invites go there. Restore it here (/milkers restore) to move it, or it moves by itself after the other install is unused for 30 days.", Theme.RoseDeep, width);
+            Gap(6);
+        }
+
         // Invites waiting for you
         var invites = G.Net.Last?.Invites ?? new List<InviteInfo>();
         foreach (var inv in invites.ToList())
