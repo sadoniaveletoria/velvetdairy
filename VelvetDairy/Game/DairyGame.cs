@@ -2509,8 +2509,8 @@ public sealed partial class DairyGame
             if (cst != null && cst.HandBy.Equals(mine, StringComparison.OrdinalIgnoreCase))
             {
                 // They may have been a while: still next to you? Then the command acts on them (targeted again)
-                var cowObj = FindPlayer(milkingCow);
-                if (cowObj == null || Vector3.Distance(me.Position, cowObj.Position) > HandRange + 1)
+                var askedObj = FindPlayer(milkingCow);
+                if (askedObj == null || Vector3.Distance(me.Position, askedObj.Position) > HandRange + 1)
                 {
                     var who = milkingCow;
                     StopWatchingMilking();
@@ -2521,7 +2521,7 @@ public sealed partial class DairyGame
                 awaitingAllow = false;
                 sawMilking = true;
                 Say($"{milkingCow} said yes.", 1);
-                if (cmdMode) Plugin.TargetManager.Target = cowObj;
+                if (cmdMode) Plugin.TargetManager.Target = askedObj;
                 if (cmdMode) RunMilkCommand(Math.Max(askMilk, Math.Max(cst.Milk, cst.SeedOz / SeedRatio)));
                 else StartMilkEmote(askEmote, Math.Max(askMilk, Math.Max(cst.Milk, cst.SeedOz / SeedRatio)));
             }
