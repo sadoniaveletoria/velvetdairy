@@ -32,6 +32,7 @@ public sealed class ChangelogWindow : Window
             "The feeding bell no longer brings back a treat bonus that had already run out.",
             "The daily reset follows the server's clock, and changing your PC's date can't give you another fresh day.",
             "Lalafell characters are kept out everywhere (backup setup, the network, the walkthrough, invites and the right-click menu).",
+            "A character's invites now only go to the install that plays it. If you moved to a new PC and see \"linked to another install\" on the Dairy page, restore with /milkers restore.",
         }),
         new("0.9.99.35", "Shelf treats balanced by level", new[]
         {
