@@ -43,6 +43,7 @@ const XP_PER_BEAT = 60;             // most dairy XP one heartbeat can carry
 const DELIVERY_XP_PER_OZ = 3;       // a filled buy order gives the dairy it was delivered to this much
 const DELIVERER_XP_PER_OZ = 1;      // and the deliverer's own dairy this much
 const MAX_DONATION = 100000;
+const DAILY_DONATION = 20000;   // coins one install can give its dairy's fund a day
 const TIER_PRICE = [0, 0, 300, 1000, 2500];   // fund coins to raise a stall to this tier (150, 400, 900 before 0.9.99)
 const LEADERBOARD_SIZE = 20;
 const GRADE_PRICE = [6, 8, 10, 12, 14];   // coins per oz the dairy pays a cow, by grade (C..S+)
@@ -320,9 +321,14 @@ async function auth(request, env) {
   const id = request.headers.get("X-VD-Id") || "";
   const key = request.headers.get("X-VD-Key") || "";
   if (!/^[0-9a-f]{32}$/.test(id) || !/^[0-9a-f]{64}$/.test(key)) fail(401, "Missing id.");
+  // Cloudflare's rate limits (when set up in wrangler.toml): per install, far above what the plugin sends
+  if (env.LIMITER && !(await env.LIMITER.limit({ key: id })).success) fail(429, "Too many requests. Wait a moment.");
   const hash = await sha256(key);
   let row = await env.DB.prepare("SELECT * FROM installs WHERE id = ?").bind(id).first();
   if (!row) {
+    // A new install is free to make, so only a few a minute from one address
+    const ip = request.headers.get("CF-Connecting-IP") || "";
+    if (env.NEW_INSTALLS && ip && !(await env.NEW_INSTALLS.limit({ key: ip })).success) fail(429, "Too many new installs from here. Wait a minute.");
     const t = now();
     await env.DB.prepare("INSERT INTO installs (id, key_hash, created, last_seen) VALUES (?, ?, ?, 0)").bind(id, hash, t).run();
     row = await env.DB.prepare("SELECT * FROM installs WHERE id = ?").bind(id).first();
@@ -827,6 +833,62 @@ async function lookupPlayer(env, url) {
   return { found: true, roles: roleList(m.role), dairyId: m.dairy_id, dairy: m.dairy, breedOk: st.breedOk || "" };
 }
 
+/**
+ * Adds up to `want` to a per-day counter (member_pump or member_xp) without going past `cap`, and returns what was
+ * added. It only writes if the counter still holds what it read, so requests sent at the same time can't all pass
+ * the cap.
+ */
+async function takeRoom(env, table, col, key, day, want, cap) {
+  for (let i = 0; i < 4; i++) {
+    const row = await env.DB.prepare(`SELECT ${col} AS v FROM ${table} WHERE install = ? AND day = ?`).bind(key, day).first();
+    const used = row ? row.v : 0;
+    const add = Math.min(want, cap - used);
+    if (!(add > 0)) return 0;
+    const r = row
+      ? await env.DB.prepare(`UPDATE ${table} SET ${col} = ${col} + ? WHERE install = ? AND day = ? AND ${col} = ?`).bind(add, key, day, used).run()
+      : await env.DB.prepare(`INSERT OR IGNORE INTO ${table} (install, day, ${col}) VALUES (?, ?, ?)`).bind(key, day, add).run();
+    if (r.meta?.changes > 0) return add;
+  }
+  return 0;
+}
+
+/** Uses `amount` of an install's daily allowance (deliveries, buy-order coins) in one step, or returns false if it won't fit. */
+async function takeDaily(env, me, dayCol, valCol, amount, cap, day = today()) {
+  const r = await env.DB.prepare(
+    `UPDATE installs SET ${dayCol} = ?1, ${valCol} = (CASE WHEN ${dayCol} = ?1 THEN ${valCol} ELSE 0 END) + ?2
+     WHERE id = ?3 AND (CASE WHEN ${dayCol} = ?1 THEN ${valCol} ELSE 0 END) + ?2 <= ?4`).bind(day, amount, me.id, cap).run();
+  return r.meta?.changes > 0;
+}
+
+/** Gives back allowance taken with takeDaily when what it was for didn't happen. */
+function giveDaily(env, me, dayCol, valCol, amount, day = today()) {
+  return env.DB.prepare(`UPDATE installs SET ${valCol} = MAX(0, ${valCol} - ?) WHERE id = ? AND ${dayCol} = ?`).bind(amount, me.id, day).run();
+}
+
+const CHAR_CLAIM_IDLE = 30 * 86400;
+
+/**
+ * Is this character this install's? The first install to play a character claims it; another install only gets it
+ * once the claiming one has been gone CHAR_CLAIM_IDLE, or by proving it on the Lodestone (restore). Only the owner
+ * sees and accepts the character's invites, and renames it on the roster.
+ */
+async function ownsChar(env, me, charHash, t = now()) {
+  if (!isHash(charHash)) return false;
+  const row = await env.DB.prepare("SELECT install, since FROM char_owners WHERE char_hash = ?").bind(charHash).first();
+  if (row?.install === me.id) return true;
+  if (row) {
+    const holder = await env.DB.prepare("SELECT last_seen FROM installs WHERE id = ?").bind(row.install).first();
+    if (holder && holder.last_seen >= t - CHAR_CLAIM_IDLE) return false;
+  }
+  await claimChar(env, me, charHash, t);
+  return true;
+}
+
+function claimChar(env, me, charHash, t = now()) {
+  return env.DB.prepare(`INSERT INTO char_owners (char_hash, install, since) VALUES (?, ?, ?)
+    ON CONFLICT(char_hash) DO UPDATE SET install = excluded.install, since = excluded.since`).bind(charHash, me.id, t).run();
+}
+
 async function heartbeat(env, me, request) {
   const b = await body(request);
   const t = now();
@@ -847,9 +909,15 @@ async function heartbeat(env, me, request) {
   // Share a little status with your own dairy (milk, grade...) so the owner's HUD can show it
   const mem = await membership(env, me.id);
 
-  // A name change or world transfer: the save follows the character, so show the new name to the dairy
+  // Whether this character is really this install's (see ownsChar): otherwise no invites and no renaming
+  const owned = await ownsChar(env, me, charHash, t);
+
+  // A name change or world transfer: the save follows the character, so show the new name to the dairy. Only for the
+  // character this install owns, and (newer plugins send the world id) only a name that matches its id.
   const newName = clean(b.name, 40), newWorld = clean(b.worldName, 30);
-  if (mem && newName && (newName !== mem.name || (newWorld && newWorld !== mem.world_name))) {
+  const wid = Math.floor(Number(b.worldId) || 0);
+  const nameFits = owned && (wid <= 0 || (await sha256(`${newName.toLowerCase()}@${wid}`)) === charHash);
+  if (mem && newName && nameFits && (newName !== mem.name || (newWorld && newWorld !== mem.world_name))) {
     await env.DB.batch([
       env.DB.prepare("UPDATE memberships SET name = ?, world_name = ? WHERE install = ?").bind(newName, newWorld || mem.world_name, me.id),
       env.DB.prepare("UPDATE dairies SET owner_name = ? WHERE owner = ?").bind(newName, me.id),
@@ -920,15 +988,9 @@ async function heartbeat(env, me, request) {
   const contribName = mem?.name || clean(b.name, 40) || "";
   if (asked > 0 && b.awake === true && (atHome || visiting)) {
     const day = today();
-    const used = (await env.DB.prepare("SELECT xp FROM member_xp WHERE install = ? AND day = ?").bind(me.id, day).first())?.xp || 0;
-    dairyXp = Math.min(asked, MEMBER_DAILY_XP - used);
-    if (dairyXp > 0) {
-      await env.DB.batch([
-        env.DB.prepare(`INSERT INTO member_xp (install, day, xp) VALUES (?, ?, ?)
-          ON CONFLICT(install, day) DO UPDATE SET xp = xp + excluded.xp`).bind(me.id, day, dairyXp),
-        addXpStmt(env, mem.dairy_id, dairyXp),
-      ]);
-    } else dairyXp = 0;
+    dairyXp = await takeRoom(env, "member_xp", "xp", me.id, day, asked, MEMBER_DAILY_XP);
+    if (dairyXp > 0) await addXpStmt(env, mem.dairy_id, dairyXp).run();
+    else dairyXp = 0;
   }
 
   // Milk from milkings in the dairy (stalls or hand) goes into the dairy's tank too (only while awake in your own dairy)
@@ -937,20 +999,15 @@ async function heartbeat(env, me, request) {
   const asking = pump.reduce((a, v) => a + v, 0);
   if (asking > 0 && b.awake === true && tankDairy) {
     const day = today();
-    const used = (await env.DB.prepare("SELECT oz FROM member_pump WHERE install = ? AND day = ?").bind(me.id, day).first())?.oz || 0;
-    const room = Math.max(0, Math.min(PUMP_PER_BEAT, MEMBER_DAILY_PUMP - used));
-    const scale = asking > room ? room / asking : 1;
     const stmts = [];
     // Milk isn't graded any more (cows are): it all goes into the tank as plain ounces (kept in the grade 0 row)
-    const add = Math.round(asking * scale * 100) / 100;
+    const add = Math.round((await takeRoom(env, "member_pump", "oz", me.id, day, Math.min(PUMP_PER_BEAT, Math.round(asking * 100) / 100), MEMBER_DAILY_PUMP)) * 100) / 100;
     if (add > 0) {
       pumped = add;
       stmts.push(env.DB.prepare(`INSERT INTO dairy_tank (dairy_id, grade, oz) VALUES (?, 0, ?)
         ON CONFLICT(dairy_id, grade) DO UPDATE SET oz = oz + excluded.oz`).bind(tankDairy, add));
     }
     if (pumped > 0) {
-      stmts.push(env.DB.prepare(`INSERT INTO member_pump (install, day, oz) VALUES (?, ?, ?)
-        ON CONFLICT(install, day) DO UPDATE SET oz = oz + excluded.oz`).bind(me.id, day, pumped));
       stmts.push(env.DB.prepare(`INSERT INTO tank_contrib (dairy_id, install, name, oz) VALUES (?, ?, ?, ?)
         ON CONFLICT(dairy_id, install) DO UPDATE SET oz = oz + excluded.oz, name = excluded.name`).bind(tankDairy, me.id, contribName, pumped));
       await env.DB.batch(stmts);
@@ -969,14 +1026,11 @@ async function heartbeat(env, me, request) {
   const seedAsk = Math.max(0, Math.min(SEED_PER_BEAT, Number(b.seedPumped) || 0));
   if (seedAsk > 0 && b.awake === true && tankDairy && (mem ? hasRole(mem, "bull") : guest)) {
     const day = today(), key = `seed:${me.id}`;
-    const used = (await env.DB.prepare("SELECT oz FROM member_pump WHERE install = ? AND day = ?").bind(key, day).first())?.oz || 0;
-    seedPumped = Math.round(Math.min(seedAsk, Math.max(0, MEMBER_DAILY_SEED - used)) * 1000) / 1000;
+    seedPumped = await takeRoom(env, "member_pump", "oz", key, day, Math.round(seedAsk * 1000) / 1000, MEMBER_DAILY_SEED);
     if (seedPumped > 0)
       await env.DB.batch([
         env.DB.prepare(`INSERT INTO dairy_tank (dairy_id, grade, oz) VALUES (?, ?, ?)
           ON CONFLICT(dairy_id, grade) DO UPDATE SET oz = oz + excluded.oz`).bind(tankDairy, SEED_TANK_GRADE, seedPumped),
-        env.DB.prepare(`INSERT INTO member_pump (install, day, oz) VALUES (?, ?, ?)
-          ON CONFLICT(install, day) DO UPDATE SET oz = oz + excluded.oz`).bind(key, day, seedPumped),
         env.DB.prepare(`INSERT INTO tank_contrib (dairy_id, install, name, oz) VALUES (?, ?, ?, ?)
           ON CONFLICT(dairy_id, install) DO UPDATE SET oz = oz + excluded.oz, name = excluded.name`).bind(tankDairy, key, contribName, seedPumped),
         ...(ownTank ? [env.DB.prepare(`INSERT INTO week_pump (dairy_id, week, install, name, seed) VALUES (?, ?, ?, ?, ?)
@@ -1004,12 +1058,13 @@ async function heartbeat(env, me, request) {
 
   // A new week: last week's best-cow awards for your dairy (paid once, by whoever checks in first)
   if (mem) await weeklyAwards(env, mem.dairy_id);
-  const invites = charHash ? (await env.DB.prepare(`
+  const invites = charHash && owned ? (await env.DB.prepare(`
       SELECT i.id, i.role, d.name AS dairy, d.world_name AS world, d.is_public AS public,
         EXISTS (SELECT 1 FROM memberships m WHERE m.dairy_id = i.dairy_id AND m.install = ?) AS member
       FROM invites i JOIN dairies d ON d.id = i.dairy_id
       WHERE i.to_hash = ? AND i.status = 'pending' AND i.expires >= ?`).bind(me.id, charHash, t).all()).results : [];
   return {
+    charOwned: owned,   // false: another install has this character (restore with the Lodestone to move it here)
     now: t,   // the server's clock: the plugin's daily reset follows it, so changing the PC's date can't reset the day
     online: await onlineCount(env),
     here: here ? { id: here.id, name: here.name, isPublic: !!here.is_public && !here.in_private, mine: !!mem && mem.dairy_id === here.id, private: !!here.in_private,
@@ -1518,6 +1573,7 @@ async function pendingInviteFor(env, me, id, charHash) {
   const hash = isHash(charHash) ? charHash : me.char_hash;
   const i = await env.DB.prepare("SELECT * FROM invites WHERE id = ? AND status = 'pending' AND expires >= ?").bind(id, now()).first();
   if (!i || !hash || i.to_hash !== hash) fail(404, "That invite isn't for you, or it expired.");
+  if (!(await ownsChar(env, me, hash))) fail(403, "This character is linked to another install. Restore it (/milkers restore) to use it here.");
   return i;
 }
 
@@ -2418,13 +2474,17 @@ async function deliverSeedHere(env, me, request) {
   if (done.includes(d.id)) fail(400, `You already delivered to ${d.name} today. Try another dairy, or come back after the daily reset.`);
   if (done.length >= DELIVERIES_PER_DAY) fail(400, `You can make ${DELIVERIES_PER_DAY} deliveries a day.`);
   await checkSeedTake(env, mem, oz, true);
-  if (!(await takeSeed(env, mem.dairy_id, oz))) fail(400, `Your dairy's seed tank doesn't have ${oz} oz.`);
+  // The day's allowance first, in one step (two deliveries at once can't both slip under it)
+  if (!(await takeDaily(env, me, "deliver_day", "deliver_oz", counts, cap, day))) fail(400, "That's past your delivery limit for today.");
+  if (!(await takeSeed(env, mem.dairy_id, oz))) {
+    await giveDaily(env, me, "deliver_day", "deliver_oz", counts, day);
+    fail(400, `Your dairy's seed tank doesn't have ${oz} oz.`);
+  }
   await logTake(env, mem, 0, oz);
   const needed = !!(await needsMap(env, d.id))[d.id]?.seed;
   const coins = Math.round(oz * GRADE_PRICE[0] * SEED_PRICE_MULT * DELIVER_PAY * (needed ? 1 + NEED_BONUS : 1));
   const fund = Math.round(oz * SEED_PRICE_MULT * ORDER_FUND_PER_OZ);
   await env.DB.batch([
-    env.DB.prepare("UPDATE installs SET deliver_day = ?, deliver_oz = ? WHERE id = ?").bind(day, delivered + counts, me.id),
     env.DB.prepare("INSERT OR IGNORE INTO deliveries (install, day, target) VALUES (?, ?, ?)").bind(me.id, day, d.id),
     inboxStmt(env, me.id, "payout", coins, 0, 1, `The Grand Creamery paid you ${coins} coins for ${oz} oz of seed delivered to ${d.name}${needed ? " (they needed seed: +50%)" : ""}.`),
     env.DB.prepare(`INSERT INTO dairy_tank (dairy_id, grade, oz) VALUES (?, ?, ?) ON CONFLICT(dairy_id, grade) DO UPDATE SET oz = oz + excluded.oz`).bind(d.id, SEED_TANK_GRADE, oz),
@@ -2601,22 +2661,24 @@ async function handPay(env, me, request) {
   const farmer = await env.DB.prepare(
     `SELECT install, name, status FROM memberships WHERE dairy_id = ? AND ${ROLE_SQL} AND name = ? AND world_name = ?`).bind(farmDairy, "farmer", name, world).first();
   if (!farmer || farmer.install === me.id) fail(400, host ? "That farmer isn't in this dairy." : "That farmer isn't in your dairy.");
+  // These coins go to another player: the farmer has to be online and in this dairy, and the grade can't be more than
+  // the one the cow's own status shows the dairy
+  const fi = await env.DB.prepare("SELECT last_seen, at_dairy FROM installs WHERE id = ?").bind(farmer.install).first();
+  if (!fi || fi.at_dairy !== farmDairy || fi.last_seen < now() - ONLINE_WINDOW) fail(400, "That farmer isn't here milking you right now.");
+  const shown = safeParse(mem.status)?.grade;
+  const payGrade = !seed && Number.isInteger(shown) ? Math.min(grade, shown) : grade;
 
   const day = today();
   const cowKey = `${seed ? "handseed" : "hand"}:${me.id}`, farmKey = `farm:${farmer.install}`;
-  const cowUsed = (await env.DB.prepare("SELECT oz FROM member_pump WHERE install = ? AND day = ?").bind(cowKey, day).first())?.oz || 0;
-  const farmUsed = (await env.DB.prepare("SELECT oz FROM member_pump WHERE install = ? AND day = ?").bind(farmKey, day).first())?.oz || 0;
-  const counted = Math.min(oz, (seed ? SEED_DAILY_HAND_OZ : COW_DAILY_HAND_OZ) - cowUsed);
+  const counted = await takeRoom(env, "member_pump", "oz", cowKey, day, oz, seed ? SEED_DAILY_HAND_OZ : COW_DAILY_HAND_OZ);
   if (counted <= 0) return { ok: true, coins: 0 };
   const p = await progressOf(env, farmDairy);
   // Farmer level 45 and up get a bigger share (the farmer's plugin shares its level with the dairy)
   // A prized cow (Champion's ribbon) earns her farmer 10% more
   const cut = ((safeParse(farmer.status)?.farmerLevel || 0) >= FARMER_CUT_BIG_LEVEL ? FARMER_CUT_BIG : FARMER_CUT) * (b.prized === true ? 1.1 : 1);
-  const coins = Math.round(counted * GRADE_PRICE[grade] * (seed ? SEED_PRICE_MULT : 1) * payBonus(p.level) * cut);   // no daily cap for farmers
+  const coins = Math.round(counted * GRADE_PRICE[payGrade] * (seed ? SEED_PRICE_MULT : 1) * payBonus(p.level) * cut);   // no daily cap for farmers
   if (coins <= 0) return { ok: true, coins: 0 };
   await env.DB.batch([
-    env.DB.prepare(`INSERT INTO member_pump (install, day, oz) VALUES (?, ?, ?)
-      ON CONFLICT(install, day) DO UPDATE SET oz = oz + excluded.oz`).bind(cowKey, day, counted),
     env.DB.prepare(`INSERT INTO member_pump (install, day, oz) VALUES (?, ?, ?)
       ON CONFLICT(install, day) DO UPDATE SET oz = oz + excluded.oz`).bind(farmKey, day, coins),
     // grade 1 marks game-made coins (the plugin counts them toward the day's tapering earnings); 0 = from another player
@@ -3109,7 +3171,13 @@ async function donate(env, me, request) {
   const b = await body(request);
   const mem = await membership(env, me.id);
   if (!mem) fail(400, "Join a dairy first.");
-  const coins = int(b.coins, 1, MAX_DONATION, "coins");
+  const want = int(b.coins, 1, MAX_DONATION, "coins");
+  // The fund is the whole dairy's, so there's a daily limit on what one install can put in
+  const coins = await takeRoom(env, "member_pump", "oz", `donate:${me.id}`, today(), want, DAILY_DONATION);
+  if (coins < want) {
+    if (coins > 0) await env.DB.prepare("UPDATE member_pump SET oz = oz - ? WHERE install = ? AND day = ?").bind(coins, `donate:${me.id}`, today()).run();
+    fail(400, `You can give up to ${DAILY_DONATION.toLocaleString("en-US")} coins a day to your dairy's fund (${Math.max(0, DAILY_DONATION - (await env.DB.prepare("SELECT oz FROM member_pump WHERE install = ? AND day = ?").bind(`donate:${me.id}`, today()).first())?.oz || 0).toLocaleString("en-US")} left today).`);
+  }
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO dairy_progress (dairy_id, fund, week) VALUES (?, ?, ?)
       ON CONFLICT(dairy_id) DO UPDATE SET fund = fund + excluded.fund`).bind(mem.dairy_id, coins, weekKey()),
@@ -3197,10 +3265,10 @@ async function postOrder(env, me, request) {
   if (posted + coins > DAILY_POST_COINS) fail(400, `You can put up to ${DAILY_POST_COINS} coins into buy orders a day.`);
 
   const t = now();
+  if (!(await takeDaily(env, me, "post_day", "post_coins", coins, DAILY_POST_COINS, day))) fail(400, `You can put up to ${DAILY_POST_COINS} coins into buy orders a day.`);
   const r = await env.DB.prepare(
     "INSERT INTO orders (dairy_id, owner, oz, min_grade, coins, created, expires) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id")
     .bind(d.id, me.id, oz, minGrade, coins, t, t + ORDER_TTL).first();
-  await env.DB.prepare("UPDATE installs SET post_day = ?, post_coins = ? WHERE id = ?").bind(day, posted + coins, me.id).run();
   return { id: r.id };
 }
 
@@ -3241,7 +3309,11 @@ async function fillOrder(env, me, id, request) {
   if ((await deliveriesToday(env, me.id, day)).length >= DELIVERIES_PER_DAY) fail(400, `You can make ${DELIVERIES_PER_DAY} deliveries a day.`);
 
   if (home) await checkMilkTo(env, home, "orders");
-  if (!(await useCarriedOz(env, me.id, o.oz))) fail(400, "Fill jugs from your dairy's tank first: you can only deliver milk you've carried out.");
+  if (!(await takeDaily(env, me, "deliver_day", "deliver_oz", o.oz, cap, day))) fail(400, "That's past your delivery limit for today.");
+  if (!(await useCarriedOz(env, me.id, o.oz))) {
+    await giveDaily(env, me, "deliver_day", "deliver_oz", o.oz, day);
+    fail(400, "Fill jugs from your dairy's tank first: you can only deliver milk you've carried out.");
+  }
 
   // Only one deliverer can win the order
   const won = await env.DB.prepare(
@@ -3249,11 +3321,11 @@ async function fillOrder(env, me, id, request) {
     .bind(me.id, now(), grade, id).first();
   if (!won) {
     await env.DB.prepare("UPDATE carried SET oz = oz + ? WHERE install = ?").bind(o.oz, me.id).run();
+    await giveDaily(env, me, "deliver_day", "deliver_oz", o.oz, day);
     fail(409, "Someone already filled that order.");
   }
 
   await env.DB.batch([
-    env.DB.prepare("UPDATE installs SET deliver_day = ?, deliver_oz = ? WHERE id = ?").bind(day, delivered + o.oz, me.id),
     env.DB.prepare("INSERT OR IGNORE INTO deliveries (install, day, target) VALUES (?, ?, ?)").bind(me.id, day, `order:${id}`),
     inboxStmt(env, me.id, "payout", o.coins + bonus, 0, 0,
       `${d.name} paid ${o.coins} coins for your ${o.oz} oz${bonus ? ` (+${bonus} for delivering in person)` : ""}.`),
@@ -3291,12 +3363,15 @@ async function deliverHere(env, me, request) {
   const done = await deliveriesToday(env, me.id, day);
   if (done.includes(d.id)) fail(400, `You already delivered to ${d.name} today. Try another dairy, or come back after the daily reset.`);
   if (done.length >= DELIVERIES_PER_DAY) fail(400, `You can make ${DELIVERIES_PER_DAY} deliveries a day.`);
-  if (!(await useCarriedOz(env, me.id, oz))) fail(400, "You don't have that much milk in your jugs (fill them from your dairy's tank).");
+  if (!(await takeDaily(env, me, "deliver_day", "deliver_oz", oz, cap, day))) fail(400, "That's past your delivery limit for today.");
+  if (!(await useCarriedOz(env, me.id, oz))) {
+    await giveDaily(env, me, "deliver_day", "deliver_oz", oz, day);
+    fail(400, "You don't have that much milk in your jugs (fill them from your dairy's tank).");
+  }
   const needed = onNewRules(me.version) && !!(await needsMap(env, d.id))[d.id]?.milk;   // a dairy in need of milk: +50% (0.9.99.22+)
   const coins = Math.round(oz * GRADE_PRICE[grade] * DELIVER_PAY * (needed ? 1 + NEED_BONUS : 1));
   const fund = Math.round(oz * ORDER_FUND_PER_OZ);
   await env.DB.batch([
-    env.DB.prepare("UPDATE installs SET deliver_day = ?, deliver_oz = ? WHERE id = ?").bind(day, delivered + oz, me.id),
     env.DB.prepare("INSERT OR IGNORE INTO deliveries (install, day, target) VALUES (?, ?, ?)").bind(me.id, day, d.id),
     inboxStmt(env, me.id, "payout", coins, 0, 1, `The Grand Creamery paid you ${coins} coins for ${oz} oz delivered to ${d.name}${needed ? " (they needed milk: +50%)" : ""}.`),
     env.DB.prepare(`INSERT INTO dairy_tank (dairy_id, grade, oz) VALUES (?, 0, ?)

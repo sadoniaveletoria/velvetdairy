@@ -661,3 +661,12 @@ CREATE TABLE IF NOT EXISTS lab_wait (install TEXT PRIMARY KEY, ready INTEGER NOT
 
 -- 0.9.99: the dairy level a dairy had under the old curve (it never loses it)
 CREATE TABLE IF NOT EXISTS dairy_level_floor (dairy_id TEXT PRIMARY KEY, level INTEGER NOT NULL);
+
+-- Which install a character belongs to. The character id (a hash of name@worldId) is easy to work out, so invites
+-- and the roster name only go to the install that claimed it first (or took it over by restoring with the Lodestone).
+-- A claim an install hasn't used for CHAR_CLAIM_IDLE moves to whoever plays the character next.
+CREATE TABLE IF NOT EXISTS char_owners (
+  char_hash TEXT PRIMARY KEY,
+  install   TEXT NOT NULL,
+  since     INTEGER NOT NULL
+);

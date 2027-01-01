@@ -1414,7 +1414,8 @@ await test("dev server test dairy: a bot-run public dairy you visit as a guest",
 });
 
 await test("seed uses: Velvet musk, the breeding season and the Experimental lab", async () => {
-  const ola = player("Ola Owner"), fern = player("Fern Farmer"), cleo = player("Cleo Cow");
+  // (their own characters: an earlier test's Fern and Cleo still own theirs)
+  const ola = player("Ola Owner"), fern = { ...player("Fern Farmer"), hash: sha("fern farmer@41") }, cleo = { ...player("Cleo Cow"), hash: sha("cleo cow@41") };
   for (const x of [ola, fern, cleo]) await beat(x);
   const HS = "4440001119991";
   assert.equal((await call(ola, "PUT", "/v1/dairy", dairyBody({ houseId: HS, name: "Seed Hall", ownerName: "Ola Owner", ward: 23, plot: 9 }))).status, 200);
@@ -1627,6 +1628,28 @@ await test("seed uses: Velvet musk, the breeding season and the Experimental lab
     assert.equal((await call(cleo, "GET", "/v1/discord/link")).data.linked, true);
     assert.equal((await site("/stats/api/me")).data.signedIn, false, "no cookie, nobody");
   } finally { globalThis.fetch = realFetch; }
+});
+
+await test("a character's invites only go to the install that owns it", async () => {
+  const real = player("Ivy Invite"), ow = player("Oona Owner");
+  await beat(real); await beat(ow);
+  assert.equal((await call(ow, "PUT", "/v1/dairy", dairyBody({ houseId: "5550009912221", name: "Invite Barn", ownerName: "Oona Owner", ward: 3, plot: 3 }))).status, 200);
+  const inv = (await call(ow, "POST", "/v1/invites", { toHash: real.hash, toName: "Ivy Invite", role: "farmer" })).data.id;
+  // Someone works out her character id and sends it: no invites for them, and they can't accept
+  const thief = { ...player("Thief"), hash: real.hash };
+  const tb = (await beat(thief, { name: "Ivy Invite" })).data;
+  assert.equal(tb.charOwned, false);
+  assert.equal(tb.invites.length, 0);
+  assert.equal((await call(thief, "POST", `/v1/invites/${inv}/accept`, { charHash: real.hash })).status, 403);
+  // She sees it and accepts
+  const rb = (await beat(real)).data;
+  assert.equal(rb.charOwned, true);
+  assert.ok(rb.invites.some(i => i.id === inv));
+  assert.equal((await call(real, "POST", `/v1/invites/${inv}/accept`, { charHash: real.hash, name: "Ivy Invite", worldName: "Gilgamesh" })).status, 200);
+  // A name that doesn't fit the character's id (newer plugins send the world id) doesn't rename her on the roster
+  await beat(real, { name: "Someone Else", worldName: "Gilgamesh", worldId: 40 });
+  const roster = (await call(ow, "GET", "/v1/dairy/mine")).data;
+  assert.ok(JSON.stringify(roster).includes("Ivy Invite") && !JSON.stringify(roster).includes("Someone Else"));
 });
 
 console.log(`\n${passed} passed`);
