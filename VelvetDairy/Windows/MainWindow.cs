@@ -1044,10 +1044,11 @@ public sealed partial class MainWindow : Window
             {
                 var pct = $"{(o.Multiplier >= 1 ? "+" : "")}{(o.Multiplier - 1) * 100:0}%";
                 var rowY = ImGui.GetCursorScreenPos();
-                Ui.Text(dl, fonts.Small, o.Name, rowY, o.Multiplier >= 1 ? Theme.Ink : Theme.RoseDeep);
                 var pw = Ui.Measure(fonts.Small, pct).X;
+                // The name wraps before the % (a long one like the Breeding season's ran under it)
+                var nameH = TextWrapped(dl, fonts.Small, o.Name, rowY, width - pw - 14, o.Multiplier >= 1 ? Theme.Ink : Theme.RoseDeep);
                 Ui.Text(dl, fonts.Small, pct, rowY + new Vector2(width - pw, 0), o.Multiplier >= 1 ? Theme.SageDeep : Theme.RoseDeep);
-                ImGui.Dummy(new Vector2(width, Ui.Measure(fonts.Small, "Ag").Y + 4));
+                ImGui.Dummy(new Vector2(width, Math.Max(nameH, Ui.Measure(fonts.Small, "Ag").Y) + 4));
             }
 
             Gap(4);
