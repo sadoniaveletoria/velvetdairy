@@ -102,7 +102,8 @@ public sealed partial class MainWindow : Window
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = new WindowSizeConstraints
         {
-            MinimumSize = new Vector2(1180, 760),
+            // Small enough for a 1280x720 screen (the pages scroll and the cards stack in a narrow window)
+            MinimumSize = new Vector2(960, 620),
             MaximumSize = new Vector2(float.MaxValue, float.MaxValue),
         };
 
@@ -401,7 +402,8 @@ public sealed partial class MainWindow : Window
         }
 
         // Which version of Eorzea Milkers this is (handy when asking for help)
-        var v = System.Version.TryParse(Plugin.Version, out var pv) ? $"{pv.Major}.{pv.Minor}.{pv.Build}" : Plugin.Version;
+        // All four parts (0.9.99.36: the last one is the update), without a trailing .0
+        var v = System.Version.TryParse(Plugin.Version, out var pv) ? (pv.Revision > 0 ? $"{pv.Major}.{pv.Minor}.{pv.Build}.{pv.Revision}" : $"{pv.Major}.{pv.Minor}.{pv.Build}") : Plugin.Version;
         // The longest that fits inside the sidebar's paper (measured, so it never spills over the edge)
         var room = SideW - 18 - 16;
         var text = new[] { $"Eorzea Milkers v{v}", $"Milkers v{v}", $"v{v}" }.First(t => Ui.Measure(fonts.Tiny, t).X <= room || t.StartsWith('v'));
@@ -1203,27 +1205,29 @@ public sealed partial class MainWindow : Window
         }
 
         var b = F.SlappyGrabby;
-        if (ImGui.Checkbox("Bull: a farmer stroking you in Slappy & Grabby milks your seed", ref b)) { F.SlappyGrabby = b; changed = true; }
+        if (ImGui.Checkbox("Bull: a farmer's stroke milks your seed", ref b)) { F.SlappyGrabby = b; changed = true; }
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(Units.Text("A farmer of your dairy (or of the public dairy you're visiting) strokes you with Slappy & Grabby: that's a hand milking by itself, "
                                         + "no Milk button and no emote. It ends when you're empty or the stroke stops. A farmer who presses Milk on you starts the stroke too "
                                         + "(Slappy & Grabby asks them first) and their emote stops once it's going."));
-        b = F.SlappyCow;
+        // Only once Slappy & Grabby lets other plugins start its milking (until then the box would do nothing)
         var milkReady = sg.HasMilk;
-        if (ImGui.Checkbox(milkReady ? "Cow: their milking when a farmer hand milks you" : "Cow: their milking when a farmer hand milks you (coming: waiting on Slappy & Grabby)", ref b))
+        if (milkReady)
         {
-            F.SlappyCow = b;
-            changed = true;
-        }
+            b = F.SlappyCow;
+            if (ImGui.Checkbox("Cow: their milking when a farmer hand milks you", ref b))
+            {
+                F.SlappyCow = b;
+                changed = true;
+            }
 
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(Units.Text(milkReady ? "Slappy & Grabby asks the farmer first, its own way. It ends when the milking does."
-                : "Slappy & Grabby can't start its milking from other plugins yet. This turns on by itself once it can."));
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("Slappy & Grabby asks the farmer first, its own way. It ends when the milking does."));
+        }
 
         // Both roles: one hand milking gets your milk and seed together, so pick which animation it plays
         if (G.IsCow && G.IsBull)
         {
-            ImGui.TextColored(Theme.Ink, "You're a cow and a bull. A farmer hand milks you with:");
+            Ui.Wrapped("You're a cow and a bull. A farmer hand milks you with:", Theme.Ink, w);
             if (ImGui.RadioButton("Breasts (a grab)##sgboth", F.SlappyBoth != "bull")) { F.SlappyBoth = "cow"; changed = true; G.Net.BeatWithin(1); }
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(Units.Text("The farmer's hands on your breasts. Either way your milk and seed both flow."
@@ -2302,9 +2306,9 @@ public sealed partial class MainWindow : Window
         b = F.PumpNews;
         if (ImGui.Checkbox("Tell me when a dairy turns on its Velvet pump", ref b)) { F.PumpNews = b; changed = true; }
         b = F.NetEnabled;
-        if (ImGui.Checkbox("Join the Eorzea Milkers Network (dairies, invites, deliveries, online count)", ref b)) { F.NetEnabled = b; changed = true; }
+        if (ImGui.Checkbox("Join the Eorzea Milkers Network", ref b)) { F.NetEnabled = b; changed = true; }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(Units.Text("Shares only what the network needs: a random id for this install, your dairy's listing, your character name with the dairy you join, and a backup of your save (never your network key or developer phrase)."));
+            ImGui.SetTooltip(Units.Text("Dairies, invites, deliveries and the online count. Shares only what the network needs: a random id for this install, your dairy's listing, your character name with the dairy you join, and a backup of your save (never your network key or developer phrase)."));
 
         // Who can scan you (target you and press Scan): your milk, bonuses, breeding and pregnancy
         TextLine(Theme.Ink, "Who can scan me:");
@@ -2317,12 +2321,14 @@ public sealed partial class MainWindow : Window
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(Units.Text("A scan shows your milk and seed, what's speeding them up, your bred bonus, pregnancy and when you can be bred again."));
 
+        DrawDisplaySettings(width, ref changed);
         DrawSlappySettings(width, ref changed);
         DrawBlockedPlayers(width);
 
         // Milkers Stats, the website: link this character to your Discord account to see "My stats" there
         if (F.NetEnabled)
         {
+            SubHeading("Milkers Stats", width);
             if (!discordChecked) { discordChecked = true; G.Net.RefreshDiscord(); }
             var ds = G.Net.Discord;
             TextLine(Theme.Ink, ds?.Linked == true ? $"Milkers Stats: linked to Discord ({ds.Name})" : "Milkers Stats: not linked to Discord");
@@ -2347,7 +2353,16 @@ public sealed partial class MainWindow : Window
             }
         }
 
-        b = F.ShowStallMarkers;
+        SubHeading("Backup and restore", width);
+        DrawBackupPrivacy(width, ref changed);
+        if (changed) plugin.SaveConfigSoon();   // (a slider being dragged changes it every frame)
+    }
+
+    /// <summary>Settings: stall markers, metric, sounds.</summary>
+    private void DrawDisplaySettings(float width, ref bool changed)
+    {
+        SubHeading("Display and sound", width);
+        var b = F.ShowStallMarkers;
         if (ImGui.Checkbox("Show stall markers (only you see them)", ref b)) { F.ShowStallMarkers = b; changed = true; }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("A small dot above each of your dairy's stalls while you're in the dairy: green for a stall that milks you, orange for a breeding stall."));
         if (F.ShowStallMarkers)
@@ -2361,7 +2376,7 @@ public sealed partial class MainWindow : Window
         }
 
         b = F.Metric;
-        if (ImGui.Checkbox("Show milk in metric (ml and litres instead of ounces)", ref b)) { F.Metric = b; Units.Metric = b; changed = true; }
+        if (ImGui.Checkbox("Show milk in metric (ml and litres)", ref b)) { F.Metric = b; Units.Metric = b; changed = true; }
 
         b = F.SoundOn;
         if (ImGui.Checkbox("Milking sounds (only you hear them)", ref b)) { F.SoundOn = b; changed = true; }
@@ -2377,18 +2392,29 @@ public sealed partial class MainWindow : Window
             ImGui.SetTooltip("Put your own .wav or .mp3 files here, named pump_start, pump_loop, pump_stop or squirt.\n" +
                              "They replace the built-in sounds (the loop plays over and over while a stall milks you).\n" +
                              plugin.Sounds.CustomDir);
-        ImGui.SameLine();
-        TextLine(Theme.InkSoft, string.Join("  ", Sounds.Names.Select(n => $"{n}: {(plugin.Sounds.IsCustom(n) ? "yours" : "built-in")}")));
+        var custom = Sounds.Names.Where(plugin.Sounds.IsCustom).ToList();
+        Ui.Wrapped(custom.Count == 0 ? "Using the built-in sounds." : $"Your own: {string.Join(", ", custom.Select(n => n.Replace('_', ' ')))}.", Theme.InkSoft, width);
+        // Play buttons, wrapping to the next line when the card is narrow
+        var x0 = ImGui.GetCursorPosX();
+        var first = true;
         foreach (var n in Sounds.Names)
         {
-            if (ImGui.SmallButton($"Play {n.Replace('_', ' ')}##snd{n}")) plugin.Sounds.Play(n + ".wav");
-            ImGui.SameLine();
+            var label = $"Play {n.Replace('_', ' ')}";
+            var w = ImGui.CalcTextSize(label).X + ImGui.GetStyle().FramePadding.X * 2;
+            if (!first)
+            {
+                ImGui.SameLine();
+                if (ImGui.GetCursorPosX() + w > x0 + width) ImGui.NewLine();
+            }
+
+            first = false;
+            if (ImGui.SmallButton($"{label}##snd{n}")) plugin.Sounds.Play(n + ".wav");
         }
+    }
 
-        ImGui.NewLine();
-
-
-        SubHeading("Backup and restore", width);
+    /// <summary>Settings: backup and restore, privacy, and withdrawing the 18+ confirmation.</summary>
+    private void DrawBackupPrivacy(float width, ref bool changed)
+    {
         if (F.BackupOptOut)
         {
             Ui.Wrapped("Backups are off: you chose to play without them, so a lost save can't be recovered.", Theme.Warn, width);
@@ -2404,7 +2430,7 @@ public sealed partial class MainWindow : Window
         if (ImGui.Button("Backup and restore...")) plugin.Restore.IsOpen = true;
 
         SubHeading("Privacy and safety", width);
-        Ui.Wrapped("Everything stays in this window and your own chat log. Nothing is posted in public chat, and the plugin never moves your character, and only does an emote for you when you press a button for it (like Milk on the farmer page). " +
+        Ui.Wrapped("Everything stays in this window and your own chat log. Nothing is posted in public chat. The plugin only moves your character when you press Visit and confirm (Lifestream takes you there), and only does an emote for you when you press a button for it (like Milk on the farmer page). " +
                    "Farmhands are only ever people you registered yourself or your dairy invited. " +
                    "The network only shows your dairy's address when you make it public, and your name only if you choose to show it.", Theme.InkSoft, width);
 
@@ -2416,8 +2442,6 @@ public sealed partial class MainWindow : Window
             G.Stop();
             changed = true;
         }
-
-        if (changed) plugin.SaveConfigSoon();   // (a slider being dragged changes it every frame)
     }
 
     /// <summary>Developer-only: testing buttons and the settings players can't change.</summary>

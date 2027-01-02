@@ -247,7 +247,13 @@ public sealed class KitchenWindow : Window
             var cat = Catalog.LabCatalysts[i];
             var have = cat == "milk" ? $"{Units.Oz(G.Carried, "0")} in your jugs" : $"{G.Net.DairyPantry.GetValueOrDefault(cat)} in the pantry";
             var nice = char.ToUpperInvariant(cat[0]) + cat[1..];
-            if (i > 0) ImGui.SameLine();
+            // One line each when they don't all fit side by side (a narrow window cut the last ones off)
+            if (i > 0)
+            {
+                ImGui.SameLine();
+                var label = $"{nice} ({have})" + (lab.Gains.TryGetValue(cat, out var g2) && g2.Length == 2 ? $" · +{g2[0]}-{g2[1]} research" : "");
+                if (ImGui.CalcTextSize(label).X + ImGui.GetFrameHeight() + 8 > ImGui.GetContentRegionAvail().X) ImGui.NewLine();
+            }
             var gain = lab.Gains.TryGetValue(cat, out var g) && g.Length == 2 ? $" · +{g[0]}-{g[1]} research" : "";
             if (ImGui.RadioButton($"{nice} ({have}){gain}##lc{i}", labCatalyst == i)) labCatalyst = i;
             if (ImGui.IsItemHovered())
@@ -260,6 +266,13 @@ public sealed class KitchenWindow : Window
         var why = lab.Left == 0 && lab.Current == null ? "Nothing left to find at your farmer level." : G.LabProblem(Catalog.LabCatalysts[labCatalyst]);
         if (Ui.Button("##labtry", "Experiment", new Vector2(140, 28), "rose", why == null, why ?? (lab.Gains.TryGetValue(Catalog.LabCatalysts[labCatalyst], out var gn) && gn.Length == 2 ? $"+{gn[0]} to {gn[1]} research" : "+1 to 3 research") + $", +{Catalog.LabXp} farmer xp, and some dairy xp."))
             G.LabTry(Catalog.LabCatalysts[labCatalyst]);
+        // Why it's greyed out, where you can see it (not only in the tooltip)
+        if (why != null && lab.ReadyAt <= DairyGame.UnixNow)
+        {
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Warn, why);
+        }
+
         if (lab.ReadyAt > DairyGame.UnixNow)
         {
             ImGui.SameLine();
