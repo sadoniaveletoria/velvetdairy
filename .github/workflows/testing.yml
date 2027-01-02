@@ -98,6 +98,29 @@ jobs:
           $full = "{0}.{1}.{2}.{3}" -f $v.Major, $v.Minor, [Math]::Max($v.Build, 0), [Math]::Max($v.Revision, 0)
           "version=$full" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
+          # The same zip under its own name, which repo.json points testers at. latest.zip changes the moment a new
+          # build is uploaded, while repo.json (and the caches in front of it) still names the old version for a few
+          # minutes, and Dalamud refuses a zip whose version doesn't match: anyone updating then got an error and the
+          # plugin switched off. A zip named for its version always matches.
+          $named = "testing-$full.zip"
+          Copy-Item $zip $named
+          $ok = $false
+          for ($try = 1; $try -le 4 -and -not $ok; $try++) {
+            gh release upload testing $named --clobber --repo $repo
+            if ($LASTEXITCODE -eq 0) { $ok = $true } else { "Upload of $named failed (try $try), retrying..."; Start-Sleep -Seconds (10 * $try) }
+          }
+          if (-not $ok) { "::error::Couldn't upload $named to the testing release"; exit 1 }
+          $found = $false
+          for ($try = 1; $try -le 6 -and -not $found; $try++) {
+            $got = gh api "repos/$repo/releases/tags/testing" --jq ".assets[] | select(.name == `"$named`" and .state == `"uploaded`") | .size"
+            if ($LASTEXITCODE -eq 0 -and "$got".Trim() -eq "$size") { $found = $true } else { Start-Sleep -Seconds 10 }
+          }
+          if (-not $found) { "::error::$named isn't on the testing release after uploading"; exit 1 }
+          # Keep the newest 3 named zips (anyone part-way through updating still finds theirs)
+          $old = gh api "repos/$repo/releases/tags/testing" --jq '[.assets[] | select(.name | startswith("testing-")) ] | sort_by(.created_at) | reverse | .[3:] | .[].id'
+          foreach ($id in ($old -split "`n" | Where-Object { $_ })) { gh api -X DELETE "repos/$repo/releases/assets/$id" | Out-Null }
+          $global:LASTEXITCODE = 0
+
   list:
     needs: build
     runs-on: ubuntu-latest
@@ -109,7 +132,9 @@ jobs:
         run: |
           v="${{ needs.build.outputs.version }}"
           # Dalamud ignores a testing version unless TestingDalamudApiLevel is set too
-          jq --arg v "$v" '.[0].TestingAssemblyVersion = $v | .[0].TestingDalamudApiLevel = .[0].DalamudApiLevel' repo.json > repo.tmp && mv repo.tmp repo.json
+          # (the download link names this version's own zip, so the two can never disagree)
+          url="https://github.com/${{ github.repository }}/releases/download/testing/testing-$v.zip"
+          jq --arg v "$v" --arg url "$url" '.[0].TestingAssemblyVersion = $v | .[0].TestingDalamudApiLevel = .[0].DalamudApiLevel | .[0].DownloadLinkTesting = $url' repo.json > repo.tmp && mv repo.tmp repo.json
           if git diff --quiet; then echo "Already offering $v"; exit 0; fi
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
