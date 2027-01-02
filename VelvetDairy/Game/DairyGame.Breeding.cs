@@ -152,6 +152,18 @@ public sealed partial class DairyGame
         (ForcedCreampie ? " · creampie" : "");
 
     /// <summary>The mini HUD's line in a scene: who's breeding whom (and how it was decided), or that nobody is yet.</summary>
+    private double breedDoneAt = -100;
+    private string breedDoneText = "";
+
+    /// <summary>A breeding just happened (either way): the HUD says so for 30 seconds.</summary>
+    public string? BreedDoneLine => now - breedDoneAt < 30 ? breedDoneText : null;
+
+    private void BreedDone(string text)
+    {
+        breedDoneAt = now;
+        breedDoneText = text;
+    }
+
     public string BreedStatusLine
     {
         get
@@ -614,6 +626,7 @@ public sealed partial class DairyGame
         F.BredBy = bullName;
         F.Stats.TimesBred++;
         F.DayTimesBred++;
+        BreedDone($"Breed complete · by {bullName.Split(' ')[0]}");
         Say($"{bullName} bred you: +{BredBonusNow * 100:0.#}% milk for {BredMinutesNow + (stud ? 15 : 0)} minutes{(stud ? " (they had a Stud draught)" : "")}{(seed < 100 ? $" (their breeding output is at {seed}% today)" : "")}.", 1);
         plugin.SaveConfig();
     }
@@ -712,6 +725,7 @@ public sealed partial class DairyGame
         var xp = Math.Max(1, (int)Math.Round(BreedXp * output * (Owned("prizestud") > 0 ? 1.25f : 1f)));
         if (Owned("breedpen") > 0) EarnDairyXp(BreedPenDairyXp);   // the dairy only counts it while you're in it
         AddBullXp(xp);
+        BreedDone($"Breed complete · {cowName.Split(' ')[0]}");
         var next = SeedNow;
         Say($"You bred {cowName}. +{xp} bull xp" + (next < 100 ? $". You're getting tired: seed output {next}% for the next one (resets at midnight Central time)." : "."), 1);
         plugin.SaveConfig();
@@ -870,6 +884,7 @@ public sealed partial class DairyGame
             F.BredBy = r.Bull.Length > 0 ? $"{r.Bull} (breeding stall)" : "the breeding stall";
             F.Stats.TimesBred++;
             F.DayTimesBred++;
+            BreedDone("Breed complete · breeding stall");
             st.Loaded = r.Loaded;
             Diag.Info("breed", $"Bred at breeding stall {st.Name} ({r.Oz} oz seed, {r.Loaded} breedings left in it)");
             Say($"The breeding stall bred you{(r.Bull.Length > 0 ? $" with {r.Bull}'s seed" : "")}: +{BredBonusNow * 100:0.#}% milk for {BredMinutesNow} minutes. " +

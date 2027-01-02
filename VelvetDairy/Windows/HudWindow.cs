@@ -19,7 +19,7 @@ public sealed class HudWindow : Window
     private DairyGame G => plugin.Game;
 
     private static readonly Vector2 HudSize = new(360, 176);
-    private const float ButtonRow = 38f;   // farmers get a row of buttons under the card: Herd Care and Kitchen
+    private const float ButtonRow = 46f;   // farmers get a row of buttons under the card: Herd Care and Kitchen
 
     private bool ShowHandMilk => G.IsFarmer;
     private bool ShowKitchen => false;   // the Kitchen is on Herd > Farmer; the HUD keeps Herd Care, Scan and Breed
@@ -140,7 +140,7 @@ public sealed class HudWindow : Window
     /// <summary>The − in the full HUD's top-right corner folds it to the pill.</summary>
     private void DrawFoldButton(ImDrawListPtr dl, Vector2 o, Vector2 whole)
     {
-        var bp = o + new Vector2(whole.X - 38, 10);
+        var bp = o + new Vector2(whole.X - 48, 16);   // inside the card's frame
         ImGui.SetCursorScreenPos(bp);
         if (ImGui.InvisibleButton("##hudfold", new Vector2(26, 26)))
         {
@@ -194,6 +194,13 @@ public sealed class HudWindow : Window
             var tw = Ui.Measure(fonts.Small, title).X;
             var cw = G.Crowned ? 16f : 0f;
             var tx = o.X + (whole.X - tw - cw) / 2;
+            // On a little paper tab over the card's top edge, so the frame doesn't run through the words
+            var th = Ui.Measure(fonts.Small, title).Y;
+            var tabMin = new Vector2(tx - 10, o.Y + 1);
+            var tabMax = new Vector2(tx + cw + tw + 10, o.Y + 3 + th);
+            dl.AddRectFilled(tabMin + new Vector2(0, 1.5f), tabMax + new Vector2(0, 1.5f), Ui.U(Theme.RoseDeep, 0.12f), (tabMax.Y - tabMin.Y) / 2);
+            dl.AddRectFilled(tabMin, tabMax, Ui.U(Theme.Paper), (tabMax.Y - tabMin.Y) / 2);
+            dl.AddRect(tabMin, tabMax, Ui.U(Theme.Alpha(Theme.HoneyDeep, 0.6f)), (tabMax.Y - tabMin.Y) / 2, ImDrawFlags.None, 1f);
             if (G.Crowned) Ui.Crown(dl, new Vector2(tx, o.Y + 4), 12);
             Ui.Text(dl, fonts.Small, title, new Vector2(tx + cw, o.Y + 2), Theme.HoneyDeep);
         }
@@ -258,7 +265,7 @@ public sealed class HudWindow : Window
         var mw = Ui.Measure(fonts.Heading, amountText).X;
         var capText = Units.Oz(tCap, seedText ? "0.#" : "0") + (seedText ? " seed" : "");
         // "/ 240 oz · 0 of 5 full", dropping the bottle count (then shortening) when it doesn't fit beside the amount
-        var capRoom = o.X + size.X - 48 - (x + mw + 4);   // the fold button sits in the top-right corner
+        var capRoom = o.X + size.X - 58 - (x + mw + 4);   // the fold button sits in the top-right corner
         var capLine = tCount > 1 ? $"/ {capText} · {tFull} of {tCount} full" : $"/ {capText}";
         if (Ui.Measure(fonts.Small, capLine).X > capRoom && tCount > 1) capLine = $"/ {capText} · {tFull}/{tCount}";
         if (Ui.Measure(fonts.Small, capLine).X > capRoom) capLine = $"/ {capText}";
@@ -337,6 +344,12 @@ public sealed class HudWindow : Window
         {
             status = G.Spoiled && G.SeedSpoiled ? "Milk and seed spoiled!" : G.Spoiled ? "Spoiled!" : "Seed spoiled!";
             col = Theme.Warn;
+        }
+        else if (G.BreedDoneLine is { } done)
+        {
+            // Right after a breeding, for 30 seconds
+            status = done;
+            col = Theme.SageDeep;
         }
         else if (G.InScene)
         {
@@ -440,7 +453,7 @@ public sealed class HudWindow : Window
         var scan = ScanTarget;
         if (ShowHandMilk || ShowKitchen || scan != null)
         {
-            var by = o.Y + size.Y - 10;
+            var by = o.Y + size.Y - 12;   // (inside the card's frame, shadow included)
             var breed = ShowBreed(scan);
             var count = (ShowHandMilk ? 1 : 0) + (ShowKitchen ? 1 : 0) + (scan != null ? 1 : 0) + (breed ? 1 : 0);
             var bw2 = (size.X - 40 - 10 * (count - 1)) / count;
