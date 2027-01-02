@@ -162,6 +162,10 @@ public class FarmSave
     public float DayOz { get; set; }
     public int DayOvertimeCoins { get; set; }         // overtime paid today: milk past your quota
     public int DaySeedOvertimeCoins { get; set; }     // and seed past a bull's
+    public float DayQuotaLock { get; set; }           // today's cow quota, fixed once it's reached (0: not yet): changing it after can't pay twice
+    public float DaySeedQuotaLock { get; set; }       // and the bull quota
+    public float DayOvertimeOzPaid { get; set; }      // oz of overtime already paid today (each oz is paid once, at the rate when it came)
+    public float DaySeedOvertimeOzPaid { get; set; }
     public float DayEarned { get; set; }   // coins the game paid out today before tapering (resets each day)
     public int DayOrders { get; set; }
     public int DayCare { get; set; }
@@ -301,7 +305,9 @@ public class Stall
     public float X { get; set; }
     public float Y { get; set; }
     public float Z { get; set; }
-    public int Tier { get; set; } = 1;   // 1..4
+    // 1..4 (kept in range: it picks from the tier tables, and a value from a newer server mustn't break the windows)
+    private int tier = 1;
+    public int Tier { get => tier; set => tier = Math.Clamp(value, 1, 4); }
     public int Sessions { get; set; }
     public long CleanUntil { get; set; }  // unix seconds: freshly cleaned by a farmer until then (networked dairies)
     [Newtonsoft.Json.JsonIgnore, System.Text.Json.Serialization.JsonIgnore]

@@ -176,14 +176,21 @@ public sealed class Plugin : IDalamudPlugin
         var dt = (float)fw.UpdateDelta.TotalSeconds;
         // Saving comes first, so an error in the game below can never stop progress being written out
         saveTimer += dt;
-        if (saveTimer > 60)
+        if (saveSoon > 0) saveSoon -= dt;
+        if (saveTimer > 60 || saveSoon is > -1 and <= 0)
         {
             saveTimer = 0;
+            saveSoon = -1;
             Guard("save", SaveConfig);
         }
 
         Guard("update", () => FrameworkUpdate(dt));
     }
+
+    private float saveSoon = -1;   // seconds until a save asked for with SaveConfigSoon (-1: none)
+
+    /// <summary>Saves a second after the last change (typing, dragging a slider), instead of on every frame of it.</summary>
+    public void SaveConfigSoon() => saveSoon = 1f;
 
     private readonly System.Collections.Generic.Dictionary<string, double> guardLogged = new();
 

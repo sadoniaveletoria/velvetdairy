@@ -315,7 +315,9 @@ public sealed class NetClient : IDisposable
                     using var req = Make();
                     res = await http.SendAsync(req);
                 }
-                catch (HttpRequestException e) when (method == "GET" || path == "/v1/heartbeat")
+                // (not a heartbeat: one that reached the server before the connection dropped would count its milk
+                // twice; a failed one hands its milk back for the next instead)
+                catch (HttpRequestException e) when (method == "GET")
                 {
                     // A dropped connection: try once more on a fresh one (only for calls that are safe to repeat)
                     Diag.Info("net", $"{method} {path}: connection dropped ({Why(e)}), trying again");
@@ -610,6 +612,12 @@ public sealed class NetClient : IDisposable
         // Lifetime stats for Milkers Stats (the website), every 5 minutes
         var sendStats = Now >= nextStats;
         if (sendStats) nextStats = Now + 300;
+        // What this heartbeat carries to the dairy (milk, seed and dairy xp): handed back if it fails, so it goes with
+        // the next one instead of being lost
+        var awakeNow = g.Wake == DairyGame.Wakefulness.Awake;
+        var xpOut = awakeNow ? g.TakeDairyXp() : 0;
+        var pumpOut = awakeNow ? g.TakePumped() : null;
+        var seedOut = awakeNow ? g.TakeSeedPumped() : 0;
         var body = new
         {
             version = Plugin.Version,
@@ -621,7 +629,7 @@ public sealed class NetClient : IDisposable
             houseId = here?.HouseId.ToString(),
             pos = g.Position(),
             // Held until you're awake: the server only counts them then
-            dairyXp = g.Wake == DairyGame.Wakefulness.Awake ? g.TakeDairyXp() : 0,
+            dairyXp = xpOut,
             noticeAfter = lastNotice,
             pumpAfter = lastPump,
             stallUsed = g.StallInUse,
@@ -633,8 +641,8 @@ public sealed class NetClient : IDisposable
                 bottlesSold = F.Stats.BottlesSold, coinsEarned = F.Stats.CoinsEarned, careTasks = F.Stats.CareTasks, dailiesDone = F.Stats.DailiesDone,
                 timesBred = F.Stats.TimesBred, dayTimesBred = F.DayTimesBred, calves = F.Stats.Calves, cowsBred = F.Stats.CowsBred, dayCowsBred = F.DayCowsBred,
             } : null,
-            pumped = g.Wake == DairyGame.Wakefulness.Awake ? g.TakePumped() : null,
-            seedPumped = g.Wake == DairyGame.Wakefulness.Awake ? g.TakeSeedPumped() : 0,
+            pumped = pumpOut,
+            seedPumped = seedOut,
             atCreamery = g.AtCreamery,
             creamerySlot = g.CreameryHere?.Slot ?? 0,
             awake = g.Wake == DairyGame.Wakefulness.Awake,
@@ -716,7 +724,11 @@ public sealed class NetClient : IDisposable
 
             announcedApplications = r.Applications;
             if (r.Inbox > 0) Claim();
-        }, _ => beating = false);
+        }, _ =>
+        {
+            beating = false;
+            g.GiveBack(xpOut, pumpOut, seedOut);
+        });
     }
 
     private void Claim()

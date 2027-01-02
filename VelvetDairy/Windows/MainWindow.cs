@@ -2417,7 +2417,7 @@ public sealed partial class MainWindow : Window
             changed = true;
         }
 
-        if (changed) plugin.SaveConfig();
+        if (changed) plugin.SaveConfigSoon();   // (a slider being dragged changes it every frame)
     }
 
     /// <summary>Developer-only: testing buttons and the settings players can't change.</summary>
@@ -2509,7 +2509,7 @@ public sealed partial class MainWindow : Window
             changed = true;
         }
 
-        if (changed) plugin.SaveConfig();
+        if (changed) plugin.SaveConfigSoon();   // (a slider being dragged changes it every frame)
     }
 
     private void DrawDev(float width)

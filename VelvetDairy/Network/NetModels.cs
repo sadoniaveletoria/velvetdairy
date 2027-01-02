@@ -706,7 +706,8 @@ public sealed class StallInfo
     public float X { get; set; }
     public float Y { get; set; }
     public float Z { get; set; }
-    public int Tier { get; set; }
+    private int tier = 1;
+    public int Tier { get => tier; set => tier = Math.Clamp(value, 1, 4); }   // kept in range (it picks from the tier tables)
     public long CleanUntil { get; set; }   // unix seconds; a farmer cleaned it and it's fresh until then (0 = not fresh)
     public long? CleanAgain { get; set; }  // when it can be cleaned again (0: now). Older servers don't say
     public bool? Used { get; set; }        // used (milked or bred on) since its last clean. Older servers don't say

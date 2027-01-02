@@ -58,10 +58,10 @@ public sealed class MilkAnimationWindow : Window
         if (!F.MilkCommandOn) return;
         var start = F.MilkCommandStart;
         ImGui.SetNextItemWidth(Math.Min(320, width - 60));
-        if (ImGui.InputTextWithHint("Start##milkcmdstart", "/slappy grabtits", ref start, 80)) { F.MilkCommandStart = start; plugin.SaveConfig(); }
+        if (ImGui.InputTextWithHint("Start##milkcmdstart", "/slappy grabtits", ref start, 80)) { F.MilkCommandStart = start; plugin.SaveConfigSoon(); }
         var stop = F.MilkCommandStop;
         ImGui.SetNextItemWidth(Math.Min(320, width - 60));
-        if (ImGui.InputTextWithHint("Stop##milkcmdstop", "(none)", ref stop, 80)) { F.MilkCommandStop = stop; plugin.SaveConfig(); }
+        if (ImGui.InputTextWithHint("Stop##milkcmdstop", "(none)", ref stop, 80)) { F.MilkCommandStop = stop; plugin.SaveConfigSoon(); }
         var why = DairyGame.MilkCommandProblem(F.MilkCommandStart);
         var whyStop = DairyGame.MilkStopProblem(F.MilkCommandStop);
         if (why != null) ImGui.TextColored(Theme.Warn, why);

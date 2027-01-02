@@ -90,6 +90,11 @@ public sealed partial class DairyGame
     private int seedSpoilWarned;
     private float pendingSeedPump;
 
+    private void GiveBackSeed(float oz)
+    {
+        if (oz > 0) pendingSeedPump += oz;
+    }
+
     /// <summary>Seed for the dairy's seed tank since the last heartbeat.</summary>
     public float TakeSeedPumped()
     {

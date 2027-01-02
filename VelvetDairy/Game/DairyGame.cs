@@ -1262,10 +1262,8 @@ public sealed partial class DairyGame
                 Cow.TreatUntilUtc = DateTime.UtcNow.AddMinutes(mins);
             }
 
-            if (item.Water > 0) Cow.WaterReadyUtc = cd;
-            if (item.Happy > 0) Cow.HappyReadyUtc = cd;
-            if (item.Fed > 0) Cow.FedReadyUtc = cd;
-            if (item.Comfy > 0) Cow.ComfyReadyUtc = cd;
+            // Only the treat's own wait: your bars weren't touched, so drinking at the trough or a farmer's feed isn't held up
+            Cow.HappyReadyUtc = cd;
             bonusNote = $" Milk +{Cow.TreatPct * 100:0}% for {Wait(TreatLeft)}.";
         }
         else
@@ -1273,6 +1271,7 @@ public sealed partial class DairyGame
             if (TakeBonus("Fed", item.Fed)) Cow.FedReadyUtc = cd;
             if (TakeBonus("Watered", item.Water)) Cow.WaterReadyUtc = cd;
             if (TakeBonus("Happy", item.Happy)) Cow.HappyReadyUtc = cd;
+            if (TakeBonus("Comfy", item.Comfy)) Cow.ComfyReadyUtc = cd;
         }
         // A bar over an hour: a bigger bonus still takes over, without adding time
         RaiseBonusIfFull(item);
@@ -1389,6 +1388,8 @@ public sealed partial class DairyGame
     /// <summary>How long until this food or treat can be had again (the longest of the cooldowns it uses).</summary>
     public TimeSpan FeedWait(FeedItem item)
     {
+        // A treat that only gives its own bonus (on the network): just the treat wait
+        if (InNetDairy && (item.Baked || item.Water > 0 || item.Happy > 0) && !Catalog.IsBinFeed(item.Id)) return TreatWait;
         var w = TimeSpan.Zero;
         if (item.Fed > 0 && EatWait > w) w = EatWait;
         if (item.Water > 0 && DrinkWait > w) w = DrinkWait;
@@ -1544,7 +1545,7 @@ public sealed partial class DairyGame
         if (p != null) return Fail(p);
         if (restPendingSince >= 0) return true;
         restPendingSince = now;
-        Touch();
+        // (no Touch: sitting down starts this by itself, so it isn't you doing something, and mustn't keep an AFK cow awake)
         Say($"Getting comfy: stay seated {Catalog.RestSettleMinutes:0} min for {FillMinutesNow} min of Comfy (+{ComfyNow * 100:0}%).", 0);
         return true;
     }
@@ -1592,12 +1593,12 @@ public sealed partial class DairyGame
         seatedSince = now - AutoRestAfter;
         if (!TakeBonus("Comfy", ComfyNow)) return;
         Cow.ComfyReadyUtc = DateTime.UtcNow;
-        CareDone($"Comfy +{ComfyNow * 100:0}% for {NeedMinutesLeft(Cow.Comfort):0} minutes. It doesn't run down while you stay seated.");
+        CareDone($"Comfy +{ComfyNow * 100:0}% for {NeedMinutesLeft(Cow.Comfort):0} minutes. It doesn't run down while you stay seated.", byItself: true);
     }
 
-    private void CareDone(string text)
+    private void CareDone(string text, bool byItself = false)
     {
-        Touch();
+        if (!byItself) Touch();   // something you did (Comfy from sitting happens by itself)
         EaseTaint(Catalog.TaintPerCare);
         EaseSeedTaint(Catalog.TaintPerCare);
         F.Stats.CareTasks++;
@@ -2209,8 +2210,10 @@ public sealed partial class DairyGame
 
     private IPlayerCharacter? HandObject(Farmhand fh)
     {
-        if (fh.IsTest) return null;
-        return handObjects.GetValueOrDefault(Key(fh));
+        if (fh.IsTest || handObjects.GetValueOrDefault(Key(fh)) is not { } kept) return null;
+        // Looked up again each time: the list is refreshed twice a second, and in between they may have left or you
+        // changed zone (reading a character that's gone reads freed memory)
+        return Plugin.ObjectTable.SearchById(kept.GameObjectId) as IPlayerCharacter;
     }
 
     private static string Key(Farmhand fh) => $"{fh.Name}@{fh.WorldId}";
@@ -4425,6 +4428,15 @@ public sealed partial class DairyGame
         return r.All(v => v <= 0) ? null : r;
     }
 
+    /// <summary>A heartbeat that failed: what it was carrying goes with the next one.</summary>
+    public void GiveBack(int dairyXp, float[]? pumped, float seed)
+    {
+        pendingDairyXp += dairyXp;
+        if (pumped != null)
+            for (var i = 0; i < Math.Min(pumped.Length, pendingPump.Length); i++) pendingPump[i] += pumped[i];
+        GiveBackSeed(seed);
+    }
+
     /// <summary>The most oz one heartbeat can add to the dairy tank (the server's PUMP_PER_BEAT).</summary>
     private const float PumpPerBeat = 120f;
 
@@ -4827,8 +4839,19 @@ public sealed partial class DairyGame
     private MemberInfo? MeInDairy => Net.Mine?.Members.FirstOrDefault(m => m.Id == Net.Mine.You?.Id);
 
     /// <summary>Your cow quota (oz of milk) and bull quota (oz of seed): a farmer or the owner types each in (12 and 2 until they do).</summary>
-    public float CowQuotaNeed => Math.Clamp(MeInDairy?.QuotaOz ?? Catalog.QuotaDefaultOz, Catalog.QuotaMinOz, Catalog.QuotaMaxOz);
-    public float BullQuotaNeed => Math.Clamp(MeInDairy?.BullQuotaOz ?? Catalog.QuotaDefaultSeed, Catalog.QuotaMinSeed, Catalog.QuotaMaxSeed);
+    // Once a quota is reached it's fixed for the rest of the day: a farmer changing it after can't make the same milk pay
+    // as quota and again as overtime (or the other way round)
+    public float CowQuotaNeed => F.DayQuotaLock > 0 ? F.DayQuotaLock
+        : Math.Clamp(MeInDairy?.QuotaOz ?? Catalog.QuotaDefaultOz, Catalog.QuotaMinOz, Catalog.QuotaMaxOz);
+    public float BullQuotaNeed => F.DaySeedQuotaLock > 0 ? F.DaySeedQuotaLock
+        : Math.Clamp(MeInDairy?.BullQuotaOz ?? Catalog.QuotaDefaultSeed, Catalog.QuotaMinSeed, Catalog.QuotaMaxSeed);
+
+    /// <summary>Fixes today's quotas once they're reached (called after milkings and before claiming).</summary>
+    private void LockQuotas()
+    {
+        if (F.DayQuotaLock <= 0 && CowQuotaReached) F.DayQuotaLock = CowQuotaNeed;
+        if (F.DaySeedQuotaLock <= 0 && BullQuotaReached) F.DaySeedQuotaLock = BullQuotaNeed;
+    }
     public bool CowQuotaReached => ProducesMilk && F.DayOz >= CowQuotaNeed - 0.001f;
     public bool BullQuotaReached => ProducesSeed && F.DaySeedOz >= BullQuotaNeed - 0.0001f;
 
@@ -4888,6 +4911,7 @@ public sealed partial class DairyGame
 
     public bool Claim(Goal g)
     {
+        LockQuotas();
         if (Claimed(g) || g.Have < g.Need) return false;
         F.DayClaimed |= 1 << g.Bit;
         var goalPaid = Earn(g.Coins > 0 ? g.Coins : GoalCoins);
@@ -4904,6 +4928,19 @@ public sealed partial class DairyGame
         return true;
     }
 
+    /// <summary>Claims a finished goal without its own message (the daily reset pays them together).</summary>
+    private void ClaimQuietly(Goal g)
+    {
+        if (Claimed(g) || g.Have < g.Need) return;
+        F.DayClaimed |= 1 << g.Bit;
+        Earn(g.Coins > 0 ? g.Coins : GoalCoins);
+        if (g.Farmer) AddFarmerXp(GoalXp);
+        else if (g.Bit == BullQuotaBit || (!ProducesMilk && ProducesSeed)) AddBullXp(GoalXp);
+        else AddXp(GoalXp);
+        F.Stats.DailiesDone++;
+        if (g.Coins == 0 && Goals().Where(x => x.Farmer == g.Farmer && x.Coins == 0).All(Claimed)) Earn(AllGoalsCoins);
+    }
+
     public TimeSpan UntilReset => DayClock.UntilReset;
 
     private void RollDay()
@@ -4915,8 +4952,22 @@ public sealed partial class DairyGame
         if (!string.IsNullOrEmpty(F.DayKey) && string.CompareOrdinal(key, F.DayKey) < 0 &&
             !(DateTime.TryParseExact(F.DayKey, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
                   System.Globalization.DateTimeStyles.None, out var saved) && saved > DayClock.Now.AddYears(1))) return;
+        // Yesterday's finished goals that weren't claimed (the quota above all) are paid now, not lost
+        if (!string.IsNullOrEmpty(F.DayKey))
+        {
+            var unclaimed = Goals().Where(g => !Claimed(g) && g.Have >= g.Need).ToList();
+            if (unclaimed.Count > 0)
+            {
+                var before = F.Coins;
+                foreach (var g in unclaimed) ClaimQuietly(g);
+                Say($"Yesterday's finished goals you hadn't claimed were paid: +{F.Coins - before} coins.", 1);
+            }
+        }
+
         F.DayKey = key;
         F.DayOz = 0;
+        F.DayQuotaLock = F.DaySeedQuotaLock = 0;
+        F.DayOvertimeOzPaid = F.DaySeedOvertimeOzPaid = 0;
         F.DayToOthersOz = 0;
         F.DayDeliveries = 0;
         F.DayDeliveredTo!.Clear();
@@ -4948,20 +4999,47 @@ public sealed partial class DairyGame
     public float OvertimeOz => ProducesMilk ? Math.Clamp(F.DayOz - CowQuotaNeed, 0, Catalog.OvertimeMaxOz) : 0;
     public float SeedOvertimeOz => ProducesSeed ? Math.Clamp(F.DaySeedOz - BullQuotaNeed, 0, Catalog.OvertimeMaxSeed) : 0;
 
-    /// <summary>Overtime coins earned so far today (what's been paid).</summary>
-    private int OvertimeDue => (int)Math.Floor(OvertimeOz * Catalog.OvertimeCoinsPerOz * Catalog.QuotaGradeMult[Math.Clamp(CurrentGrade, 0, 4)] * PriceBonus * DairyPayBonus * BothRolesPay);
-    private int SeedOvertimeDue => (int)Math.Floor(SeedOvertimeOz * Catalog.OvertimeCoinsPerSeedOz * Catalog.QuotaGradeMult[Math.Clamp(SeedGrade, 0, 4)] * SeedPayBonus * DairyPayBonus * BothRolesPay);
+    /// <summary>Coins one oz of overtime pays right now (your grade, wearables, the dairy's level).</summary>
+    private float OvertimeRate => Catalog.OvertimeCoinsPerOz * Catalog.QuotaGradeMult[Math.Clamp(CurrentGrade, 0, 4)] * PriceBonus * DairyPayBonus * BothRolesPay;
+    private float SeedOvertimeRate => Catalog.OvertimeCoinsPerSeedOz * Catalog.QuotaGradeMult[Math.Clamp(SeedGrade, 0, 4)] * SeedPayBonus * DairyPayBonus * BothRolesPay;
 
-    /// <summary>Pays the overtime earned since last time (called after each milking). Returns the coins, for the message.</summary>
+    /// <summary>
+    /// Pays the overtime earned since last time (called after each milking): only the new oz, at the rate right now, so
+    /// a grade change later neither pays earlier oz again nor holds new ones back. Returns the coins, for the message.
+    /// </summary>
     private int PayOvertime(bool seed)
     {
-        var due = seed ? SeedOvertimeDue : OvertimeDue;
+        LockQuotas();
+        var oz = seed ? SeedOvertimeOz : OvertimeOz;
+        var paidOz = seed ? F.DaySeedOvertimeOzPaid : F.DayOvertimeOzPaid;
         var paid = seed ? F.DaySeedOvertimeCoins : F.DayOvertimeCoins;
-        if (due <= paid) return 0;
+        // Saves from before this kept only coins: count what those coins covered as paid
+        if (paidOz <= 0 && paid > 0) paidOz = Math.Min(oz, paid / Math.Max(0.01f, seed ? SeedOvertimeRate : OvertimeRate));
+        var newOz = oz - paidOz;
+        var coins = (int)Math.Floor(newOz * (seed ? SeedOvertimeRate : OvertimeRate));
+        if (coins <= 0)
+        {
+            if (seed) F.DaySeedOvertimeOzPaid = paidOz;
+            else F.DayOvertimeOzPaid = paidOz;
+            return 0;
+        }
+
+        // The oz those coins paid for (whole coins only; the rest waits for the next milking)
+        var covered = coins / (seed ? SeedOvertimeRate : OvertimeRate);
         var first = paid == 0;
-        if (seed) F.DaySeedOvertimeCoins = due;
-        else F.DayOvertimeCoins = due;
-        Earn(due - paid);
+        if (seed)
+        {
+            F.DaySeedOvertimeOzPaid = paidOz + covered;
+            F.DaySeedOvertimeCoins = paid + coins;
+        }
+        else
+        {
+            F.DayOvertimeOzPaid = paidOz + covered;
+            F.DayOvertimeCoins = paid + coins;
+        }
+
+        var due = paid + coins;
+        Earn(coins);
         if (first)
             Say(seed ? $"Bull quota met: seed past it now pays overtime, up to {Units.Oz(Catalog.OvertimeMaxSeed, "0")} more today."
                      : $"Quota met: milk past it now pays overtime ({Catalog.OvertimeCoinsPerOz:0} coins an oz at Grade C), up to {Units.Oz(Catalog.OvertimeMaxOz, "0")} more today.", 1);
