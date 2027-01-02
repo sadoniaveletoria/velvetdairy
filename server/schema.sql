@@ -562,6 +562,7 @@ CREATE TABLE IF NOT EXISTS breed_stalls (
   dairy_id  TEXT NOT NULL,
   loaded    INTEGER NOT NULL DEFAULT 0
 );
+CREATE INDEX IF NOT EXISTS breed_stalls_dairy ON breed_stalls(dairy_id);
 
 -- When each cow last used a breeding stall (the usual wait between breedings).
 CREATE TABLE IF NOT EXISTS breed_stall_uses (

@@ -355,7 +355,11 @@ async function route(request, env) {
   if (path === "/stats" || path.startsWith("/stats/")) return await statsRoute(request, env, url, path);
 
   const me = await auth(request, env);
-  await expireOrders(env);
+  // Expired buy orders are refunded at most once a minute (per instance), not on every request
+  if (Date.now() >= nextOrderExpiry || globalThis.VD_NO_MEMO) {
+    nextOrderExpiry = Date.now() + 60000;
+    await expireOrders(env);
+  }
 
   const routes = [
     ["POST", /^\/v1\/heartbeat$/, () => heartbeat(env, me, request)],
@@ -626,9 +630,29 @@ async function ownedDairy(env, me) {
   return d;
 }
 
+// ---- Kept in memory for a short while (per Worker instance), so values every heartbeat shows (players online, the
+// season's total, the creameries) aren't worked out from the database on every request. D1 bills rows read, and a
+// count of everyone online reads one row per player online, on every heartbeat.
+const memoStore = new Map();
+
+function memo(key, seconds, fn) {
+  if (globalThis.VD_NO_MEMO) return fn();   // the local tests want every value fresh
+  const t = Date.now(), hit = memoStore.get(key);
+  if (hit && hit.until > t) return hit.value;
+  const value = Promise.resolve().then(fn);
+  memoStore.set(key, { until: t + seconds * 1000, value });
+  value.catch(() => memoStore.delete(key));
+  return value;
+}
+
+/** Forget remembered values (after a change this instance made, so it shows right away). */
+function forget(prefix) {
+  for (const k of memoStore.keys()) if (k.startsWith(prefix)) memoStore.delete(k);
+}
+
 async function onlineCount(env) {
-  const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM installs WHERE last_seen >= ?").bind(now() - ONLINE_WINDOW).first();
-  return r.n;
+  return memo("online", 60, async () =>
+    (await env.DB.prepare("SELECT COUNT(*) AS n FROM installs WHERE last_seen >= ?").bind(now() - ONLINE_WINDOW).first()).n);
 }
 
 async function stats(env) {
@@ -2467,7 +2491,7 @@ async function needsMap(env, dairyId = null) {
   for (const r of (await bind(env.DB.prepare(`SELECT dairy_id, oz_need, oz_done FROM contracts WHERE week = ? AND completed IS NULL AND oz_need > 0${one}`), week).all()).results)
     if (r.oz_done < r.oz_need * (gone - NEED_BEHIND)) get(r.dairy_id).milkAuto = true;
   for (const r of (await bind(env.DB.prepare(`SELECT b.dairy_id, COALESCE((SELECT t.oz FROM dairy_tank t WHERE t.dairy_id = b.dairy_id AND t.grade = ?), 0) AS oz
-      FROM (SELECT DISTINCT dairy_id FROM breed_stalls) b WHERE 1 = 1${one.replace("dairy_id", "b.dairy_id")}`), SEED_TANK_GRADE).all()).results)
+      FROM (SELECT DISTINCT dairy_id FROM breed_stalls WHERE 1 = 1${one}) b`), SEED_TANK_GRADE).all()).results)
     if (r.oz < NEED_SEED_OZ) get(r.dairy_id).seedAuto = true;
   for (const n of Object.values(out)) { n.milk = n.milkAuto || n.milkAsked; n.seed = n.seedAuto || n.seedAsked; }
   return out;
@@ -3147,7 +3171,11 @@ async function pumpNewsFor(env, me, after, mine, t) {
 const MAX_CREAMERIES = 3;
 
 /** The creameries in their slots (0-2), skipping empty ones; each has its slot. */
-async function creameriesOf(env) {
+function creameriesOf(env) {
+  return memo("creameries", 300, () => readCreameries(env));
+}
+
+async function readCreameries(env) {
   const r = await env.DB.prepare("SELECT value FROM settings WHERE key = 'creameries'").first();
   if (r) return (safeParse(r.value) || []).map((c, slot) => c && { ...c, slot }).filter(Boolean);
   const one = await env.DB.prepare("SELECT value FROM settings WHERE key = 'creamery'").first();   // from before there were several
@@ -3160,6 +3188,7 @@ async function creameryOf(env) {
 }
 
 async function saveCreameries(env, list) {
+  forget("creameries");
   const slots = Array.from({ length: MAX_CREAMERIES }, (_, i) => { const c = list.find(x => x.slot === i); if (!c) return null; const { slot, ...rest } = c; return rest; });
   const first = slots.find(Boolean);
   await env.DB.batch([
@@ -3250,6 +3279,8 @@ async function leaderboard(env, me) {
 function orderOut(o) {
   return { id: o.id, dairyId: o.dairy_id, oz: o.oz, minGrade: o.min_grade, coins: o.coins, expires: o.expires, status: o.status };
 }
+
+let nextOrderExpiry = 0;
 
 async function expireOrders(env) {
   const rows = await env.DB.prepare(
@@ -4300,17 +4331,35 @@ const SEASON_TIERS = [{ oz: 100, pct: 3 }, { oz: 300, pct: 6 }, { oz: 600, pct: 
 const SEASON_BONUS_DAYS = 7, SEASON_XP_PER_OZ = 2, SEASON_TITLES = ["Season champion", "Season runner-up", "Season third"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
+// Making an Intl.DateTimeFormat is slow (it was most of a heartbeat's CPU time, a few made on every request): made
+// once here, and the answers kept, since a day's midnight or a month's season never changes.
+const hourDayFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hourCycle: "h23", hour: "2-digit", day: "2-digit" });
+const yearMonthFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit" });
+const midnights = new Map(), seasons = new Map();
+
 /** Unix seconds of midnight Central time on a calendar day. */
 function centralMidnight(y, m, d) {
+  const key = `${y}-${m}-${d}`;
+  let t0 = midnights.get(key);
+  if (t0 !== undefined) return t0;
+  t0 = Date.UTC(y, m - 1, d, 6) / 1000;
   for (const h of [5, 6, 7]) {
     const t = Date.UTC(y, m - 1, d, h) / 1000;
-    const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hourCycle: "h23", hour: "2-digit", day: "2-digit" }).formatToParts(new Date(t * 1000));
-    if (Number(parts.find(p => p.type === "hour").value) === 0 && Number(parts.find(p => p.type === "day").value) === d) return t;
+    const parts = hourDayFmt.formatToParts(new Date(t * 1000));
+    if (Number(parts.find(p => p.type === "hour").value) === 0 && Number(parts.find(p => p.type === "day").value) === d) { t0 = t; break; }
   }
-  return Date.UTC(y, m - 1, d, 6) / 1000;
+  midnights.set(key, t0);
+  return t0;
 }
 
 function seasonOf(env, y, m) {
+  const key = `${env.BOTS === "on" ? "dev" : ""}${y}-${m}`;
+  let s = seasons.get(key);
+  if (!s) seasons.set(key, s = makeSeason(env, y, m));
+  return s;
+}
+
+function makeSeason(env, y, m) {
   if (env.BOTS === "on") {
     const opens = centralMidnight(y, m, 1);
     const closes = m === 12 ? centralMidnight(y + 1, 1, 1) : centralMidnight(y, m + 1, 1);
@@ -4325,14 +4374,15 @@ function seasonOf(env, y, m) {
 
 /** The season that matters at t: this month's once it has opened, otherwise last month's (its bonus may still run). */
 function seasonAt(env, t) {
-  const [y, m] = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit" }).format(new Date(t * 1000)).split("-").map(Number);
+  const [y, m] = yearMonthFmt.format(new Date(t * 1000)).split("-").map(Number);
   const cur = seasonOf(env, y, m);
   if (t >= cur.opens) return { cur, next: m === 12 ? seasonOf(env, y + 1, 1) : seasonOf(env, y, m + 1) };
   return { cur: m === 1 ? seasonOf(env, y - 1, 12) : seasonOf(env, y, m - 1), next: cur };
 }
 
 async function seasonTotal(env, id) {
-  return (await env.DB.prepare("SELECT COALESCE(SUM(oz), 0) AS oz FROM season_pours WHERE season = ?").bind(id).first()).oz;
+  return memo(`season:${id}`, 60, async () =>
+    (await env.DB.prepare("SELECT COALESCE(SUM(oz), 0) AS oz FROM season_pours WHERE season = ?").bind(id).first()).oz);
 }
 
 function seasonPct(total) {
@@ -4389,6 +4439,7 @@ async function seasonPour(env, me, request) {
     env.DB.prepare("INSERT INTO season_pours (season, dairy_id, install, oz, at) VALUES (?, ?, ?, ?, ?)").bind(cur.id, mem.dairy_id, me.id, oz, t),
     addXpStmt(env, mem.dairy_id, xp),
   ]);
+  forget(`season:${cur.id}`);
   const total = await seasonTotal(env, cur.id);
   return { ok: true, oz, xp, total: Math.round(total * 10) / 10, pct: seasonPct(total), tank: Math.round((await seedTank(env, mem.dairy_id)) * 100) / 100 };
 }

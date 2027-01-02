@@ -6,6 +6,7 @@ import { webcrypto, createHash } from "node:crypto";
 import assert from "node:assert/strict";
 
 globalThis.crypto ??= webcrypto;
+globalThis.VD_NO_MEMO = true;   // the worker keeps some values for a minute; the tests check them fresh
 const here = new URL(".", import.meta.url);
 const worker = (await import(new URL("../src/index.js", here))).default;
 
