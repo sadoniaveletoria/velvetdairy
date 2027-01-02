@@ -4331,17 +4331,35 @@ const SEASON_TIERS = [{ oz: 100, pct: 3 }, { oz: 300, pct: 6 }, { oz: 600, pct: 
 const SEASON_BONUS_DAYS = 7, SEASON_XP_PER_OZ = 2, SEASON_TITLES = ["Season champion", "Season runner-up", "Season third"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
+// Making an Intl.DateTimeFormat is slow (it was most of a heartbeat's CPU time, a few made on every request): made
+// once here, and the answers kept, since a day's midnight or a month's season never changes.
+const hourDayFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hourCycle: "h23", hour: "2-digit", day: "2-digit" });
+const yearMonthFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit" });
+const midnights = new Map(), seasons = new Map();
+
 /** Unix seconds of midnight Central time on a calendar day. */
 function centralMidnight(y, m, d) {
+  const key = `${y}-${m}-${d}`;
+  let t0 = midnights.get(key);
+  if (t0 !== undefined) return t0;
+  t0 = Date.UTC(y, m - 1, d, 6) / 1000;
   for (const h of [5, 6, 7]) {
     const t = Date.UTC(y, m - 1, d, h) / 1000;
-    const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hourCycle: "h23", hour: "2-digit", day: "2-digit" }).formatToParts(new Date(t * 1000));
-    if (Number(parts.find(p => p.type === "hour").value) === 0 && Number(parts.find(p => p.type === "day").value) === d) return t;
+    const parts = hourDayFmt.formatToParts(new Date(t * 1000));
+    if (Number(parts.find(p => p.type === "hour").value) === 0 && Number(parts.find(p => p.type === "day").value) === d) { t0 = t; break; }
   }
-  return Date.UTC(y, m - 1, d, 6) / 1000;
+  midnights.set(key, t0);
+  return t0;
 }
 
 function seasonOf(env, y, m) {
+  const key = `${env.BOTS === "on" ? "dev" : ""}${y}-${m}`;
+  let s = seasons.get(key);
+  if (!s) seasons.set(key, s = makeSeason(env, y, m));
+  return s;
+}
+
+function makeSeason(env, y, m) {
   if (env.BOTS === "on") {
     const opens = centralMidnight(y, m, 1);
     const closes = m === 12 ? centralMidnight(y + 1, 1, 1) : centralMidnight(y, m + 1, 1);
@@ -4356,7 +4374,7 @@ function seasonOf(env, y, m) {
 
 /** The season that matters at t: this month's once it has opened, otherwise last month's (its bonus may still run). */
 function seasonAt(env, t) {
-  const [y, m] = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit" }).format(new Date(t * 1000)).split("-").map(Number);
+  const [y, m] = yearMonthFmt.format(new Date(t * 1000)).split("-").map(Number);
   const cur = seasonOf(env, y, m);
   if (t >= cur.opens) return { cur, next: m === 12 ? seasonOf(env, y + 1, 1) : seasonOf(env, y, m + 1) };
   return { cur: m === 1 ? seasonOf(env, y - 1, 12) : seasonOf(env, y, m - 1), next: cur };
