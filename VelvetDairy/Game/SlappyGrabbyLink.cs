@@ -103,6 +103,26 @@ public sealed class SlappyGrabbyLink
     /// <summary>A cow: the farmer's hands milk both breasts. Why not, or "" (started, or asked).</summary>
     public string StartMilk(int farmer) => HasMilk ? Try(() => milkStart.InvokeFunc(farmer, 3, true), "Slappy & Grabby didn't answer.") : "Slappy & Grabby has no milking for other plugins yet.";
 
+    /// <summary>
+    /// Ends every one going between you and the other character where the cow's body is in the farmer's hands, whoever
+    /// started it (a cow can start it themselves with Give). iAmCow: you're the one being milked (you give, they receive);
+    /// otherwise you're the farmer (they give, you receive). Also ends their Milk squeeze. Returns how many ended.
+    /// </summary>
+    public int EndMilkingWith(int other, bool iAmCow)
+    {
+        if (other <= 0) return 0;
+        var pairs = Try(() => livePairs.InvokeFunc(), new List<(int, int, int, bool)>());
+        var n = 0;
+        foreach (var p in pairs)
+        {
+            var match = iAmCow ? p.Item1 == 0 && p.Item2 == other : p.Item1 == other && p.Item2 == 0;
+            if (match && Try(() => liveEnd.InvokeFunc(other, p.Item3, !iAmCow), false)) n++;
+        }
+
+        EndMilk(other);
+        return n;
+    }
+
     public void EndMilk(int farmer)
     {
         if (milkEnd.HasFunction) Try(() => milkEnd.InvokeFunc(farmer), false);

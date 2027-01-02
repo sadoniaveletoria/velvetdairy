@@ -1860,6 +1860,8 @@ public sealed partial class DairyGame
         slappyPending = false;
         if (slappyOn != null) slappyEnd = slappyOn;   // ended on the next frame (the framework thread)
         slappyOn = null;
+        // A Slappy & Grabby animation with this farmer that we didn't start (you used Give yourself) ends with the milking too
+        if (s.Kind == SessionKind.Hand && s.Hand is { IsTest: false } hand && HandObject(hand) is { } ho) slappyEndWith = ho.ObjectIndex;
         autoHold = true;
         // Tell the server now: a farmer's plugin can end their milking emote, and the milk reaches the dairy tank before you walk off
         if (Networked) Net.Poke();
@@ -2046,7 +2048,7 @@ public sealed partial class DairyGame
         var done = now >= milkingEndsAt;
         if (!done && now >= nextMilkingCheck)
         {
-            nextMilkingCheck = now + 5;
+            nextMilkingCheck = now + 3;
             Net.RefreshMine();
             var st = HerdMember(milkingCow!)?.Status;
             var byMe = st != null && st.HandBy.Equals(me.Name.TextValue, StringComparison.OrdinalIgnoreCase);
@@ -2074,6 +2076,7 @@ public sealed partial class DairyGame
         if (!done) return;
         var cow = milkingCow!;
         EndMilkCommand();
+        if (cowObj != null && Slappy.Installed) Slappy.EndMilkingWith(cowObj.ObjectIndex, iAmCow: false);
         StopWatchingMilking();
         if (sawMilking)
         {
@@ -2118,7 +2121,7 @@ public sealed partial class DairyGame
         var done = now >= milkingEndsAt || (sgTookOver && !live && Slappy.Installed);
         if (!done && now >= nextMilkingCheck)
         {
-            nextMilkingCheck = now + 5;
+            nextMilkingCheck = now + 3;
             Net.RefreshMine();
             var st = HerdMember(milkingCow!)?.Status;
             var byMe = st != null && st.HandBy.Equals(me.Name.TextValue, StringComparison.OrdinalIgnoreCase);
@@ -2136,6 +2139,7 @@ public sealed partial class DairyGame
         if (!done) return;
         var cow = milkingCow!;
         if (live && bull != null) Slappy.EndStrokingBull(bull.ObjectIndex);
+        if (bull != null && Slappy.Installed) Slappy.EndMilkingWith(bull.ObjectIndex, iAmCow: false);
         StopWatchingMilking();
         if (sawMilking || sgTookOver)
         {
@@ -2144,6 +2148,7 @@ public sealed partial class DairyGame
         }
     }
     private bool slappyPending;
+    private int slappyEndWith;   // the farmer to end any Slappy & Grabby milking with on the next frame (0: none)
     private (int Farmer, bool Milk)? slappyOn, slappyEnd;
     private double cowAwayAt;   // farmer: when the cow you're milking with an emote was last seen out of reach (0: in reach)
 
@@ -2183,6 +2188,13 @@ public sealed partial class DairyGame
     /// <summary>Every frame (the framework thread): starts Slappy &amp; Grabby's animation once a hand milking is going, ends it after.</summary>
     private void UpdateSlappy()
     {
+        if (slappyEndWith > 0)
+        {
+            var other = slappyEndWith;
+            slappyEndWith = 0;
+            if (Slappy.Installed && Slappy.EndMilkingWith(other, iAmCow: true) > 0) Diag.Info("slappy", "Ended Slappy & Grabby's animation with the milking");
+        }
+
         if (slappyEnd is { } end)
         {
             slappyEnd = null;
@@ -2613,7 +2625,7 @@ public sealed partial class DairyGame
         var done = now >= milkingEndsAt || sgEnded;
         if (!done && now >= nextMilkingCheck)
         {
-            nextMilkingCheck = now + 5;
+            nextMilkingCheck = now + 3;
             Net.RefreshMine();
             var st = HerdMember(milkingCow)?.Status;
             var myName = me.Name.TextValue;
@@ -2639,6 +2651,7 @@ public sealed partial class DairyGame
         // A sit pose is left alone: you get up when you like
         var seated = Emotes.Seated(me);
         if (Emotes.Looping(me) != 0 && !Emotes.Perform("/pet motion")) Emotes.Perform("/pet");
+        if (Slappy.Installed && FindPlayer(cow) is { } emptyCow) Slappy.EndMilkingWith(emptyCow.ObjectIndex, iAmCow: false);
         StopWatchingMilking();
         F.DayCowsMilked++;
         Say(seated ? $"{cow} is empty. You can get up." : $"{cow} is empty.", 1);
