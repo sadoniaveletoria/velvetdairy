@@ -121,7 +121,7 @@ public sealed class MembersWindow : Window
             {
                 ImGui.SameLine();
                 ImGui.BeginDisabled(!ok);
-                if (ImGui.SmallButton($"as {r}##inv{r}") && t != null) G.InvitePlayer(t.Name.TextValue, t.HomeWorld.RowId, r);
+                if (Ui.Small($"as {r}##inv{r}") && t != null) G.InvitePlayer(t.Name.TextValue, t.HomeWorld.RowId, r);
                 ImGui.EndDisabled();
             }
         }
@@ -292,7 +292,7 @@ public sealed class MembersWindow : Window
 
                 ImGui.TableNextColumn();
                 var canAct = G.IsOwner || G.IsFarmer || G.CanRemove(m);
-                if (canAct && ImGui.SmallButton($"...##act{m.Id}"))
+                if (canAct && Ui.Small($"...##act{m.Id}"))
                 {
                     menuFor = m.Id;
                     ImGui.OpenPopup("##memberMenu");
@@ -313,7 +313,7 @@ public sealed class MembersWindow : Window
             {
                 ImGui.TextColored(Theme.Ink, $"{inv.Name} · as {inv.Role}");
                 ImGui.SameLine();
-                if (ImGui.SmallButton($"Cancel##cinv{inv.Id}")) G.Net.CancelInvite(inv.Id, e => G.Notify(e, 2));
+                if (Ui.Small($"Cancel##cinv{inv.Id}")) G.Net.CancelInvite(inv.Id, e => G.Notify(e, 2));
             }
         }
     }
@@ -439,10 +439,10 @@ public sealed class MembersWindow : Window
 
             var accept = ap.Roles.Where(r => !off.Contains(r)).ToList();
             ImGui.BeginDisabled(accept.Count == 0);
-            if (ImGui.SmallButton("Accept")) net.AcceptApplication(ap.Id, accept, e => G.Notify(e, 2));
+            if (Ui.Small("Accept")) net.AcceptApplication(ap.Id, accept, e => G.Notify(e, 2));
             ImGui.EndDisabled();
             ImGui.SameLine();
-            if (ImGui.SmallButton("Deny")) net.DenyApplication(ap.Id, e => G.Notify(e, 2));
+            if (Ui.Small("Deny")) net.DenyApplication(ap.Id, e => G.Notify(e, 2));
             if (ap.Note.Length > 0)
             {
                 ImGui.PushTextWrapPos(ImGui.GetContentRegionAvail().X);
@@ -542,7 +542,7 @@ public sealed class MembersWindow : Window
         quotaTyped = bull ? Math.Clamp(quotaTyped, Catalog.QuotaMinSeed, Catalog.QuotaMaxSeed) : Math.Clamp(quotaTyped, Catalog.QuotaMinOz, Catalog.QuotaMaxOz);
         var coins = (int)Math.Round(quotaTyped * (bull ? Catalog.QuotaCoinsPerSeedOz : Catalog.QuotaCoinsPerOz));
         ImGui.TextColored(Theme.InkSoft, $"Pays about {coins} coins at Grade C (more at better grades).");
-        if (ImGui.Button("Set##quotaset", new Vector2(140, 0)))
+        if (Ui.Small("Set##quotaset", new Vector2(140, 0)))
         {
             G.SetQuota(m, quotaTyped, bull);
             ImGui.CloseCurrentPopup();

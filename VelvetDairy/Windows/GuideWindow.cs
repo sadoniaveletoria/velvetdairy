@@ -181,7 +181,8 @@ public sealed class GuideWindow : Window
 
     public override void Draw()
     {
-        // Topics on the left
+        // Topics on the left, the topic on the right, each on a paper card
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, Theme.CardBg);
         ImGui.BeginChild("##guidetopics", new Vector2(210, 0), true);
         for (var i = 0; i < Topics.Length; i++)
             if (ImGui.Selectable($"{Topics[i].Title}##guide{i}", topic == i))
@@ -209,9 +210,10 @@ public sealed class GuideWindow : Window
 
         ImGui.PopTextWrapPos();
         ImGui.Spacing();
-        if (topic > 0 && ImGui.Button("< Back##guideback")) topic--;
+        if (topic > 0 && Ui.Small("< Back##guideback")) topic--;
         if (topic > 0) ImGui.SameLine();
-        if (topic < Topics.Length - 1 && ImGui.Button($"Next: {Topics[topic + 1].Title} >##guidenext")) topic++;
+        if (topic < Topics.Length - 1 && Ui.Small($"Next: {Topics[topic + 1].Title} >##guidenext")) topic++;
         ImGui.EndChild();
+        ImGui.PopStyleColor();
     }
 }

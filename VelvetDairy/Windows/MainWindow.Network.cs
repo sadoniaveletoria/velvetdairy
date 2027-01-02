@@ -174,7 +174,7 @@ public sealed partial class MainWindow
         ImGui.SameLine();
         ImGui.Checkbox("Taking applications", ref dirApplying);
         ImGui.SameLine();
-        if (ImGui.SmallButton("Refresh")) net.RefreshDirectory();
+        if (Ui.Small("Refresh")) net.RefreshDirectory();
         Gap(4);
 
         var list = net.Directory?.Dairies;
@@ -507,7 +507,7 @@ public sealed partial class MainWindow
                 SubHeading("Start my own dairy", width);
                 Ui.Wrapped($"You stay in {m?.Dairy ?? "this dairy"} too, and can switch between them here.", Theme.InkSoft, width);
                 DrawRegisterForm(width, false);
-                if (ImGui.SmallButton("Never mind##startowncancel"))
+                if (Ui.Small("Never mind##startowncancel"))
                 {
                     startingOwn = false;
                     G.CancelDraft();
@@ -621,7 +621,7 @@ public sealed partial class MainWindow
                 if (link != null)
                 {
                     ImGui.SameLine();
-                    if (ImGui.SmallButton($"Map##creamerymap{cr.Slot}")) Plugin.GameGui.OpenMapWithMapLink(link);
+                    if (Ui.Small($"Map##creamerymap{cr.Slot}")) Plugin.GameGui.OpenMapWithMapLink(link);
                 }
 
                 Ui.Wrapped(link != null ? $"{cr.Zone} ({link.XCoord:0.0}, {link.YCoord:0.0})" : cr.Zone, Theme.InkSoft, width);
@@ -1043,11 +1043,11 @@ public sealed partial class MainWindow
         ImGui.SetNextItemWidth(Math.Min(260, width - 120));
         if (ImGui.SliderFloat("Height##areah", ref h, 2f, 20f, "%.0f y")) d.Height = h;
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("How far above or below the floor still counts as inside (stairs, lofts)."));
-        if (ImGui.SmallButton("Center on me##areacenter")) G.CenterDraftOnMe();
+        if (Ui.Small("Center on me##areacenter")) G.CenterDraftOnMe();
         ImGui.SameLine();
-        if (ImGui.SmallButton("Face my way##areaface")) G.FaceDraftMyWay();
+        if (Ui.Small("Face my way##areaface")) G.FaceDraftMyWay();
         ImGui.SameLine();
-        if (ImGui.SmallButton("Cancel##areacancel")) G.CancelDraft();
+        if (Ui.Small("Cancel##areacancel")) G.CancelDraft();
         Gap(4);
         if (registering)
         {

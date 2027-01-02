@@ -84,8 +84,10 @@ public sealed class HudWindow : Window
         var o = ImGui.GetWindowPos();
         var s = ImGui.GetWindowSize();
         var r = s.Y / 2;
-        dl.AddRectFilled(o, o + s, Ui.U(Theme.Paper), r);
-        dl.AddRect(o, o + s, Ui.U(Theme.RoseDeep, 0.45f), r, ImDrawFlags.None, 1.5f);
+        // Paper with a soft lip under it and a hairline edge (like the cards), not a dark pink outline
+        dl.AddRectFilled(o + new Vector2(0, 2), o + s, Ui.U(Theme.RoseDeep, 0.12f), r);
+        dl.AddRectFilled(o, o + s - new Vector2(0, 2), Ui.U(Theme.Paper), r);
+        dl.AddRect(o, o + s - new Vector2(0, 2), Ui.U(Theme.Line), r, ImDrawFlags.None, 1f);
 
         var c = o + new Vector2(r, r);
         string text, sub;
@@ -129,9 +131,7 @@ public sealed class HudWindow : Window
 
         var hov = ImGui.IsItemHovered();
         if (hov) ImGui.SetTooltip("Unfold the HUD");
-        dl.AddCircleFilled(bp + new Vector2(13, 13), 12, Ui.U(Theme.Rose, hov ? 0.6f : 0.3f));
-        dl.AddLine(bp + new Vector2(7, 13), bp + new Vector2(19, 13), Ui.U(Theme.RoseDeep), 2f);
-        dl.AddLine(bp + new Vector2(13, 7), bp + new Vector2(13, 19), Ui.U(Theme.RoseDeep), 2f);
+        RoundButton(dl, bp + new Vector2(13, 13), hov, true);
 
         if (ImGui.IsWindowHovered() && !ImGui.IsAnyItemHovered() && (ImGui.IsMouseClicked(ImGuiMouseButton.Right) || ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)))
             plugin.MainWindow.Toggle();
@@ -150,10 +150,17 @@ public sealed class HudWindow : Window
 
         var hov = ImGui.IsItemHovered();
         if (hov) ImGui.SetTooltip("Fold the HUD down to a small pill");
-        var c = bp + new Vector2(13, 13);
-        dl.AddCircleFilled(c, 12, Ui.U(hov ? Theme.RoseDeep : Theme.Rose, hov ? 1f : 0.85f));
-        dl.AddCircle(c, 12, Ui.U(Theme.RoseDeep, 0.8f), 0, 1.5f);
-        dl.AddLine(c - new Vector2(6, 0), c + new Vector2(6, 0), Ui.U(hov ? Theme.Paper : Theme.Ink), 2.5f);
+        RoundButton(dl, bp + new Vector2(13, 13), hov, false);
+    }
+
+    /// <summary>The fold and unfold buttons: a small white bubble with a soft shadow (pink under the mouse), − or +.</summary>
+    private static void RoundButton(ImDrawListPtr dl, Vector2 c, bool hov, bool plus)
+    {
+        dl.AddCircleFilled(c + new Vector2(0, 1.5f), 12, Ui.U(Theme.RoseDeep, 0.15f));
+        dl.AddCircleFilled(c, 12, Ui.U(hov ? Theme.Lighten(Theme.Rose, 0.35f) : new Vector4(1, 1, 1, 1)));
+        dl.AddCircle(c, 12, Ui.U(Theme.Line), 0, 1f);
+        dl.AddLine(c - new Vector2(5.5f, 0), c + new Vector2(5.5f, 0), Ui.U(Theme.RoseDeep), 2.2f);
+        if (plus) dl.AddLine(c - new Vector2(0, 5.5f), c + new Vector2(0, 5.5f), Ui.U(Theme.RoseDeep), 2.2f);
     }
 
     /// <summary>Shortens a line with "..." so it always stays inside the card.</summary>
@@ -271,7 +278,7 @@ public sealed class HudWindow : Window
             var qw = Ui.Text(dl, fonts.Small, qText, new Vector2(x, o.Y + 44), qDone ? Theme.SageDeep : Theme.HoneyDeep).X;
             // A thin bar after the words, filling as you go
             if (!qDone && room - qw > 40)
-                Ui.Bar(dl, new Vector2(x + qw + 8, o.Y + 51), new Vector2(x + room, o.Y + 55), G.QuotaNeed > 0 ? Math.Clamp(G.QuotaHave / G.QuotaNeed, 0f, 1f) : 0f, qDone ? Theme.SageDeep : Theme.RoseDeep);
+                Ui.Bar(dl, new Vector2(x + qw + 8, o.Y + 51), new Vector2(x + room, o.Y + 55), G.QuotaNeed > 0 ? Math.Clamp(G.QuotaHave / G.QuotaNeed, 0f, 1f) : 0f, qDone ? Theme.SageDeep : Theme.RoseDeep, 6f);
         }
 
         // The grade seal sits on the jug's shoulder, like the Barn's, so it never covers the text
@@ -298,7 +305,7 @@ public sealed class HudWindow : Window
             var label = needs[i].V > 0 ? $"{needs[i].Label} {(mins >= 1 ? $"{mins:0}m" : "<1m")}" : needs[i].Label;
             if (Ui.Measure(fonts.Small, label).X > half) label = needs[i].V > 0 ? $"{needs[i].Label[..1]} {(mins >= 1 ? $"{mins:0}m" : "<1m")}" : needs[i].Label;
             Ui.Text(dl, fonts.Small, label, new Vector2(bx, by), needs[i].V < 20 && needs[i].V > 0 ? Theme.RoseDeep : Theme.InkSoft);
-            Ui.Bar(dl, new Vector2(bx, by + labelH + 2), new Vector2(bx + half, by + labelH + 6), needs[i].V / 100f, Theme.NeedColor(needs[i].V, needs[i].C));
+            Ui.Bar(dl, new Vector2(bx, by + labelH + 2), new Vector2(bx + half, by + labelH + 6), needs[i].V / 100f, Theme.NeedColor(needs[i].V, needs[i].C), 6f);
         }
 
         // Status line
@@ -315,7 +322,7 @@ public sealed class HudWindow : Window
             // In a breeding stall: a bar that fills over the 5 minutes
             status = $"Breeding stall · {DairyGame.Wait(G.BreedStallLeft)} left";
             col = Theme.RoseDeep;
-            Ui.Bar(dl, new Vector2(x, o.Y + size.Y - 26), new Vector2(x + bw, o.Y + size.Y - 22), G.BreedStallProgress, Theme.RoseDeep);
+            Ui.Bar(dl, new Vector2(x, o.Y + size.Y - 26), new Vector2(x + bw, o.Y + size.Y - 22), G.BreedStallProgress, Theme.RoseDeep, 6f);
         }
         else if (s != null)
         {
@@ -324,7 +331,7 @@ public sealed class HudWindow : Window
             status = seedOnly ? $"Milking · {Units.Oz(s.ExtractedSeed * s.SeedYield, "0.##")} seed{bonus}"
                 : $"Milking · {Units.Oz(s.Extracted * s.Yield, "0.#")}" + (s.ExtractedSeed > 0 ? $" + {Units.Oz(s.ExtractedSeed * s.SeedYield, "0.##")} seed" : "") + bonus;
             col = Theme.BlueDeep;
-            Ui.Bar(dl, new Vector2(x, o.Y + size.Y - 26), new Vector2(x + bw, o.Y + size.Y - 22), s.Progress, Theme.BlueDeep);
+            Ui.Bar(dl, new Vector2(x, o.Y + size.Y - 26), new Vector2(x + bw, o.Y + size.Y - 22), s.Progress, Theme.BlueDeep, 6f);
         }
         else if (G.Spoiled || G.SeedSpoiled)
         {

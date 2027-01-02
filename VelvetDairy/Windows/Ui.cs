@@ -474,11 +474,22 @@ public static class Ui
         return r * 2 + 6;
     }
 
-    /// <summary>Thin progress bar.</summary>
-    public static void Bar(ImDrawListPtr dl, Vector2 min, Vector2 max, float t, Vector4 color)
+    /// <summary>
+    /// Rounded progress bar. At least minH tall (grown evenly around the space given), so bars read as bars: 8 in the
+    /// windows, the mini HUD passes less where it's tight.
+    /// </summary>
+    public static void Bar(ImDrawListPtr dl, Vector2 min, Vector2 max, float t, Vector4 color, float minH = 8f)
     {
+        if (max.Y - min.Y < minH)
+        {
+            var grow = (minH - (max.Y - min.Y)) / 2;
+            min.Y -= grow;
+            max.Y += grow;
+        }
+
         var r = (max.Y - min.Y) / 2;
         dl.AddRectFilled(min, max, U(Theme.Linen), r);
+        dl.AddRect(min, max, U(Theme.Line, 0.7f), r, ImDrawFlags.None, 1f);
         var fx = min.X + (max.X - min.X) * Math.Clamp(t, 0f, 1f);
         if (fx > min.X + 1)
         {
@@ -490,6 +501,20 @@ public static class Ui
     }
 
     // ---------------------------------------------------------------- buttons
+
+    /// <summary>
+    /// A bubble button sized to its words, for the places that used a plain ImGui button: "Label" or "Label##id"
+    /// (cream unless a colour is given). A size with a width of 0 fits the words; a height of 0 is 26.
+    /// </summary>
+    public static bool Small(string label, Vector2 size = default, string color = "cream", bool enabled = true, string? tooltip = null)
+    {
+        var cut = label.IndexOf("##", StringComparison.Ordinal);
+        var text = cut >= 0 ? label[..cut] : label;
+        var id = cut >= 0 ? label[cut..] : "##" + label;
+        var w = size.X > 0 ? size.X : Measure(Fonts?.Cap, text.ToUpperInvariant()).X + 30;
+        var h = size.Y > 0 ? size.Y : 26f;
+        return Button(id, text, new Vector2(w, h), color, enabled, tooltip);
+    }
 
     /// <summary>
     /// Matte pill button drawn at the cursor (or at pos). Colours: rose, blue, sage, honey, mauve, cream.

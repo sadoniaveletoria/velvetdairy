@@ -44,9 +44,9 @@ public sealed class MilkingWindow : Window
             ? $"Milk runs {cmd} on cows · {(sg ? "Slappy & Grabby's stroke" : emote)} on bulls"
             : sg ? $"Milk does {emote} on cows · Slappy & Grabby's stroke on bulls · {mod}"
             : $"Milk does {emote} · {mod}";
+        PaperStyle.BeginPanel("Herd Care");
         ImGui.TextColored(Theme.InkSoft, what);
-        ImGui.SameLine();
-        if (ImGui.SmallButton("Animation...##hmanim")) plugin.MilkAnimation.IsOpen = true;
+        if (Ui.Small("Animation...##hmanim")) plugin.MilkAnimation.IsOpen = true;
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("Pick the emote the Milk button does, and a Penumbra animation mod used only while you milk."));
 
         // The feeding bell: farmers and the owner, inside the dairy, once an hour
@@ -61,8 +61,7 @@ public sealed class MilkingWindow : Window
                 G.RingFeedingBell();
         }
 
-        ImGui.Separator();
-        ImGui.Spacing();
+        PaperStyle.EndPanel();
         if (ImGui.BeginChild("##handmilklist", Vector2.Zero, false))
             plugin.MainWindow.DrawHandMilkCows(ImGui.GetContentRegionAvail().X - 6, false);
         ImGui.EndChild();

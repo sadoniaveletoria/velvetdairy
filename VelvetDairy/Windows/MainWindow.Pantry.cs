@@ -146,7 +146,7 @@ public sealed partial class MainWindow
         }
 
         Gap(4);
-        if (ImGui.SmallButton("Go to the Shop##pantryshop")) tab = TabShop;
+        if (Ui.Small("Go to the Shop##pantryshop")) tab = TabShop;
     }
 
     /// <summary>The dairy shelf: treats the farmers baked, for any member to buy (the owner sets the price).</summary>

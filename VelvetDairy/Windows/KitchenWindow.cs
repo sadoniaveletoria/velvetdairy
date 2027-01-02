@@ -41,9 +41,8 @@ public sealed class KitchenWindow : Window
 
     public override void Draw()
     {
+        PaperStyle.BeginPanel("Jugs and baking");
         DrawJugs();
-        ImGui.Separator();
-        ImGui.Spacing();
         DrawBaking();
         // Kept fresh while the Kitchen is open, so you see what other farmers just used
         G.Net.RefreshPantry(false, 10);
@@ -51,15 +50,20 @@ public sealed class KitchenWindow : Window
         ImGui.TextColored(Theme.InkSoft, stock.Length > 0 ? $"In the dairy pantry: {stock}" : "The dairy pantry is empty. Ingredients any farmer makes go there for everyone.");
         var held = string.Join(" · ", Catalog.Ingredients.Where(i => G.Reserved(i.Id) > 0).Select(i => $"{i.Name.ToLowerInvariant()} {G.Reserved(i.Id)}"));
         if (held.Length > 0) ImGui.TextColored(Theme.InkSoft, $"Set aside for your baking: {held}");
-        ImGui.Spacing();
+        PaperStyle.EndPanel();
 
+        // The recipe list and the recipe, each on its own paper card
         var avail = ImGui.GetContentRegionAvail();
         var listW = Math.Clamp(avail.X * 0.36f, 190f, 280f);
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, Theme.CardBg);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12, 10));
         if (ImGui.BeginChild("##kitchenlist", new Vector2(listW, avail.Y), true)) DrawList(listW);
         ImGui.EndChild();
         ImGui.SameLine();
         if (ImGui.BeginChild("##kitchenrecipe", new Vector2(0, avail.Y), true)) DrawRecipe(ImGui.GetContentRegionAvail().X);
         ImGui.EndChild();
+        ImGui.PopStyleVar();
+        ImGui.PopStyleColor();
     }
 
     /// <summary>Your jugs: what you carry, what the dairy tank has, and buttons to fill up from it.</summary>
@@ -69,16 +73,12 @@ public sealed class KitchenWindow : Window
         ImGui.TextColored(Theme.Ink, $"Your jugs: {Units.Num(G.Carried, "0.#")} / {Units.Num(G.MaxCarry)} {Units.Unit}");
         ImGui.SameLine();
         ImGui.TextColored(Theme.InkSoft, $"· dairy tank {Units.Oz(G.TankOz, "0.#")}");
-        ImGui.PushStyleColor(ImGuiCol.PlotHistogram, Theme.BlueDeep);
-        ImGui.ProgressBar(frac, new Vector2(Math.Min(ImGui.GetContentRegionAvail().X, 260), 8), "");
-        ImGui.PopStyleColor();
+        PaperStyle.Bar(frac, Theme.BlueDeep, Math.Min(ImGui.GetContentRegionAvail().X, 260));
         if (G.FillingJugs)
         {
             // Filling takes time: a bar for it, and a Stop button
             ImGui.TextColored(Theme.BlueDeep, $"Filling {Units.Oz(G.FillingOz)}... {G.FillProgress * 100:0}%");
-            ImGui.PushStyleColor(ImGuiCol.PlotHistogram, Theme.SageDeep);
-            ImGui.ProgressBar(G.FillProgress, new Vector2(Math.Min(ImGui.GetContentRegionAvail().X, 260), 8), "");
-            ImGui.PopStyleColor();
+            PaperStyle.Bar(G.FillProgress, Theme.SageDeep, Math.Min(ImGui.GetContentRegionAvail().X, 260));
             SameLineIfFits(80);
             if (Ui.Button("##kjugstop", "Stop", new Vector2(80, 24), "rose", true, "Stop filling (nothing is taken).")) G.CancelFill();
             ImGui.Spacing();
@@ -144,9 +144,7 @@ public sealed class KitchenWindow : Window
         ImGui.SameLine();
         ImGui.TextColored(G.AtHome ? Theme.InkSoft : Theme.RoseDeep,
             G.AtHome ? $"{Clock(b.Left)} left · {job.Done} done" : "Paused: go back into the dairy to keep going");
-        ImGui.PushStyleColor(ImGuiCol.PlotHistogram, Theme.HoneyDeep);
-        ImGui.ProgressBar(b.Current, new Vector2(ImGui.GetContentRegionAvail().X - 90, 14), "");
-        ImGui.PopStyleColor();
+        PaperStyle.Bar(b.Current, Theme.HoneyDeep, ImGui.GetContentRegionAvail().X - 90, 12);
         ImGui.SameLine();
         if (Ui.Button("##kitchenstop", "Stop", new Vector2(80, 22), "cream", true, "Stop after keeping what's finished. Milk for unfinished ones stays in your jugs."))
             G.CancelBake();
@@ -234,9 +232,7 @@ public sealed class KitchenWindow : Window
         ImGui.Spacing();
         ImGui.TextColored(Theme.BlueDeep, $"Seed tank: {Units.Oz(lab.Tank, "0.#")}");
         ImGui.TextColored(Theme.Ink, lab.Current is { } c ? $"Researching: something unknown · {c.Points} / {lab.Need}" : "No research going: your next experiment starts something new.");
-        ImGui.PushStyleColor(ImGuiCol.PlotHistogram, Theme.HoneyDeep);
-        ImGui.ProgressBar(Math.Clamp((lab.Current?.Points ?? 0) / (float)Math.Max(1, lab.Need), 0, 1), new Vector2(Math.Min(width, 320), 10), "");
-        ImGui.PopStyleColor();
+        PaperStyle.Bar(Math.Clamp((lab.Current?.Points ?? 0) / (float)Math.Max(1, lab.Need), 0, 1), Theme.HoneyDeep, Math.Min(width, 320));
         Ui.Wrapped(lab.Left > 0 ? $"{lab.Left} still to find at your farmer level" + (lab.Later > 0 ? $", and {lab.Later} more at higher levels." : ".")
             : lab.Later > 0 ? $"Your dairy has found everything your farmer level allows. {lab.Later} more open at higher levels." : "Your dairy has found everything!", Theme.InkSoft, width);
 
@@ -321,7 +317,7 @@ public sealed class KitchenWindow : Window
         var made = Catalog.MadeName(r.Makes).ToLowerInvariant();
 
         // What it takes, against what you have
-        ImGui.TextColored(Theme.RoseDeep, "NEEDS");
+        PaperStyle.Heading("Needs", width);
         if (r.MilkOz > 0) Need($"{Units.Oz(r.MilkOz * n)} milk", $"{Units.Oz(G.Carried, "0.#")} in your jugs", G.Carried >= r.MilkOz * n);
         foreach (var (id, per) in r.Needs())
         {
@@ -332,21 +328,21 @@ public sealed class KitchenWindow : Window
             if (Catalog.FeedById(id) is { Price: > 0 } shopItem)
             {
                 ImGui.SameLine();
-                if (ImGui.SmallButton($"Buy##kbuy{id}")) plugin.MainWindow.OpenShopFor(id);
+                if (Ui.Small($"Buy##kbuy{id}")) plugin.MainWindow.OpenShopFor(id);
                 if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text($"Open the Shop on {shopItem.Name} ({shopItem.Price} coins each)."));
             }
         }
         if (r.FarmerLevel > 1) Need($"Farmer level {r.FarmerLevel}", $"you're {G.FarmerLevel}", G.FarmerLevel >= r.FarmerLevel);
         ImGui.Spacing();
 
-        ImGui.TextColored(Theme.RoseDeep, "MAKES");
+        PaperStyle.Heading("Makes", width);
         ImGui.TextColored(Theme.Ink, $"{r.Amount * n} {made}{(r.ToShelf ? " for the shelf" : $" ({G.IngredientCount(r.Makes)} in the dairy pantry)")}");
         ImGui.TextColored(Theme.InkSoft, $"{Clock(TimeSpan.FromSeconds(Catalog.TotalSeconds(r, n) * G.BakeFactor))} · +{r.Xp * n} farmer xp");
         if (n > 1) ImGui.TextColored(Theme.InkSoft, "Each one in a batch takes a little longer than the last.");
         ImGui.Spacing();
 
         // What it's good for, so you can tell whether it's worth making
-        ImGui.TextColored(Theme.RoseDeep, "WHAT IT DOES");
+        PaperStyle.Heading("What it does", width);
         foreach (var line in Effects(r)) Ui.Wrapped(line, Theme.Ink, width);
         ImGui.Spacing();
 

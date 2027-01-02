@@ -135,21 +135,21 @@ public sealed partial class MainWindow
         var clicked = ImGui.InvisibleButton($"##side{name}", size);
         var hovered = ImGui.IsItemHovered();
         if (hovered) ImGui.SetTooltip(tip);
-        // A pink bubble for the page you're on, a soft one under the mouse; each icon sits in a little round bubble
+        // The page you're on: a soft white bubble with a light shadow (no border); a faint pink one under the mouse.
+        // Each page has its own little sticker icon (Assets/icons/nav_*.png).
         var r = size.Y / 2;
         if (sel)
         {
-            dl.AddRectFilled(min + new Vector2(0, 2.5f), min + size + new Vector2(0, 2.5f), Ui.U(Theme.Darken(Theme.Bubblegum, 0.18f)), r);
-            dl.AddRectFilled(min, min + size, Ui.U(Theme.Bubblegum), r);
-            dl.AddRectFilled(min + new Vector2(r * 0.6f, 2), new Vector2(min.X + size.X - r * 0.6f, min.Y + size.Y * 0.42f), Ui.U(new Vector4(1, 1, 1, 1), 0.3f), r);
+            dl.AddRectFilled(min + new Vector2(0, 3), min + size + new Vector2(0, 3), Ui.U(Theme.Alpha(Theme.RoseDeep, 0.10f)), r);
+            dl.AddRectFilled(min + new Vector2(0, 1), min + size + new Vector2(0, 1), Ui.U(Theme.Alpha(Theme.RoseDeep, 0.08f)), r);
+            dl.AddRectFilled(min, min + size, Ui.U(new Vector4(1, 1, 1, 1)), r);
         }
-        else if (hovered) dl.AddRectFilled(min, min + size, Ui.U(Theme.Rose, 0.45f), r);
+        else if (hovered) dl.AddRectFilled(min, min + size, Ui.U(Theme.Rose, 0.28f), r);
 
-        var ic = min + new Vector2(r, size.Y / 2);
-        dl.AddCircleFilled(ic, small ? 12 : 15, Ui.U(sel ? new Vector4(1, 1, 1, 1) : Theme.Rose, sel ? 0.9f : 0.8f));
-        Ui.Icon(dl, icon, ic, small ? 9 : 11, 1f);
-        Ui.Text(dl, small ? fonts.Small : fonts.Row, name, min + new Vector2(r * 2 + 6, size.Y / 2),
-            sel ? new Vector4(1, 1, 1, 1) : small ? Theme.InkSoft : Theme.CowInk, 0f, 0.5f);
+        var ic = min + new Vector2(r + 2, size.Y / 2);
+        Ui.Icon(dl, "nav_" + name.ToLowerInvariant(), ic, small ? 12 : 15, 1f);
+        Ui.Text(dl, small ? fonts.Small : fonts.Row, name, min + new Vector2(r * 2 + 8, size.Y / 2),
+            sel ? Theme.Ink : small ? Theme.InkSoft : Theme.CowInk, 0f, 0.5f);
         y += rowH + 2;
         return clicked;
     }

@@ -553,7 +553,9 @@ public sealed class ChangelogWindow : Window
         var list = Entries.Where(e => Parse(e.Version) > shownFrom).ToArray();
         if (list.Length == 0) list = Entries;
 
-        ImGui.BeginChild("##changesbody", new Vector2(0, -44), false);
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, Theme.CardBg);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(14, 12));
+        ImGui.BeginChild("##changesbody", new Vector2(0, -44), true, ImGuiWindowFlags.AlwaysUseWindowPadding);
         ImGui.PushTextWrapPos(ImGui.GetContentRegionAvail().X);
         for (var i = 0; i < list.Length; i++)
         {
@@ -586,6 +588,8 @@ public sealed class ChangelogWindow : Window
 
         ImGui.PopTextWrapPos();
         ImGui.EndChild();
+        ImGui.PopStyleVar();
+        ImGui.PopStyleColor();
 
         if (shownFrom > new Version(0, 0, 0, 0) && list.Length < Entries.Length)
         {

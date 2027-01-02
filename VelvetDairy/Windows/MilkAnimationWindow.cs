@@ -67,7 +67,7 @@ public sealed class MilkAnimationWindow : Window
         if (why != null) ImGui.TextColored(Theme.Warn, why);
         else if (whyStop != null) ImGui.TextColored(Theme.Warn, $"Stop: {whyStop}");
         else ImGui.TextColored(Theme.SageDeep, "Ready.");
-        if (ImGui.SmallButton("Slappy & Grabby: Grab Tits##milkcmdsg"))
+        if (Ui.Small("Slappy & Grabby: Grab Tits##milkcmdsg"))
         {
             F.MilkCommandStart = "/slappy grabtits";
             F.MilkCommandStop = "/slappy grabtits";
@@ -139,7 +139,7 @@ public sealed class MilkAnimationWindow : Window
         {
             var on = cur.Equals(cmd, StringComparison.OrdinalIgnoreCase);
             if (on) ImGui.PushStyleColor(ImGuiCol.Button, Theme.Sage);
-            if (ImGui.SmallButton($"{name}##mbq{cmd}")) SetEmote(cmd);
+            if (Ui.Small($"{name}##mbq{cmd}")) SetEmote(cmd);
             if (on) ImGui.PopStyleColor();
             ImGui.SameLine();
         }
@@ -298,7 +298,7 @@ public sealed class MilkAnimationWindow : Window
         }
 
         ImGui.SameLine();
-        if (ImGui.SmallButton("Refresh##milkmodrefresh"))
+        if (Ui.Small("Refresh##milkmodrefresh"))
         {
             modList = PenumbraLink.Sorted();
             modGroups = null;

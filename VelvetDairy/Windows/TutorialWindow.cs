@@ -86,7 +86,7 @@ public sealed class TutorialWindow : Window
         ImGui.Spacing();
     }
 
-    private static bool Next(string label = "Next") => ImGui.Button($"{label}##tut", new Vector2(150, 30));
+    private static bool Next(string label = "Next") => Ui.Small($"{label}##tut", new Vector2(150, 30));
 
     public override void Draw()
     {
@@ -112,9 +112,9 @@ public sealed class TutorialWindow : Window
 
             case Step.Path:
                 Title("What would you like to do?");
-                if (ImGui.Button("Join a dairy as a cow or farmer##tutjoin", new Vector2(320, 34))) step = Step.Join;
-                if (ImGui.Button("Start my own dairy (owner)##tutown", new Vector2(320, 34))) step = G.Networked || G.Net.Api != null ? Step.OwnerRole : Step.Join;
-                if (ImGui.Button("Just look around##tutlook", new Vector2(320, 34))) step = Step.Done;
+                if (Ui.Small("Join a dairy as a cow or farmer##tutjoin", new Vector2(320, 34))) step = Step.Join;
+                if (Ui.Small("Start my own dairy (owner)##tutown", new Vector2(320, 34))) step = G.Networked || G.Net.Api != null ? Step.OwnerRole : Step.Join;
+                if (Ui.Small("Just look around##tutlook", new Vector2(320, 34))) step = Step.Done;
                 Soft("You can change your mind later: owners can close their dairy, and members can leave theirs.");
                 break;
 
@@ -123,7 +123,7 @@ public sealed class TutorialWindow : Window
                 Para("Dairies are run by players. An owner (or one of their farmers) invites you as a cow, a farmer or a bull.");
                 Para("Find one on the Dairies tab: public dairies show where they are, and Visit flags them on your map. Say hello to the owner and ask for an invite.");
                 Para("When someone invites you, it appears on your Dairy tab with Accept and Decline. You can belong to several dairies, and your levels go with you.");
-                if (ImGui.Button("Open the Dairies tab##tutdirs", new Vector2(200, 30))) plugin.MainWindow.OpenTab(MainWindow.TabDairies);
+                if (Ui.Small("Open the Dairies tab##tutdirs", new Vector2(200, 30))) plugin.MainWindow.OpenTab(MainWindow.TabDairies);
                 ImGui.SameLine();
                 if (Next("Got it")) step = Step.Done;
                 break;
@@ -170,7 +170,7 @@ public sealed class TutorialWindow : Window
                 Para("A stall is a seat inside your dairy where cows get milked: a chair, bench or bed.");
                 Para("Sit on it, open Dairy > Stalls and press Add. The first stall is free; more can be bought from the dairy fund, each costing more than the last.");
                 if (G.Stalls.Count > 0) ImGui.TextColored(Theme.SageDeep, $"You have {G.Stalls.Count} stall(s). Nice!");
-                if (ImGui.Button("Open Dairy tab##tutstalltab", new Vector2(160, 30))) plugin.MainWindow.OpenTab(MainWindow.TabDairy);
+                if (Ui.Small("Open Dairy tab##tutstalltab", new Vector2(160, 30))) plugin.MainWindow.OpenTab(MainWindow.TabDairy);
                 ImGui.SameLine();
                 if (Next(G.Stalls.Count > 0 ? "Next" : "Later")) step = Step.OwnerInvite;
                 break;
@@ -187,7 +187,7 @@ public sealed class TutorialWindow : Window
                 Title("You're all set!");
                 Para("The full guide explains everything in more detail: roles, care, pay, levels, your dairy, deliveries and contracts.");
                 Soft("Open it any time with the ? in the main window or /milkers guide. /milkers tutorial runs this walkthrough again.");
-                if (ImGui.Button("Open the guide##tutguide", new Vector2(160, 30))) plugin.Guide.Open();
+                if (Ui.Small("Open the guide##tutguide", new Vector2(160, 30))) plugin.Guide.Open();
                 ImGui.SameLine();
                 if (Next("Start playing"))
                 {
@@ -215,7 +215,7 @@ public sealed class TutorialWindow : Window
         var d = G.Draft;
         if (d == null)
         {
-            if (ImGui.Button("Start marking here##tutstart", new Vector2(200, 32))) G.StartDraft();
+            if (Ui.Small("Start marking here##tutstart", new Vector2(200, 32))) G.StartDraft();
             Soft("A box appears on the ground around you: pink sides, blue front.");
             return;
         }
@@ -230,15 +230,15 @@ public sealed class TutorialWindow : Window
         if (ImGui.SliderFloat("Length##tutl", ref l, DairyArea.MinSize, DairyArea.MaxSize, "%.0f y")) d.Length = l;
         ImGui.SetNextItemWidth(260);
         if (ImGui.SliderFloat("Turn##tutr", ref turn, -180f, 180f, "%.0f°")) d.Rot = turn * MathF.PI / 180f;
-        if (ImGui.SmallButton("Center on me##tutcenter")) G.CenterDraftOnMe();
+        if (Ui.Small("Center on me##tutcenter")) G.CenterDraftOnMe();
         ImGui.SameLine();
-        if (ImGui.SmallButton("Face my way##tutface")) G.FaceDraftMyWay();
+        if (Ui.Small("Face my way##tutface")) G.FaceDraftMyWay();
         ImGui.SameLine();
-        if (ImGui.SmallButton("Start over##tutcancel")) G.CancelDraft();
+        if (Ui.Small("Start over##tutcancel")) G.CancelDraft();
         ImGui.Spacing();
         var problem = G.DairyHereProblem();
         ImGui.BeginDisabled(problem != null);
-        if (ImGui.Button("Register my dairy##tutreg", new Vector2(200, 32))) G.RegisterDairyHere(name);
+        if (Ui.Small("Register my dairy##tutreg", new Vector2(200, 32))) G.RegisterDairyHere(name);
         ImGui.EndDisabled();
         if (problem != null) Soft(problem);
         else Soft("It can't overlap another dairy. You can move or resize it later (Dairy > Listing).");

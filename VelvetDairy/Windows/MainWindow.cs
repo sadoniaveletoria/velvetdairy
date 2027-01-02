@@ -574,8 +574,8 @@ public sealed partial class MainWindow : Window
         var textBottom = ImGui.GetItemRectMax().Y + 2;
         if (barT >= 0)
         {
-            Ui.Bar(dl, new Vector2(tx, textBottom + 2), new Vector2(tx + textW, textBottom + 9), barT, barColor ?? Theme.BlueDeep);
-            textBottom += 14;
+            Ui.Bar(dl, new Vector2(tx, textBottom + 3), new Vector2(tx + textW, textBottom + 13), barT, barColor ?? Theme.BlueDeep);
+            textBottom += 18;
         }
 
         // Buttons beside the text, or under it (wrapping onto more lines) on narrow panels
@@ -607,7 +607,7 @@ public sealed partial class MainWindow : Window
         }
 
         var buttonsBottom = buttons.Count == 0 ? textBottom : pos.Max(v => v.Y) + bh;
-        var bottom = Math.Max(textBottom, buttonsBottom) + 6;
+        var bottom = Math.Max(textBottom, buttonsBottom) + 9;
         icon?.Invoke(new Vector2(p.X + iconR + 2, p.Y + Math.Min(iconR + 8, (bottom - p.Y) / 2)));
 
         var clicked = -1;
@@ -617,8 +617,12 @@ public sealed partial class MainWindow : Window
             if (Ui.Button(b.Id, b.Label, new Vector2(widths[i], bh), b.Color, b.Enabled, b.Tip, pos[i])) clicked = i;
         }
 
-        dl.AddLine(new Vector2(p.X, bottom), new Vector2(p.X + width, bottom), Ui.U(Theme.Divider), 1f);
-        ImGui.SetCursorScreenPos(new Vector2(p.X, bottom + 5));
+        // A soft line between rows, faded at both ends
+        dl.AddRectFilledMultiColor(new Vector2(p.X, bottom), new Vector2(p.X + width / 2, bottom + 1),
+            Ui.U(Theme.Divider, 0f), Ui.U(Theme.Divider, 0.8f), Ui.U(Theme.Divider, 0.8f), Ui.U(Theme.Divider, 0f));
+        dl.AddRectFilledMultiColor(new Vector2(p.X + width / 2, bottom), new Vector2(p.X + width, bottom + 1),
+            Ui.U(Theme.Divider, 0.8f), Ui.U(Theme.Divider, 0f), Ui.U(Theme.Divider, 0f), Ui.U(Theme.Divider, 0.8f));
+        ImGui.SetCursorScreenPos(new Vector2(p.X, bottom + 8));
         ImGui.Dummy(new Vector2(width, 1));
         return clicked;
     }
@@ -1345,9 +1349,9 @@ public sealed partial class MainWindow : Window
 
         if (shown == 0) Ui.Wrapped(G.Networked ? "No treats in your pantry. Buy them in the Shop (farmers feed you from the dairy's feed bin)." : "Your pantry is empty. Buy feed in the Shop.", Theme.InkSoft, width);
         Gap(4);
-        if (ImGui.SmallButton("Open pantry##carepantry")) tab = TabPantry;
+        if (Ui.Small("Open pantry##carepantry")) tab = TabPantry;
         ImGui.SameLine();
-        if (ImGui.SmallButton("Shop##careshop")) tab = TabShop;
+        if (Ui.Small("Shop##careshop")) tab = TabShop;
     }
 
     /// <summary>Tooltip line about how far your milk quality lets your grade go.</summary>
@@ -1529,7 +1533,7 @@ public sealed partial class MainWindow : Window
                 var label = i == 3 ? $"Pour all ({Units.Oz(oz, "0.#")})" : $"Pour {Units.Oz(oz, "0")}";
                 var ok = s.Tank >= oz;
                 if (!ok) ImGui.BeginDisabled();
-                if (ImGui.Button($"{label}##pour{i}")) G.SeasonPour(oz);
+                if (Ui.Small($"{label}##pour{i}")) G.SeasonPour(oz);
                 if (!ok) ImGui.EndDisabled();
             }
 
@@ -1606,7 +1610,7 @@ public sealed partial class MainWindow : Window
     {
         TextLine(Theme.Ink, $"Your jugs: {Units.Num(G.Carried, "0.#")} / {Units.Num(G.MaxCarry)} {Units.Unit}");
         ImGui.SameLine();
-        if (ImGui.SmallButton("Fill jugs##jugsnote")) plugin.Kitchen.IsOpen = true;
+        if (Ui.Small("Fill jugs##jugsnote")) plugin.Kitchen.IsOpen = true;
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("Jugs are filled from the dairy tank at the top of the Kitchen window."));
         Gap(4);
     }
@@ -2116,7 +2120,7 @@ public sealed partial class MainWindow : Window
             var id = Emotes.Find(e);
             TextLine(id == 0 ? Theme.Warn : Theme.Ink, id == 0 ? $"{e}  (the game has no such emote)" : $"{e}  ·  {Emotes.Name(id)}");
             ImGui.SameLine(width - 70);
-            if (ImGui.SmallButton($"Remove##em{e}")) remove = e;
+            if (Ui.Small($"Remove##em{e}")) remove = e;
         }
 
         if (remove != null && F.HandEmotes.Count > 1)
@@ -2128,7 +2132,7 @@ public sealed partial class MainWindow : Window
         ImGui.SetNextItemWidth(160);
         ImGui.InputText("##newemote", ref newEmote, 30);
         ImGui.SameLine();
-        if (ImGui.Button("Add emote") && newEmote.Trim().Length > 1)
+        if (Ui.Small("Add emote") && newEmote.Trim().Length > 1)
         {
             var cmd = newEmote.Trim().StartsWith('/') ? newEmote.Trim() : "/" + newEmote.Trim();
             if (cmd.Equals("/kneel", StringComparison.OrdinalIgnoreCase)) G.Notify("/kneel doesn't work for hand milking. Try /beesknees or another dance.", 2);
@@ -2206,7 +2210,7 @@ public sealed partial class MainWindow : Window
         DrawRoleLevel("Bull level", F.BullXp, Theme.HoneyDeep,
             Leveling.BullRank(G.BullLevel) is { } bt ? $"{bt} · titles at 25, 50, 75 and 100" : "Bull items unlock in the Shop as you level. Titles at 25, 50, 75 and 100.", width);
         Gap(4);
-        if (ImGui.SmallButton("Role details##toroles")) tab = TabRoles;
+        if (Ui.Small("Role details##toroles")) tab = TabRoles;
 
         SubHeading("Totals", width);
         var st = F.Stats;
@@ -2384,10 +2388,10 @@ public sealed partial class MainWindow : Window
         ImGui.SetNextItemWidth(200);
         if (ImGui.SliderFloat("Sound volume", ref vol, 0f, 1f, "%.2f")) { F.SoundVolume = vol; changed = true; }
         ImGui.SameLine();
-        if (ImGui.SmallButton("Test")) plugin.Sounds.Play("pump_loop.wav");
+        if (Ui.Small("Test")) plugin.Sounds.Play("pump_loop.wav");
 
         // Your own recordings
-        if (ImGui.Button("Open my sounds folder")) plugin.Sounds.OpenCustomFolder();
+        if (Ui.Small("Open my sounds folder")) plugin.Sounds.OpenCustomFolder();
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Put your own .wav or .mp3 files here, named pump_start, pump_loop, pump_stop or squirt.\n" +
                              "They replace the built-in sounds (the loop plays over and over while a stall milks you).\n" +
@@ -2408,7 +2412,7 @@ public sealed partial class MainWindow : Window
             }
 
             first = false;
-            if (ImGui.SmallButton($"{label}##snd{n}")) plugin.Sounds.Play(n + ".wav");
+            if (Ui.Small($"{label}##snd{n}")) plugin.Sounds.Play(n + ".wav");
         }
     }
 
@@ -2418,7 +2422,7 @@ public sealed partial class MainWindow : Window
         if (F.BackupOptOut)
         {
             Ui.Wrapped("Backups are off: you chose to play without them, so a lost save can't be recovered.", Theme.Warn, width);
-            if (ImGui.Button("Set up backups"))
+            if (Ui.Small("Set up backups"))
             {
                 F.BackupOptOut = false;
                 F.NetEnabled = true;
@@ -2427,7 +2431,7 @@ public sealed partial class MainWindow : Window
         }
         else
             Ui.Wrapped("Your save is backed up on the Eorzea Milkers server every few minutes. New PC or lost settings? Get everything back with your recovery code, or a restore key from #restore-save in the Discord.", Theme.InkSoft, width);
-        if (ImGui.Button("Backup and restore...")) plugin.Restore.IsOpen = true;
+        if (Ui.Small("Backup and restore...")) plugin.Restore.IsOpen = true;
 
         SubHeading("Privacy and safety", width);
         Ui.Wrapped("Everything stays in this window and your own chat log. Nothing is posted in public chat. The plugin only moves your character when you press Visit and confirm (Lifestream takes you there), and only does an emote for you when you press a button for it (like Milk on the farmer page). " +
@@ -2435,7 +2439,7 @@ public sealed partial class MainWindow : Window
                    "The network only shows your dairy's address when you make it public, and your name only if you choose to show it.", Theme.InkSoft, width);
 
         Gap(10);
-        if (ImGui.Button("Withdraw 18+ confirmation"))
+        if (Ui.Small("Withdraw 18+ confirmation"))
         {
             F.Confirmed18 = false;
             ticked18 = false;
@@ -2452,20 +2456,20 @@ public sealed partial class MainWindow : Window
         Ui.Wrapped("Developer mode. " + why + " Players never see this panel.", Theme.BlueDeep, width);
 
         SubHeading("Shortcuts", width);
-        if (ImGui.Button("Fill me up")) G.DevFillUp();
+        if (Ui.Small("Fill me up")) G.DevFillUp();
         ImGui.SameLine();
-        if (ImGui.Button("+500 coins")) G.DevCoins();
+        if (Ui.Small("+500 coins")) G.DevCoins();
         ImGui.SameLine();
-        if (ImGui.Button("Reset needs to 80")) G.DevResetNeeds();
-        if (ImGui.Button("Fake a farmhand stroke")) G.DevStroke();
+        if (Ui.Small("Reset needs to 80")) G.DevResetNeeds();
+        if (Ui.Small("Fake a farmhand stroke")) G.DevStroke();
         ImGui.SameLine();
-        if (ImGui.Button("Add test farmhand")) G.AddTestFarmhand();
-        if (ImGui.Button("Spoil my milk now")) G.DevSpoil();
+        if (Ui.Small("Add test farmhand")) G.AddTestFarmhand();
+        if (Ui.Small("Spoil my milk now")) G.DevSpoil();
         ImGui.SameLine();
-        if (ImGui.Button("Spoils in 1 minute")) G.DevNearlySpoiled();
-        if (ImGui.Button("+100 milk quality")) G.DevQuality(100);
+        if (Ui.Small("Spoils in 1 minute")) G.DevNearlySpoiled();
+        if (Ui.Small("+100 milk quality")) G.DevQuality(100);
         ImGui.SameLine();
-        if (ImGui.Button("+1 level")) G.DevLevel();
+        if (Ui.Small("+1 level")) G.DevLevel();
 
         SubHeading("Game rules (players always get the defaults)", width);
         var b = F.Paused;
@@ -2498,12 +2502,12 @@ public sealed partial class MainWindow : Window
             var cr = G.Creameries.FirstOrDefault(c => c.Slot == slot);
             ImGui.Spacing();
             Ui.Wrapped(cr != null ? $"{slot + 1}. {cr.Name} · {cr.Zone} · radius {cr.Radius:0} y" : $"{slot + 1}. (empty)", cr != null ? Theme.Ink : Theme.InkSoft, width);
-            if (ImGui.SmallButton($"Set here##creamset{slot}") && G.Networked) G.SetCreameryHere(slot, creameryName, creameryRadius);
+            if (Ui.Small($"Set here##creamset{slot}") && G.Networked) G.SetCreameryHere(slot, creameryName, creameryRadius);
             if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("Puts this Grand Creamery where you're standing, with the name and radius above, for every player. Takes effect within a minute."));
             if (cr != null)
             {
                 ImGui.SameLine();
-                if (ImGui.SmallButton($"Remove##creamdel{slot}") && G.Networked) G.RemoveCreamery(slot);
+                if (Ui.Small($"Remove##creamdel{slot}") && G.Networked) G.RemoveCreamery(slot);
             }
         }
 
@@ -2522,7 +2526,7 @@ public sealed partial class MainWindow : Window
         ImGui.SetNextItemWidth(320);
         if (ImGui.InputText("Test network server (blank = live)", ref srv, 200)) { F.NetServerOverride = srv; changed = true; }
         TextLine(Theme.InkSoft, $"Network: {G.Net.Status}  ·  {G.Net.Api ?? "no address"}");
-        if (ImGui.Button("Reset rules to defaults"))
+        if (Ui.Small("Reset rules to defaults"))
         {
             F.Paused = false;
             F.AutoStall = true;
@@ -2559,11 +2563,11 @@ public sealed partial class MainWindow : Window
 
         SubHeading("Having trouble?", width);
         Ui.Wrapped("Copy your support info and paste it in #bug-reports on the Discord: it has your setup and what the plugin did recently (no passwords or keys). Also: /milkers support.", Theme.Ink, width);
-        if (ImGui.Button("Copy support info##helpsupport")) plugin.CopySupportInfo();
+        if (Ui.Small("Copy support info##helpsupport")) plugin.CopySupportInfo();
 
         SubHeading("Community", width);
         Ui.Wrapped("Questions, finding a dairy, update news and testing builds: join the Eorzea Milkers Discord (18+).", Theme.Ink, width);
-        if (ImGui.Button("Join the Discord##helpdiscord")) Plugin.OpenDiscord();
+        if (Ui.Small("Join the Discord##helpdiscord")) Plugin.OpenDiscord();
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text(Plugin.DiscordUrl));
 
         SubHeading("Credits", width);
