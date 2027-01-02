@@ -109,7 +109,7 @@ public sealed partial class MainWindow
         SubHeading("Being hand milked", width);
         Ui.Wrapped("A farmer of your dairy milks you by pressing Milk on you (HUD > Herd Care): they stand close, target you and their plugin does their milking emote or pose (like /beesknees or a sit pose). Someone just doing an emote near you never milks you. Milk flows until you're empty or they stop.", Theme.InkSoft, width);
         var any = F.AnyLoopEmote;
-        if (ImGui.Checkbox("Any emote or sit pose counts##anyloop", ref any))
+        if (Ui.Check("Any emote or sit pose counts##anyloop", ref any))
         {
             F.AnyLoopEmote = any;
             plugin.SaveConfig();
@@ -117,7 +117,7 @@ public sealed partial class MainWindow
 
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("Off: only the emotes listed below. One-shot gestures like /pet can't be seen by the plugin; use looping ones."));
         var auto = F.AutoHand;
-        if (ImGui.Checkbox("Farmers can start milking me without asking##autohand", ref auto))
+        if (Ui.Check("Farmers can start milking me without asking##autohand", ref auto))
         {
             F.AutoHand = auto;
             plugin.SaveConfig();
@@ -128,7 +128,7 @@ public sealed partial class MainWindow
         if (G.IsCow)
         {
             var dairyBulls = F.DairyBullsBreedMe;
-            if (ImGui.Checkbox("My dairy's bulls can breed me without asking##dairybulls", ref dairyBulls))
+            if (Ui.Check("My dairy's bulls can breed me without asking##dairybulls", ref dairyBulls))
             {
                 F.DairyBullsBreedMe = dairyBulls;
                 plugin.SaveConfig();

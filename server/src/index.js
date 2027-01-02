@@ -360,6 +360,11 @@ async function route(request, env) {
     nextOrderExpiry = Date.now() + 60000;
     await expireOrders(env);
   }
+  // Dairies with no progress for 30 days are closed, checked at most once an hour (per instance)
+  if (Date.now() >= nextDairyPurge || globalThis.VD_NO_MEMO) {
+    nextDairyPurge = Date.now() + 3600000;
+    await purgeIdleDairies(env);
+  }
 
   const routes = [
     ["POST", /^\/v1\/heartbeat$/, () => heartbeat(env, me, request)],
@@ -3281,6 +3286,28 @@ function orderOut(o) {
 }
 
 let nextOrderExpiry = 0;
+let nextDairyPurge = 0;
+
+const DAIRY_IDLE = 30 * 86400;
+/**
+ * Closes dairies that made no progress (no dairy XP) for 30 days and that the owner didn't edit in that time.
+ * dairy_progress.week is the Monday of the last week XP came in, so the last gain was at most 7 days after it.
+ * A dairy that never earned XP goes by when it was registered or last edited.
+ */
+async function purgeIdleDairies(env) {
+  const cut = now() - DAIRY_IDLE;
+  const rows = (await env.DB.prepare(`SELECT d.id, d.owner, d.name FROM dairies d LEFT JOIN dairy_progress p ON p.dairy_id = d.id
+      WHERE d.updated < ?1 AND (COALESCE(p.xp, 0) = 0 OR COALESCE(p.week, '') = '' OR CAST(strftime('%s', p.week) AS INTEGER) + 7 * 86400 < ?1)
+      LIMIT 10`).bind(cut).all()).results;
+  for (const d of rows) {
+    try {
+      await deleteDairy(env, { id: d.owner });
+      await notice(env, d.owner, `${d.name} was closed because it had no progress for 30 days.`);
+    } catch (e) {
+      console.log(`couldn't close idle dairy ${d.id}: ${e?.message || e}`);
+    }
+  }
+}
 
 async function expireOrders(env) {
   const rows = await env.DB.prepare(

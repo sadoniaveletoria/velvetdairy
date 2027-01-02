@@ -73,7 +73,10 @@ public sealed partial class MainWindow
 
         ImGui.SetCursorScreenPos(new Vector2(p.X + CardPadX, y));
         ImGui.BeginGroup();
+        // Wrapped text stops at the card's inner edge (not the window's, which ran under the next card)
+        ImGui.PushTextWrapPos(p.X + CardPadX + inner - ImGui.GetWindowPos().X);
         c.Body(inner);
+        ImGui.PopTextWrapPos();
         ImGui.EndGroup();
         var bottom = Math.Max(ImGui.GetItemRectMax().Y, y) + CardPadY - 4;
         dl.ChannelsSetCurrent(0);

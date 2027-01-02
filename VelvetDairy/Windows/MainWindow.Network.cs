@@ -170,9 +170,9 @@ public sealed partial class MainWindow
         ImGui.SetNextItemWidth(oneLine ? Math.Min(300, width - filtersW - style.ItemSpacing.X) : width);
         ImGui.InputTextWithHint("##dirfilter", "Search by name, world or district", ref dirFilter, 40);
         if (oneLine) ImGui.SameLine();
-        ImGui.Checkbox("Public only", ref dirPublicOnly);
+        Ui.Check("Public only", ref dirPublicOnly);
         ImGui.SameLine();
-        ImGui.Checkbox("Taking applications", ref dirApplying);
+        Ui.Check("Taking applications", ref dirApplying);
         ImGui.SameLine();
         if (Ui.Small("Refresh")) net.RefreshDirectory();
         Gap(4);
@@ -658,6 +658,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>The dairy's level, XP to the next one, and the shared fund members can donate to.</summary>
+    private bool tankRulesOpen;
     private bool tankRulesAsked;
 
     private static string Limit(float oz) => oz < 0 ? "no limit" : oz == 0 ? "none" : Units.Oz(oz, "0.#");
@@ -678,7 +679,9 @@ public sealed partial class MainWindow
     private void DrawTankRules(float width)
     {
         Gap(4);
-        if (!ImGui.CollapsingHeader("Tank rules for farmers##tankrules")) { tankRulesAsked = false; return; }
+        // A button that opens and closes the section (a collapsing header's highlight ran off the card)
+        if (Ui.Small((tankRulesOpen ? "Hide tank rules for farmers" : "Tank rules for farmers") + "##tankrules")) tankRulesOpen = !tankRulesOpen;
+        if (!tankRulesOpen) { tankRulesAsked = false; return; }
         if (!tankRulesAsked) { tankRulesAsked = true; G.Net.RefreshTankRules(e => G.Notify(e, 2)); }
         var tr = G.Net.TankRules;
         if (tr == null) { TextLine(Theme.InkSoft, "Loading..."); return; }
@@ -694,7 +697,7 @@ public sealed partial class MainWindow
             var own = f.Rule != null;
             TextLine(Theme.Ink, f.Name);
             ImGui.SameLine();
-            if (ImGui.Checkbox($"Own rule##own{f.Id}", ref own))
+            if (Ui.Check($"Own rule##own{f.Id}", ref own))
                 G.Net.SetTankRule(f.Id, own ? Copy(tr.Defaults) : null, e => G.Notify(e, 2));
             if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text(own ? $"Untick to put {f.Name} back on the rule for every farmer." : $"Give {f.Name} a rule of their own (it starts as a copy of the rule for every farmer)."));
             if (f.Rule != null) RuleEditor(f.Id, f.Rule, r => G.Net.SetTankRule(f.Id, r, e => G.Notify(e, 2)));
@@ -733,7 +736,7 @@ public sealed partial class MainWindow
         var changed = false;
         ImGui.Indent(12);
         var limitMilk = e.MilkDay >= 0;
-        if (ImGui.Checkbox($"Limit milk a day##lm{id}", ref limitMilk)) { e.MilkDay = limitMilk ? 64 : -1; changed = true; }
+        if (Ui.Check($"Limit milk a day##lm{id}", ref limitMilk)) { e.MilkDay = limitMilk ? 64 : -1; changed = true; }
         if (limitMilk)
         {
             ImGui.SameLine();
@@ -744,7 +747,7 @@ public sealed partial class MainWindow
             if (ImGui.IsItemDeactivatedAfterEdit()) { e.MilkDay = r.MilkDay; changed = true; }
         }
         var limitSeed = e.SeedDay >= 0;
-        if (ImGui.Checkbox($"Limit seed a day##ls{id}", ref limitSeed)) { e.SeedDay = limitSeed ? 10 : -1; changed = true; }
+        if (Ui.Check($"Limit seed a day##ls{id}", ref limitSeed)) { e.SeedDay = limitSeed ? 10 : -1; changed = true; }
         if (limitSeed)
         {
             ImGui.SameLine();
@@ -754,14 +757,14 @@ public sealed partial class MainWindow
             r.SeedDay = Math.Clamp(MathF.Round(oz * 10) / 10, 0, 10000);
             if (ImGui.IsItemDeactivatedAfterEdit()) { e.SeedDay = r.SeedDay; changed = true; }
         }
-        var c = e.ToContract; if (ImGui.Checkbox($"Milk to the contract##tc{id}", ref c)) { e.ToContract = c; changed = true; }
+        var c = e.ToContract; if (Ui.Check($"Milk to the contract##tc{id}", ref c)) { e.ToContract = c; changed = true; }
         ImGui.SameLine();
-        var o = e.ToOrders; if (ImGui.Checkbox($"to orders##to{id}", ref o)) { e.ToOrders = o; changed = true; }
+        var o = e.ToOrders; if (Ui.Check($"to orders##to{id}", ref o)) { e.ToOrders = o; changed = true; }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("Filling other dairies' buy orders."));
         ImGui.SameLine();
-        var d = e.ToDrops; if (ImGui.Checkbox($"to drop-offs##td{id}", ref d)) { e.ToDrops = d; changed = true; }
+        var d = e.ToDrops; if (Ui.Check($"to drop-offs##td{id}", ref d)) { e.ToDrops = d; changed = true; }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("Dropping milk off at other dairies."));
-        var sd = e.SeedDrops; if (ImGui.Checkbox($"May deliver seed to other dairies##sd{id}", ref sd)) { e.SeedDrops = sd; changed = true; }
+        var sd = e.SeedDrops; if (Ui.Check($"May deliver seed to other dairies##sd{id}", ref sd)) { e.SeedDrops = sd; changed = true; }
         ImGui.Unindent(12);
         if (changed) save(e);
     }
@@ -810,10 +813,10 @@ public sealed partial class MainWindow
         if (G.IsOwner || G.IsFarmer)
         {
             var askMilk = nd.MilkAsked;
-            if (ImGui.Checkbox("Ask for milk##needmilk", ref askMilk)) G.Net.SetNeeds(askMilk, null, e => G.Notify(e, 2));
+            if (Ui.Check("Ask for milk##needmilk", ref askMilk)) G.Net.SetNeeds(askMilk, null, e => G.Notify(e, 2));
             if (nd.MilkAuto) { ImGui.SameLine(); TextLine(Theme.InkSoft, "(on by itself: contract behind)"); }
             var askSeed = nd.SeedAsked;
-            if (ImGui.Checkbox("Ask for seed##needseed", ref askSeed)) G.Net.SetNeeds(null, askSeed, e => G.Notify(e, 2));
+            if (Ui.Check("Ask for seed##needseed", ref askSeed)) G.Net.SetNeeds(null, askSeed, e => G.Notify(e, 2));
             if (nd.SeedAuto) { ImGui.SameLine(); TextLine(Theme.InkSoft, "(on by itself: seed low)"); }
         }
 
@@ -936,18 +939,18 @@ public sealed partial class MainWindow
         if (ImGui.InputTextWithHint("##netdesc", "Short description (optional)", ref listDescription, 120)) { F.ListDescription = listDescription; changed = true; }
 
         var b = F.ListPublic;
-        if (ImGui.Checkbox("Public: show the address so anyone can visit and deliver", ref b)) { F.ListPublic = b; changed = true; }
+        if (Ui.Check("Public: show the address so anyone can visit and deliver", ref b)) { F.ListPublic = b; changed = true; }
         if (owner && F.ListPublic && G.Net.Progress != null)
         {
             // Saved straight away (not with the rest of the listing)
             var vc = G.Net.Progress.VisitorCare;
-            if (ImGui.Checkbox("Visiting farmers can care for our herd##visitcare", ref vc)) G.Net.SetVisitorCare(vc, e => G.Notify(e, 2));
+            if (Ui.Check("Visiting farmers can care for our herd##visitcare", ref vc)) G.Net.SetVisitorCare(vc, e => G.Notify(e, 2));
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(Units.Text("Farmers from other dairies visiting yours can groom, water and feed your cows and bulls from your feed bin, and clean your stalls. They get the farmer xp; your dairy gets the dairy xp."));
         }
 
         b = F.ListShowName;
-        if (ImGui.Checkbox("Show my character name as the owner", ref b)) { F.ListShowName = b; changed = true; }
+        if (Ui.Check("Show my character name as the owner", ref b)) { F.ListShowName = b; changed = true; }
 
         if (!owner)
         {
@@ -956,7 +959,7 @@ public sealed partial class MainWindow
             {
                 ImGui.SameLine();
                 var on = F.OwnerRoles!.Contains(r);
-                if (ImGui.Checkbox($"{Roles.Title(r)}##own{r}", ref on))
+                if (Ui.Check($"{Roles.Title(r)}##own{r}", ref on))
                 {
                     if (on) F.OwnerRoles.Add(r);
                     else F.OwnerRoles.Remove(r);
@@ -1035,13 +1038,13 @@ public sealed partial class MainWindow
         var h = d.Height;
         var turn = d.Rot * 180f / MathF.PI;
         ImGui.SetNextItemWidth(Math.Min(260, width - 120));
-        if (ImGui.SliderFloat("Width##areaw", ref w, DairyArea.MinSize, DairyArea.MaxSize, "%.0f y")) d.Width = w;
+        if (Ui.Slider("Width##areaw", ref w, DairyArea.MinSize, DairyArea.MaxSize, "%.0f y")) d.Width = w;
         ImGui.SetNextItemWidth(Math.Min(260, width - 120));
-        if (ImGui.SliderFloat("Length##areal", ref l, DairyArea.MinSize, DairyArea.MaxSize, "%.0f y")) d.Length = l;
+        if (Ui.Slider("Length##areal", ref l, DairyArea.MinSize, DairyArea.MaxSize, "%.0f y")) d.Length = l;
         ImGui.SetNextItemWidth(Math.Min(260, width - 120));
-        if (ImGui.SliderFloat("Turn##arear", ref turn, -180f, 180f, "%.0f°")) d.Rot = turn * MathF.PI / 180f;
+        if (Ui.Slider("Turn##arear", ref turn, -180f, 180f, "%.0f°")) d.Rot = turn * MathF.PI / 180f;
         ImGui.SetNextItemWidth(Math.Min(260, width - 120));
-        if (ImGui.SliderFloat("Height##areah", ref h, 2f, 20f, "%.0f y")) d.Height = h;
+        if (Ui.Slider("Height##areah", ref h, 2f, 20f, "%.0f y")) d.Height = h;
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("How far above or below the floor still counts as inside (stairs, lofts)."));
         if (Ui.Small("Center on me##areacenter")) G.CenterDraftOnMe();
         ImGui.SameLine();

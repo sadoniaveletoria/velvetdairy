@@ -134,7 +134,7 @@ public sealed class TutorialWindow : Window
                 for (var i = 0; i < RoleKeys.Length; i++)
                 {
                     var on = F.OwnerRoles!.Contains(RoleKeys[i]);
-                    if (ImGui.Checkbox($"{RoleText[i]}##tutrole{i}", ref on))
+                    if (Ui.Check($"{RoleText[i]}##tutrole{i}", ref on))
                     {
                         if (on) F.OwnerRoles.Add(RoleKeys[i]);
                         else F.OwnerRoles.Remove(RoleKeys[i]);
@@ -152,9 +152,9 @@ public sealed class TutorialWindow : Window
                 ImGui.SetNextItemWidth(300);
                 ImGui.InputTextWithHint("##tutname", "Dairy name", ref name, 32);
                 var b = F.ListPublic;
-                if (ImGui.Checkbox("Public: anyone can see where it is, visit and deliver##tutpub", ref b)) { F.ListPublic = b; plugin.SaveConfig(); }
+                if (Ui.Check("Public: anyone can see where it is, visit and deliver##tutpub", ref b)) { F.ListPublic = b; plugin.SaveConfig(); }
                 b = F.ListShowName;
-                if (ImGui.Checkbox("Show my character name as the owner##tutshow", ref b)) { F.ListShowName = b; plugin.SaveConfig(); }
+                if (Ui.Check("Show my character name as the owner##tutshow", ref b)) { F.ListShowName = b; plugin.SaveConfig(); }
                 Soft("You can change all of this later on Dairy > Listing.");
                 ImGui.BeginDisabled(name.Trim().Length == 0);
                 if (Next()) step = Step.OwnerArea;
@@ -225,11 +225,11 @@ public sealed class TutorialWindow : Window
         var l = d.Length;
         var turn = d.Rot * 180f / MathF.PI;
         ImGui.SetNextItemWidth(260);
-        if (ImGui.SliderFloat("Width##tutw", ref w, DairyArea.MinSize, DairyArea.MaxSize, "%.0f y")) d.Width = w;
+        if (Ui.Slider("Width##tutw", ref w, DairyArea.MinSize, DairyArea.MaxSize, "%.0f y")) d.Width = w;
         ImGui.SetNextItemWidth(260);
-        if (ImGui.SliderFloat("Length##tutl", ref l, DairyArea.MinSize, DairyArea.MaxSize, "%.0f y")) d.Length = l;
+        if (Ui.Slider("Length##tutl", ref l, DairyArea.MinSize, DairyArea.MaxSize, "%.0f y")) d.Length = l;
         ImGui.SetNextItemWidth(260);
-        if (ImGui.SliderFloat("Turn##tutr", ref turn, -180f, 180f, "%.0f°")) d.Rot = turn * MathF.PI / 180f;
+        if (Ui.Slider("Turn##tutr", ref turn, -180f, 180f, "%.0f°")) d.Rot = turn * MathF.PI / 180f;
         if (Ui.Small("Center on me##tutcenter")) G.CenterDraftOnMe();
         ImGui.SameLine();
         if (Ui.Small("Face my way##tutface")) G.FaceDraftMyWay();

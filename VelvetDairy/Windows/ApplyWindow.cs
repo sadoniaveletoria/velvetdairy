@@ -71,7 +71,7 @@ public sealed class ApplyWindow : Window
             var wanted = d.LookingFor.Contains(id);
             var on = roles.Contains(id) && wanted;
             ImGui.BeginDisabled(!wanted || sending);
-            if (ImGui.Checkbox($"{name}{(wanted ? "" : " (not wanted)")}##apr{id}", ref on))
+            if (Ui.Check($"{name}{(wanted ? "" : " (not wanted)")}##apr{id}", ref on))
             {
                 if (on) roles.Add(id);
                 else roles.Remove(id);

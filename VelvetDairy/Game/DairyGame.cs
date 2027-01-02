@@ -3313,11 +3313,12 @@ public sealed partial class DairyGame
         s.Present && s.Distance <= HandRange + 1 && s.TargetingYou && !f.IsTest && PressedMilkOnMe(f);
 
     /// <summary>
-    /// A farmer stroking you in Slappy &amp; Grabby (your shaft in their hand) milks your seed by itself: no Milk button and
-    /// no emote. Slappy &amp; Grabby's own consent (pairs, and its asking) is the yes. Bulls only, with the setting on.
+    /// A farmer stroking you in Slappy &amp; Grabby (your shaft in their hand) milks your seed, once they've pressed Milk
+    /// on you. Without that press it's only the animation (a cow or bull can start it themselves with Give), so it
+    /// doesn't count. Bulls only, with the setting on.
     /// </summary>
     private bool SlappyStroking(Farmhand f, FarmhandSight s) =>
-        F.SlappyGrabby && ProducesSeed && !f.IsTest && s.Present && s.Distance <= SlappyRange
+        F.SlappyGrabby && ProducesSeed && !f.IsTest && s.Present && s.Distance <= SlappyRange && PressedMilkOnMe(f)
         && HandObject(f) is { } o && Slappy.StrokedBy(o.ObjectIndex);
 
     /// <summary>Slappy &amp; Grabby keeps you in reach of each other's hands; a little slack for its poses.</summary>

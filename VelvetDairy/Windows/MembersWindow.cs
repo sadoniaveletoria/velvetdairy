@@ -136,7 +136,7 @@ public sealed class MembersWindow : Window
         ImGui.SetNextItemWidth(120);
         ImGui.Combo("##rolefilter", ref roleFilter, Filters, Filters.Length);
         ImGui.SameLine();
-        ImGui.Checkbox("Online only", ref onlineOnly);
+        Ui.Check("Online only", ref onlineOnly);
 
         var f = search.Trim();
         var role = FilterRoles[roleFilter];
@@ -387,7 +387,7 @@ public sealed class MembersWindow : Window
             {
                 ImGui.SameLine();
                 var on = looking.Contains(id);
-                if (ImGui.Checkbox($"{name}##look{id}", ref on))
+                if (Ui.Check($"{name}##look{id}", ref on))
                 {
                     if (on) looking.Add(id);
                     else looking.Remove(id);
@@ -397,7 +397,7 @@ public sealed class MembersWindow : Window
 
             var farmers = a.FarmersAnswer;
             ImGui.SameLine();
-            if (ImGui.Checkbox("Farmers can answer applications##farmapps", ref farmers)) changed = true;
+            if (Ui.Check("Farmers can answer applications##farmapps", ref farmers)) changed = true;
             if (changed)
             {
                 a.LookingFor = looking;   // show it right away; the next refresh confirms it
@@ -428,7 +428,7 @@ public sealed class MembersWindow : Window
             foreach (var r in ap.Roles)
             {
                 var on = !off.Contains(r);
-                if (ImGui.Checkbox($"{Cap1(r)}##r{r}", ref on))
+                if (Ui.Check($"{Cap1(r)}##r{r}", ref on))
                 {
                     if (on) off.Remove(r);
                     else off.Add(r);

@@ -539,7 +539,7 @@ public sealed partial class MainWindow : Window
 
     private sealed record Line(string Text, Vector4 Color);
 
-    private float BtnWidth(Btn b) => b.Width > 0 ? b.Width : Math.Max(72, Ui.Measure(fonts.Cap, b.Label.ToUpperInvariant()).X + 28);
+    private float BtnWidth(Btn b) => b.Width > 0 ? b.Width : Math.Max(72, Ui.ButtonTextWidth(b.Label) + 28);
 
     /// <summary>
     /// One list entry that sizes itself: icon on the left, a title and wrapped lines of text, an optional progress bar,
@@ -558,7 +558,8 @@ public sealed partial class MainWindow : Window
         // Keep buttons beside the text whenever the text still gets a sensible column (it wraps)
         // (a text column under 240 px squashes addresses into narrow stacks, so then the buttons go underneath)
         var inline = buttons.Count == 0 || width - iconW - btnW - 14 >= (buttons.Count == 1 ? 160 : 240);
-        var textW = Math.Max(60, inline ? width - iconW - (buttons.Count > 0 ? btnW + 14 : 0) : width - iconW);
+        // A little slack on the right so text never runs right up to the button or the card's edge
+        var textW = Math.Max(60, (inline ? width - iconW - (buttons.Count > 0 ? btnW + 14 : 0) : width - iconW) - 10);
         var tx = p.X + iconW;
 
         // Text, wrapped to its column. The group keeps every line indented past the icon
@@ -566,9 +567,9 @@ public sealed partial class MainWindow : Window
         ImGui.SetCursorScreenPos(new Vector2(tx, p.Y + 4));
         ImGui.BeginGroup();
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + textW);
-        using (fonts.For(fonts.Row, title)!.Push()) ColumnText(titleColor, title);
+        using (fonts.For(fonts.Row, title)!.Push()) WordLines(titleColor, title, textW);
         foreach (var l in lines)
-            if (l.Text.Length > 0) ColumnText(l.Color, Units.Text(l.Text));
+            if (l.Text.Length > 0) WordLines(l.Color, Units.Text(l.Text), textW);
         ImGui.PopTextWrapPos();
         ImGui.EndGroup();
         var textBottom = ImGui.GetItemRectMax().Y + 2;
@@ -676,7 +677,7 @@ public sealed partial class MainWindow : Window
     {
         Gap(6);
         var dl = ImGui.GetWindowDrawList();
-        Ui.Eyebrow(dl, text, ImGui.GetCursorScreenPos(), width, Theme.InkSoft);
+        Ui.Eyebrow(dl, text, ImGui.GetCursorScreenPos(), width);
         Gap(24);
     }
 
@@ -699,7 +700,7 @@ public sealed partial class MainWindow : Window
             Gap(10);
             Ui.Wrapped("Everything happens in this window and your own chat log. Nothing is ever said in public chat, and nothing moves your character for you.", Theme.InkSoft, width);
             Gap(14);
-            ImGui.Checkbox("I'm 18 or older##gate18", ref ticked18);
+            Ui.Check("I'm 18 or older##gate18", ref ticked18);
             Gap(10);
             if (Ui.Button("##gateok", "Open the barn", new Vector2(200, 40), "rose", ticked18))
             {
@@ -798,7 +799,7 @@ public sealed partial class MainWindow : Window
         ImGui.Separator();
         Gap(4);
         TextLine(Theme.InkSoft, "Rather play without the network?");
-        ImGui.Checkbox("I understand that if I lose my save, it can't be recovered##setupnobackup", ref tickedNoBackup);
+        Ui.Check("I understand that if I lose my save, it can't be recovered##setupnobackup", ref tickedNoBackup);
         ImGui.SameLine();
         if (Ui.Button("##setupoptout", "Play without backups", new Vector2(180, 26), "cream", tickedNoBackup,
                 "Turns the network off: no backups, no dairies with other players. You can set backups up later in Settings."))
@@ -1209,7 +1210,7 @@ public sealed partial class MainWindow : Window
         }
 
         var b = F.SlappyGrabby;
-        if (ImGui.Checkbox("Bull: a farmer's stroke milks your seed", ref b)) { F.SlappyGrabby = b; changed = true; }
+        if (Ui.Check("Bull: a farmer's stroke milks your seed", ref b)) { F.SlappyGrabby = b; changed = true; }
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(Units.Text("A farmer of your dairy (or of the public dairy you're visiting) strokes you with Slappy & Grabby: that's a hand milking by itself, "
                                         + "no Milk button and no emote. It ends when you're empty or the stroke stops. A farmer who presses Milk on you starts the stroke too "
@@ -1219,7 +1220,7 @@ public sealed partial class MainWindow : Window
         if (milkReady)
         {
             b = F.SlappyCow;
-            if (ImGui.Checkbox("Cow: their milking when a farmer hand milks you", ref b))
+            if (Ui.Check("Cow: their milking when a farmer hand milks you", ref b))
             {
                 F.SlappyCow = b;
                 changed = true;
@@ -1245,6 +1246,30 @@ public sealed partial class MainWindow : Window
     /// <summary>Shortens text with "..." to fit a width.</summary>
     /// <summary>A line of coloured text that wraps at the panel's edge instead of running off it.</summary>
     /// <summary>Text that wraps at the column pushed around it (TextLine wraps at the window's edge instead).</summary>
+    /// <summary>
+    /// Text wrapped at spaces only, in the current font (ImGui's own wrapping also breaks after a dot, which split
+    /// numbers like "0.6" across two lines).
+    /// </summary>
+    private static void WordLines(Vector4 color, string text, float width)
+    {
+        foreach (var para in text.Split('\n'))
+        {
+            var line = "";
+            foreach (var word in para.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var test = line.Length == 0 ? word : line + " " + word;
+                if (line.Length > 0 && ImGui.CalcTextSize(test).X > width)
+                {
+                    ImGui.TextColored(color, line);
+                    line = word;
+                }
+                else line = test;
+            }
+
+            ImGui.TextColored(color, line);
+        }
+    }
+
     private static void ColumnText(Vector4 color, string text)
     {
         ImGui.PushStyleColor(ImGuiCol.Text, color);
@@ -1252,11 +1277,12 @@ public sealed partial class MainWindow : Window
         ImGui.PopStyleColor();
     }
 
+    /// <summary>A line of text that wraps at the card's edge (the card sets where that is).</summary>
     private static void TextLine(Vector4 color, string text)
     {
-        ImGui.PushTextWrapPos(0f);
-        ImGui.TextColored(color, text);
-        ImGui.PopTextWrapPos();
+        ImGui.PushStyleColor(ImGuiCol.Text, color);
+        ImGui.TextWrapped(text);
+        ImGui.PopStyleColor();
     }
 
     /// <summary>Splits text into lines that fit the width (whole words; a word longer than the width gets its own line).</summary>
@@ -1824,7 +1850,7 @@ public sealed partial class MainWindow : Window
         if (hiddenCount > 0)
         {
             Gap(4);
-            ImGui.Checkbox($"Show hidden ({hiddenCount})##showhiddenfeed{treats}", ref showHiddenFeed);
+            Ui.Check($"Show hidden ({hiddenCount})##showhiddenfeed{treats}", ref showHiddenFeed);
         }
     }
 
@@ -1860,7 +1886,7 @@ public sealed partial class MainWindow : Window
         if (owned.Count > 0)
         {
             Ui.Wrapped("Owned: " + string.Join(", ", owned.Select(u => u.Name)), Theme.SageDeep, width);
-            ImGui.Checkbox($"List owned##showowned{looks}", ref showOwnedUpgrades);
+            Ui.Check($"List owned##showowned{looks}", ref showOwnedUpgrades);
         }
     }
 
@@ -1966,7 +1992,7 @@ public sealed partial class MainWindow : Window
         Gap(6);
         var radius = F.DairyRadius;
         ImGui.SetNextItemWidth(Math.Min(260, width - 10));
-        if (ImGui.SliderFloat("##radius", ref radius, 0f, 40f, radius < 0.5f ? "Whole house counts" : "Within %.0f y of where you registered"))
+        if (Ui.Slider("##radius", ref radius, 0f, 40f, radius < 0.5f ? "Whole house counts" : "Within %.0f y of where you registered"))
         {
             F.DairyRadius = radius < 0.5f ? 0 : radius;
             plugin.SaveConfig();
@@ -2293,24 +2319,24 @@ public sealed partial class MainWindow : Window
     {
         var changed = false;
         var b = F.ShowHud;
-        if (ImGui.Checkbox("Show the milk bottle HUD (/milkers hud)", ref b)) { F.ShowHud = b; changed = true; }
+        if (Ui.Check("Show the milk bottle HUD (/milkers hud)", ref b)) { F.ShowHud = b; changed = true; }
         if (F.ShowHud)
         {
             ImGui.Indent();
             b = F.HudOnlyInDairy;
-            if (ImGui.Checkbox("Only while I'm in a dairy", ref b)) { F.HudOnlyInDairy = b; changed = true; }
+            if (Ui.Check("Only while I'm in a dairy", ref b)) { F.HudOnlyInDairy = b; changed = true; }
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(Units.Text("Hides the HUD everywhere else: it only shows in your dairy or a dairy you're visiting, even when you're full or being milked somewhere else."));
             ImGui.Unindent();
         }
         b = F.LockHud;
-        if (ImGui.Checkbox("Lock the HUD in place", ref b)) { F.LockHud = b; changed = true; }
+        if (Ui.Check("Lock the HUD in place", ref b)) { F.LockHud = b; changed = true; }
         b = F.ChatEcho;
-        if (ImGui.Checkbox("Echo events to my chat log (only you see it)", ref b)) { F.ChatEcho = b; changed = true; }
+        if (Ui.Check("Echo events to my chat log (only you see it)", ref b)) { F.ChatEcho = b; changed = true; }
         b = F.PumpNews;
-        if (ImGui.Checkbox("Tell me when a dairy turns on its Velvet pump", ref b)) { F.PumpNews = b; changed = true; }
+        if (Ui.Check("Tell me when a dairy turns on its Velvet pump", ref b)) { F.PumpNews = b; changed = true; }
         b = F.NetEnabled;
-        if (ImGui.Checkbox("Join the Eorzea Milkers Network", ref b)) { F.NetEnabled = b; changed = true; }
+        if (Ui.Check("Join the Eorzea Milkers Network", ref b)) { F.NetEnabled = b; changed = true; }
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(Units.Text("Dairies, invites, deliveries and the online count. Shares only what the network needs: a random id for this install, your dairy's listing, your character name with the dairy you join, and a backup of your save (never your network key or developer phrase)."));
 
@@ -2367,7 +2393,7 @@ public sealed partial class MainWindow : Window
     {
         SubHeading("Display and sound", width);
         var b = F.ShowStallMarkers;
-        if (ImGui.Checkbox("Show stall markers (only you see them)", ref b)) { F.ShowStallMarkers = b; changed = true; }
+        if (Ui.Check("Show stall markers (only you see them)", ref b)) { F.ShowStallMarkers = b; changed = true; }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(Units.Text("A small dot above each of your dairy's stalls while you're in the dairy: green for a stall that milks you, orange for a breeding stall."));
         if (F.ShowStallMarkers)
         {
@@ -2380,13 +2406,13 @@ public sealed partial class MainWindow : Window
         }
 
         b = F.Metric;
-        if (ImGui.Checkbox("Show milk in metric (ml and litres)", ref b)) { F.Metric = b; Units.Metric = b; changed = true; }
+        if (Ui.Check("Show milk in metric (ml and litres)", ref b)) { F.Metric = b; Units.Metric = b; changed = true; }
 
         b = F.SoundOn;
-        if (ImGui.Checkbox("Milking sounds (only you hear them)", ref b)) { F.SoundOn = b; changed = true; }
+        if (Ui.Check("Milking sounds (only you hear them)", ref b)) { F.SoundOn = b; changed = true; }
         var vol = F.SoundVolume;
         ImGui.SetNextItemWidth(200);
-        if (ImGui.SliderFloat("Sound volume", ref vol, 0f, 1f, "%.2f")) { F.SoundVolume = vol; changed = true; }
+        if (Ui.Slider("Sound volume", ref vol, 0f, 1f, "%.2f")) { F.SoundVolume = vol; changed = true; }
         ImGui.SameLine();
         if (Ui.Small("Test")) plugin.Sounds.Play("pump_loop.wav");
 
@@ -2473,7 +2499,7 @@ public sealed partial class MainWindow : Window
 
         SubHeading("Game rules (players always get the defaults)", width);
         var b = F.Paused;
-        if (ImGui.Checkbox("Pause the game (needs and milk stop changing)", ref b))
+        if (Ui.Check("Pause the game (needs and milk stop changing)", ref b))
         {
             F.Paused = b;
             if (b) G.Stop("Paused.");
@@ -2481,13 +2507,13 @@ public sealed partial class MainWindow : Window
         }
 
         b = F.AutoStall;
-        if (ImGui.Checkbox("Sitting in a stall starts milking by itself (default on)", ref b)) { F.AutoStall = b; changed = true; }
+        if (Ui.Check("Sitting in a stall starts milking by itself (default on)", ref b)) { F.AutoStall = b; changed = true; }
         var speed = F.MilkSpeed;
         ImGui.SetNextItemWidth(200);
-        if (ImGui.SliderFloat("Milk speed (default 1x)", ref speed, 0.25f, 20f, "%.2fx")) { F.MilkSpeed = speed; changed = true; }
+        if (Ui.Slider("Milk speed (default 1x)", ref speed, 0.25f, 20f, "%.2fx")) { F.MilkSpeed = speed; changed = true; }
         var stall = F.StallRange;
         ImGui.SetNextItemWidth(200);
-        if (ImGui.SliderFloat("Stall seat range (players: 0.9 y)", ref stall, 0.5f, 4f, "%.1f")) { F.StallRange = stall; changed = true; }
+        if (Ui.Slider("Stall seat range (players: 0.9 y)", ref stall, 0.5f, 4f, "%.1f")) { F.StallRange = stall; changed = true; }
         // The Grand Creamery: where weekly contracts are delivered, for everyone
         ImGui.Spacing();
         Ui.Wrapped("Grand Creameries: weekly contract delivery points, up to 3 (one per Grand Company).", Theme.Ink, width);
@@ -2496,7 +2522,7 @@ public sealed partial class MainWindow : Window
         ImGui.InputTextWithHint("##creameryname", "The Grand Creamery", ref creameryName, 40);
         TextLine(Theme.InkSoft, "Radius");
         ImGui.SetNextItemWidth(Math.Min(260, width));
-        ImGui.SliderFloat("##creameryradius", ref creameryRadius, 3f, 30f, "%.0f yalms");
+        Ui.Slider("##creameryradius", ref creameryRadius, 3f, 30f, "%.0f yalms");
         for (var slot = 0; slot < 3; slot++)
         {
             var cr = G.Creameries.FirstOrDefault(c => c.Slot == slot);
@@ -2515,13 +2541,13 @@ public sealed partial class MainWindow : Window
         ImGui.Spacing();
 
         var sleepy = F.DevCanSleep;
-        if (ImGui.Checkbox("Let me doze and fall asleep (anti-AFK test)", ref sleepy)) { F.DevCanSleep = sleepy; changed = true; }
+        if (Ui.Check("Let me doze and fall asleep (anti-AFK test)", ref sleepy)) { F.DevCanSleep = sleepy; changed = true; }
         TextLine(Theme.InkSoft, $"Idle {(int)G.IdleSeconds}s · {G.Wake} · milk-making today {F.DayAwakeMinutes / 60f:0.0} h");
         var range = F.HandRange;
         ImGui.SetNextItemWidth(200);
-        if (ImGui.SliderFloat("Farmhand range (default 3 y)", ref range, 1f, 8f, "%.1f")) { F.HandRange = range; changed = true; }
+        if (Ui.Slider("Farmhand range (default 3 y)", ref range, 1f, 8f, "%.1f")) { F.HandRange = range; changed = true; }
         b = F.HandNeedsTarget;
-        if (ImGui.Checkbox("Farmhand must be targeting me (default on)", ref b)) { F.HandNeedsTarget = b; changed = true; }
+        if (Ui.Check("Farmhand must be targeting me (default on)", ref b)) { F.HandNeedsTarget = b; changed = true; }
         var srv = F.NetServerOverride;
         ImGui.SetNextItemWidth(320);
         if (ImGui.InputText("Test network server (blank = live)", ref srv, 200)) { F.NetServerOverride = srv; changed = true; }

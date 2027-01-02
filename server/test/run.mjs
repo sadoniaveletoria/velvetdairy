@@ -1253,6 +1253,9 @@ await test("a dairy stays on the list while it's played in, even when its owner 
   await call(cow, "POST", `/v1/invites/${inv.data.id}/accept`, { charHash: cow.hash, name: "Cora Cow", worldName: "Lamia" });
   const old = Math.floor(Date.now() / 1000) - 40 * 86400;
   sqlite.prepare("UPDATE dairies SET updated = ? WHERE id = ?").run(old, id);
+  // It's still making progress (a dairy without any for 30 days is closed)
+  const wk = new Date(); wk.setUTCDate(wk.getUTCDate() - ((wk.getUTCDay() + 6) % 7));
+  sqlite.prepare("INSERT INTO dairy_progress (dairy_id, xp, week, week_xp) VALUES (?, 10, ?, 10)").run(id, wk.toISOString().slice(0, 10));
   const listed = async () => (await call(other, "GET", "/v1/dairies")).data.dairies.some(d => d.id === id);
   assert.equal(await listed(), true, "a member played recently");
   sqlite.prepare("UPDATE installs SET last_seen = ? WHERE id IN (?, ?)").run(old, own.id, cow.id);
@@ -1655,6 +1658,24 @@ await test("a character's invites only go to the install that owns it", async ()
   await beat(real, { name: "Someone Else", worldName: "Gilgamesh", worldId: 40 });
   const roster = (await call(ow, "GET", "/v1/dairy/mine")).data;
   assert.ok(JSON.stringify(roster).includes("Ivy Invite") && !JSON.stringify(roster).includes("Someone Else"));
+});
+
+await test("dairies with no progress for 30 days are closed", async () => {
+  const idle = player("Idle Owner"), busy = player("Busy Owner");
+  await beat(idle); await beat(busy);
+  assert.equal((await call(idle, "PUT", "/v1/dairy", dairyBody({ houseId: "5550009913331", name: "Idle Barn", ownerName: "Idle Owner", ward: 4, plot: 4 }))).status, 200);
+  assert.equal((await call(busy, "PUT", "/v1/dairy", dairyBody({ houseId: "5550009913332", name: "Busy Barn", ownerName: "Busy Owner", ward: 4, plot: 5 }))).status, 200);
+  const old = Math.floor(Date.now() / 1000) - 40 * 86400;
+  const thisWeek = new Date(); thisWeek.setUTCDate(thisWeek.getUTCDate() - ((thisWeek.getUTCDay() + 6) % 7));
+  sqlite.exec(`UPDATE dairies SET updated = ${old} WHERE name IN ('Idle Barn', 'Busy Barn')`);
+  const busyId = sqlite.prepare("SELECT id FROM dairies WHERE name = 'Busy Barn'").get().id;
+  const idleId = sqlite.prepare("SELECT id FROM dairies WHERE name = 'Idle Barn'").get().id;
+  sqlite.prepare("INSERT INTO dairy_progress (dairy_id, xp, week, week_xp) VALUES (?, 50, ?, 50)").run(busyId, thisWeek.toISOString().slice(0, 10));
+  sqlite.prepare("INSERT INTO dairy_progress (dairy_id, xp, week, week_xp) VALUES (?, 50, '2026-10-05', 50)").run(idleId);
+  await beat(busy);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM dairies WHERE name = 'Idle Barn'").get().n, 0, "the idle dairy is gone");
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM dairies WHERE name = 'Busy Barn'").get().n, 1, "the busy one stays");
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM memberships WHERE dairy_id = ?").get(idleId).n, 0);
 });
 
 console.log(`\n${passed} passed`);

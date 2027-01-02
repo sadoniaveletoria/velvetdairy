@@ -133,7 +133,7 @@ public sealed partial class MainWindow
         if (shown == 0) Ui.Wrapped("Your pantry is empty. Feed and treats you buy in the Shop show up here.", Theme.InkSoft, width);
         Gap(6);
         var showEmpty = F.CareShowEmpty;
-        if (ImGui.Checkbox("Show feed I'm out of##pantryempty", ref showEmpty))
+        if (Ui.Check("Show feed I'm out of##pantryempty", ref showEmpty))
         {
             F.CareShowEmpty = showEmpty;
             plugin.SaveConfig();
@@ -142,7 +142,7 @@ public sealed partial class MainWindow
         if (hiddenCount > 0)
         {
             ImGui.SameLine();
-            ImGui.Checkbox($"Show hidden ({hiddenCount})##pantryhidden", ref showHiddenFeed);
+            Ui.Check($"Show hidden ({hiddenCount})##pantryhidden", ref showHiddenFeed);
         }
 
         Gap(4);

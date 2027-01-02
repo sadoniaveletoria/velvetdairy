@@ -17,6 +17,7 @@ public sealed class Fonts : IDisposable
     public IFontHandle Row { get; }       // list entry titles
     public IFontHandle Tiny { get; }      // the smallest print (the version under the plugins list)
     public IFontHandle Cap { get; }       // small capital labels over cards and columns
+    public IFontHandle Button { get; }    // button labels, in normal case (Axis, the game's own UI font)
 
     // Jupiter has no "0" glyph, so text with numbers in it is drawn with Axis (the game's UI font) instead
     private readonly IFontHandle numTitle;
@@ -33,6 +34,7 @@ public sealed class Fonts : IDisposable
         Row = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Jupiter20));
         Cap = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.TrumpGothic184));
         Tiny = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Axis12));
+        Button = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Axis14));
         numTitle = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Axis36));
         numHeading = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Axis18));
         numSmall = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Axis14));
@@ -62,6 +64,7 @@ public sealed class Fonts : IDisposable
     public void Dispose()
     {
         Tiny.Dispose();
+        Button.Dispose();
         Cap.Dispose();
         Title.Dispose();
         Heading.Dispose();
@@ -506,12 +509,102 @@ public static class Ui
     /// A bubble button sized to its words, for the places that used a plain ImGui button: "Label" or "Label##id"
     /// (cream unless a colour is given). A size with a width of 0 fits the words; a height of 0 is 26.
     /// </summary>
+    /// <summary>A checkbox in the plugin's look: a rounded rose box with a white tick when on, a soft white box when off.</summary>
+    public static bool Check(string label, ref bool value)
+    {
+        var cut = label.IndexOf("##", StringComparison.Ordinal);
+        var text = cut >= 0 ? label[..cut] : label;
+        const float box = 16f;
+        var ts = text.Length > 0 ? ImGui.CalcTextSize(text) : Vector2.Zero;
+        var h = Math.Max(ImGui.GetFrameHeight() - 4, Math.Max(box, ts.Y));
+        var p = ImGui.GetCursorScreenPos();
+        var size = new Vector2(box + (text.Length > 0 ? 8 + ts.X : 0), h);
+        var pressed = ImGui.InvisibleButton(label.Length > 0 ? label : "##check", size);
+        if (pressed) value = !value;
+        var hov = ImGui.IsItemHovered();
+        var a = ImGui.GetStyle().Alpha;
+        var dl = ImGui.GetWindowDrawList();
+        var b0 = new Vector2(p.X, p.Y + (h - box) / 2);
+        var b1 = b0 + new Vector2(box, box);
+        if (value)
+        {
+            var fill = hov ? Theme.Lighten(Theme.Rose, 0.12f) : Theme.Rose;
+            dl.AddRectFilled(b0, b1, U(fill, a), 4f);
+            var c = U(new Vector4(1, 1, 1, 1), a);
+            dl.AddLine(b0 + new Vector2(3.8f, 8.2f), b0 + new Vector2(6.8f, 11.2f), c, 2f);
+            dl.AddLine(b0 + new Vector2(6.8f, 11.2f), b0 + new Vector2(12.2f, 4.8f), c, 2f);
+        }
+        else
+        {
+            dl.AddRectFilled(b0, b1, U(new Vector4(1, 0.99f, 0.97f, 1), a), 4f);
+            dl.AddRect(b0, b1, U(hov ? Theme.Rose : Theme.RoseDeep, (hov ? 0.9f : 0.45f) * a), 4f, ImDrawFlags.None, 1.4f);
+        }
+
+        if (text.Length > 0)
+            dl.AddText(new Vector2(b1.X + 8, p.Y + (h - ts.Y) / 2), ImGui.GetColorU32(ImGuiCol.Text), text);
+        return pressed;
+    }
+
+    /// <summary>
+    /// A slider in the plugin's look: a thin rounded track, a round knob, and the label and value after it.
+    /// fmt is the printf-style text ImGui used ("%.2f", "%.0f y"); a fmt with no number is shown as it is.
+    /// </summary>
+    public static bool Slider(string label, ref float value, float min, float max, string fmt = "%.2f")
+    {
+        var cut = label.IndexOf("##", StringComparison.Ordinal);
+        var text = cut >= 0 ? label[..cut] : label;
+        var w = Math.Max(80f, ImGui.CalcItemWidth());
+        const float h = 22f, r = 8f;
+        var p = ImGui.GetCursorScreenPos();
+        ImGui.InvisibleButton(label.Length > 0 ? label : "##slider", new Vector2(w, h));
+        var hov = ImGui.IsItemHovered();
+        var changed = false;
+        if (ImGui.IsItemActive() && max > min)
+        {
+            var t = Math.Clamp((ImGui.GetIO().MousePos.X - p.X - r) / Math.Max(1f, w - 2 * r), 0f, 1f);
+            var nv = min + t * (max - min);
+            if (Math.Abs(nv - value) > 1e-6f) { value = nv; changed = true; }
+        }
+
+        var a = ImGui.GetStyle().Alpha;
+        var dl = ImGui.GetWindowDrawList();
+        var frac = max > min ? Math.Clamp((value - min) / (max - min), 0f, 1f) : 0f;
+        var cy = p.Y + h / 2;
+        var t0 = new Vector2(p.X + r, cy - 4);
+        var t1 = new Vector2(p.X + w - r, cy + 4);
+        dl.AddRectFilled(t0, t1, U(new Vector4(0.94f, 0.89f, 0.86f, 1), a), 4f);
+        var kx = t0.X + (t1.X - t0.X) * frac;
+        if (kx > t0.X + 1) dl.AddRectFilled(t0, new Vector2(kx, t1.Y), U(Theme.Rose, 0.75f * a), 4f);
+        dl.AddCircleFilled(new Vector2(kx, cy + 1.5f), r + 1, U(Theme.RoseDeep, 0.15f * a));
+        dl.AddCircleFilled(new Vector2(kx, cy), r, U(hov ? new Vector4(1, 1, 1, 1) : new Vector4(1, 0.97f, 0.97f, 1), a));
+        dl.AddCircle(new Vector2(kx, cy), r, U(Theme.Rose, a), 0, 2f);
+
+        var shown = FormatValue(fmt, value);
+        var after = text.Length > 0 ? $"{text}  {shown}" : shown;
+        ImGui.SameLine(0, 8);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted(after);
+        return changed;
+    }
+
+    private static string FormatValue(string fmt, float value)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(fmt, @"%\.?(\d*)f");
+        if (!m.Success) return fmt.Replace("%%", "%");
+        var digits = m.Groups[1].Value.Length > 0 ? int.Parse(m.Groups[1].Value) : 6;
+        var num = value.ToString("F" + digits, System.Globalization.CultureInfo.CurrentCulture);
+        return (fmt[..m.Index] + num + fmt[(m.Index + m.Length)..]).Replace("%%", "%");
+    }
+
+    /// <summary>How wide a button's words are (normal case, the button font).</summary>
+    public static float ButtonTextWidth(string text) => Measure(Fonts?.Button, text).X;
+
     public static bool Small(string label, Vector2 size = default, string color = "cream", bool enabled = true, string? tooltip = null)
     {
         var cut = label.IndexOf("##", StringComparison.Ordinal);
         var text = cut >= 0 ? label[..cut] : label;
         var id = cut >= 0 ? label[cut..] : "##" + label;
-        var w = size.X > 0 ? size.X : Measure(Fonts?.Cap, text.ToUpperInvariant()).X + 30;
+        var w = size.X > 0 ? size.X : ButtonTextWidth(text) + 30;
         var h = size.Y > 0 ? size.Y : 26f;
         return Button(id, text, new Vector2(w, h), color, enabled, tooltip);
     }
@@ -529,31 +622,39 @@ public static class Ui
         var held = ImGui.IsItemActive();
         var dl = ImGui.GetWindowDrawList();
 
-        // Flat (0.9.99.25): rose is the filled main action; sage, blue and honey are soft tints; cream and mauve are plain
-        // Never taller than 30 px (centred in the space it was given), so rows stay compact
-        var bh = Math.Min(size.Y, 30f);
+        // Soft bubbles (0.9.99.41): a tint with a light top, a faint edge and a small lip under it; words in normal case
+        var bh = size.Y;
         var top = p.Y + (size.Y - bh) / 2 + (enabled && held ? 1f : 0f);
         var min = new Vector2(p.X, top);
         var max = new Vector2(p.X + size.X, top + bh);
-        Vector4 fill, ink, edge;
-        if (!enabled) (fill, ink, edge) = (Theme.Cream, Theme.InkSoft, Theme.Line);
-        else (fill, ink, edge) = color switch
+        Vector4 fill, ink;
+        if (!enabled) (fill, ink) = (new Vector4(0.95f, 0.93f, 0.90f, 1f), Theme.Alpha(Theme.InkSoft, 0.8f));
+        else (fill, ink) = color switch
         {
-            "rose" => (Theme.Bubblegum, new Vector4(1, 1, 1, 1), Theme.Darken(Theme.Bubblegum, 0.18f)),
-            "sage" => (Theme.Mint, Theme.FarmerInk, Theme.Darken(Theme.Mint, 0.16f)),
-            "blue" => (Theme.Sky, Theme.DairyInk, Theme.Darken(Theme.Sky, 0.16f)),
-            "honey" => (Theme.Butter, Theme.BullInk, Theme.Darken(Theme.Butter, 0.16f)),
-            "mauve" => (Theme.Lilac, Theme.Ink, Theme.Darken(Theme.Lilac, 0.16f)),
-            _ => (Theme.CardBg, Theme.CowInk, Theme.Darken(Theme.Rose, 0.12f)),
+            "rose" => (new Vector4(0.93f, 0.72f, 0.77f, 1f), new Vector4(0.48f, 0.21f, 0.27f, 1f)),
+            "sage" => (new Vector4(0.78f, 0.88f, 0.79f, 1f), new Vector4(0.25f, 0.42f, 0.28f, 1f)),
+            "blue" => (new Vector4(0.78f, 0.86f, 0.94f, 1f), new Vector4(0.25f, 0.37f, 0.53f, 1f)),
+            "honey" => (new Vector4(0.96f, 0.86f, 0.58f, 1f), new Vector4(0.48f, 0.35f, 0.10f, 1f)),
+            "mauve" => (new Vector4(0.86f, 0.81f, 0.91f, 1f), new Vector4(0.38f, 0.29f, 0.45f, 1f)),
+            _ => (new Vector4(0.97f, 0.94f, 0.90f, 1f), new Vector4(0.54f, 0.35f, 0.39f, 1f)),
         };
-        if (enabled && hovered) fill = Theme.Lighten(fill, 0.18f);
-        // A round bubble: a darker lip under it, the fill, then a shine across the top half
+        if (enabled && hovered) fill = Theme.Lighten(fill, 0.2f);
         var rr = (max.Y - min.Y) / 2;
-        if (enabled && !held) dl.AddRectFilled(min + new Vector2(0, 2.5f), max + new Vector2(0, 2.5f), U(edge), rr);
+        if (enabled && !held) dl.AddRectFilled(min + new Vector2(0, 2f), max + new Vector2(0, 2f), U(Theme.RoseDeep, 0.16f), rr);
         dl.AddRectFilled(min, max, U(fill), rr);
-        if (enabled) dl.AddRectFilled(min + new Vector2(rr * 0.7f, 2), new Vector2(max.X - rr * 0.7f, min.Y + (max.Y - min.Y) * 0.42f), U(new Vector4(1, 1, 1, 1), color == "cream" ? 0.6f : 0.3f), rr);
-        dl.AddRect(min, max, U(edge), rr, ImDrawFlags.None, 1.2f);
-        Text(dl, Fonts?.Cap, label.ToUpperInvariant(), (min + max) / 2, ink, 0.5f, 0.5f);
+        // The light top half (the "gradient")
+        if (enabled) dl.AddRectFilled(min + new Vector2(1, 1), new Vector2(max.X - 1, min.Y + (max.Y - min.Y) * 0.5f), U(Theme.Lighten(fill, 0.45f)), rr, ImDrawFlags.RoundCornersTop);
+        dl.AddRect(min, max, U(Theme.Ink, enabled ? 0.10f : 0.08f), rr, ImDrawFlags.None, 1f);
+        // Normal-case words in Axis; a label too wide for its button falls back to the narrow capitals
+        var label2 = label;
+        var font = Fonts?.Button;
+        if (ButtonTextWidth(label) > size.X - 14)
+        {
+            font = Fonts?.Cap;
+            label2 = label.ToUpperInvariant();
+        }
+
+        Text(dl, font, label2, (min + max) / 2 + new Vector2(0, 0.5f), ink, 0.5f, 0.5f);
 
         if (tooltip != null && hovered) ImGui.SetTooltip(Units.Text(tooltip));
         return clicked && enabled;

@@ -52,7 +52,7 @@ public sealed class MilkAnimationWindow : Window
     {
         ImGui.TextColored(Theme.RoseDeep, "Milk with a plugin command (no emote)");
         var on = F.MilkCommandOn;
-        if (ImGui.Checkbox("Milk button runs a command instead of an emote##milkcmdon", ref on)) { F.MilkCommandOn = on; plugin.SaveConfig(); }
+        if (Ui.Check("Milk button runs a command instead of an emote##milkcmdon", ref on)) { F.MilkCommandOn = on; plugin.SaveConfig(); }
         Ui.Wrapped("For anyone who's a cow (a cow who's a bull too, unless they picked a stroke). The Milk button targets them, runs the start command, and runs the stop command when they're empty. "
                    + "Their plugin counts it while you stay close and keep them targeted. Like Slappy & Grabby's Grab Tits: /slappy grabtits (the same command lets go).", Theme.InkSoft, width);
         if (!F.MilkCommandOn) return;
@@ -225,7 +225,7 @@ public sealed class MilkAnimationWindow : Window
             {
                 ImGui.TextColored(Theme.Ink, group);
                 var custom = picked != null;
-                if (ImGui.Checkbox($"Choose for milking##mmgc{group}", ref custom))
+                if (Ui.Check($"Choose for milking##mmgc{group}", ref custom))
                 {
                     if (custom) F.MilkModOptions[group] = new System.Collections.Generic.List<string>();
                     else F.MilkModOptions.Remove(group);
@@ -238,7 +238,7 @@ public sealed class MilkAnimationWindow : Window
                     foreach (var o in options)
                     {
                         var b = on.Contains(o);
-                        if (ImGui.Checkbox($"{o}{EmoteTag(group, o)}##mmc{group}{o}", ref b))
+                        if (Ui.Check($"{o}{EmoteTag(group, o)}##mmc{group}{o}", ref b))
                         {
                             if (b) on.Add(o);
                             else on.Remove(o);
@@ -305,7 +305,7 @@ public sealed class MilkAnimationWindow : Window
         }
 
         var redraw = F.MilkModRedraw;
-        if (ImGui.Checkbox("Redraw me first (if the animation doesn't change)##milkmodredraw", ref redraw))
+        if (Ui.Check("Redraw me first (if the animation doesn't change)##milkmodredraw", ref redraw))
         {
             F.MilkModRedraw = redraw;
             plugin.SaveConfig();
