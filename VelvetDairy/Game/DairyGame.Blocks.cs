@@ -72,6 +72,7 @@ public sealed partial class DairyGame
     /// <summary>Once a session, when the network is up: the server's list matches this save's.</summary>
     public void SyncBlocksOnce()
     {
-        if (!blocksSent && Networked && Net.Last != null) SendBlocks();
+        // (nothing to send while the list is empty: the server starts with none)
+        if (!blocksSent && BlockList.Count > 0 && Networked && Net.Last != null) SendBlocks();
     }
 }

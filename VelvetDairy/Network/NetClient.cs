@@ -604,7 +604,7 @@ public sealed class NetClient : IDisposable
     private void Heartbeat()
     {
         beating = true;
-        nextBeat = Now + 60;
+        nextBeat = Now + BeatEvery;
         var here = Estate.Current();
         var g = plugin.Game;
         // Lifetime stats for Milkers Stats (the website), every 5 minutes
@@ -757,12 +757,29 @@ public sealed class NetClient : IDisposable
     public void LookupPlayer(string name, string world, Action<PlayerLookup> done) =>
         Call<PlayerLookup>("GET", $"/v1/player?name={Uri.EscapeDataString(name)}&world={Uri.EscapeDataString(world)}", null, done, _ => done(new PlayerLookup()));
 
+    /// <summary>
+    /// Seconds to the next heartbeat: every minute while anything depends on it (in a dairy, visiting one, in a scene,
+    /// milking or being milked), otherwise every 2 minutes, and 2½ while you're asleep. The server counts you as online
+    /// for 3 minutes after one. (Every request counts against the server's daily allowance.)
+    /// </summary>
+    private double BeatEvery
+    {
+        get
+        {
+            var g = plugin.Game;
+            if (g.Where.InDairy || g.Where.Guest || g.InScene || g.Active != null || g.MilkingCowName != null) return 60;
+            return g.Wake == DairyGame.Wakefulness.Asleep ? 150 : 120;
+        }
+    }
+
     private int mineSeq, mineApplied;
 
     public void RefreshMine()
     {
-        // A scene where you and your partner choose who breeds: their choice shows up quickly
-        nextMine = Now + (plugin.Game.InScene ? 10 : WatchingDairy ? 60 : 300);
+        // A scene where you and your partner choose who breeds: their choice shows up quickly (otherwise a scene only
+        // needs your dairy's list now and then)
+        var g = plugin.Game;
+        nextMine = Now + (g.InScene && g.EitherWayScene ? 15 : g.InScene ? 60 : WatchingDairy ? 60 : 300);
         var seq = ++mineSeq;
         Call<MyDairyReply>("GET", "/v1/dairy/mine", null, r =>
         {
